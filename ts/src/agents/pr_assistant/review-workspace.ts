@@ -10,7 +10,7 @@ import { contractLabel, ensureContract } from "../core/agent-contract.ts";
 import { getLogger } from "../../utils/logger.ts";
 import { run } from "../../utils/proc.ts";
 import { freeExhausted, isFreeModel, isFreeQuotaError, markFreeExhausted } from "./review-models.ts";
-import { authConfigArgs, githubCloneUrl } from "../../utils/secure-git.ts";
+import { authConfigArgs, githubCloneUrl, scrubEnv } from "../../utils/secure-git.ts";
 
 const log = getLogger("review");
 /** One-line failure detail for logs, with any token scrubbed. */
@@ -85,11 +85,19 @@ let lastTraceValue: RunTrace | null = null;
 export const resetTrace = () => { lastTraceValue = null; };
 export const lastTrace = () => lastTraceValue;
 
-/** Run opencode non-interactively; assistant text, or null on any failure. */
-export async function runOpencode(cloneDir: string, prompt: string, model: string, timeoutSec: number): Promise<string | null> {
-  const env: Record<string, string | undefined> = { ...process.env };
+/** Env for opencode inside the PR checkout: credentials never reach the plugin config. */
+export function reviewEnv(source: Record<string, string | undefined> = process.env): Record<string, string> {
+  const env = scrubEnv(source, { extraKeep: ["LITELLM_API_KEY"] });
   env.NODE_OPTIONS ??= "--max-old-space-size=1536";
   env.NODE_ENV ??= "production";
+  return env;
+}
+
+/** Run opencode non-interactively; assistant text, or null on any failure. */
+export async function runOpencode(cloneDir: string, prompt: string, model: string, timeoutSec: number): Promise<string | null> {
+  // The PR can ship an opencode plugin; a full env copy would hand it the app's
+  // GitHub/Telegram/admin credentials.
+  const env = reviewEnv();
   let result; let on = false;
   const left = deadlineLeftSec();
   if (left < 30) { log.warning(`opencode skipped (${model}): review deadline reached`); return null; }
