@@ -1,13 +1,15 @@
-/** Candidate opencode models for the advisory review: free first, cloud/auto last. */
+/** Candidate opencode models for the advisory review: one free attempt, then cloud/auto immediately. */
 import { run } from "../../utils/proc.ts";
 import { DEFAULT_CLOUD_MODEL, DEFAULT_FALLBACK_MODEL, PREFERRED_FREE_MODEL, cloudModel } from "../opencode/models.ts";
 
 export { DEFAULT_CLOUD_MODEL, cloudModel };
-const DEFAULT_MAX_FREE = 3;
+// One free attempt by default: a free failure or timeout must hand over to cloud/auto right away, not spend the
+// per-PR deadline on further free models. Raise it only when extra free attempts are worth the latency.
+const DEFAULT_MAX_FREE = 1;
 let cache: string[] | null = null;
 export const resetModelCache = () => { cache = null; };
 
-const maxFree = () => { const n = parseInt(process.env.OPENCODE_REVIEW_MAX_FREE_MODELS || "", 10); return Number.isNaN(n) ? DEFAULT_MAX_FREE : Math.max(0, n); };
+export const maxFree = () => { const n = parseInt(process.env.OPENCODE_REVIEW_MAX_FREE_MODELS || "", 10); return Number.isNaN(n) ? DEFAULT_MAX_FREE : Math.max(0, n); };
 const shuffle = <T>(xs: T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 /** Free opencode models, cheapest first; cached for the process lifetime. */
@@ -32,9 +34,14 @@ export const markFreeExhausted = (now = Date.now()) => { freeExhaustedUntil = no
 export const freeExhausted = (now = Date.now()) => now < freeExhaustedUntil;
 export const resetFreeQuota = () => { freeExhaustedUntil = 0; };
 
-/** Free opencode models (bounded) followed by the cloud/auto fallback; cloud only while the free quota is exhausted. */
-export async function candidateModels(): Promise<string[]> {
-  const models = freeExhausted() ? [] : (await freeOpencodeModels()).slice(0, maxFree()), cloud = cloudModel();
+/** Bounded free attempts with cloud/auto appended, so the paid fallback is always reachable (pure, no spawn). */
+export function candidateOrder(free: string[], cloud: string, max = maxFree()): string[] {
+  const models = free.slice(0, max);
   if (!models.includes(cloud)) models.push(cloud);
   return models;
+}
+
+/** The preferred free model first, then cloud/auto immediately; when the account free quota is spent, cloud/auto only. */
+export async function candidateModels(): Promise<string[]> {
+  return candidateOrder(freeExhausted() ? [] : await freeOpencodeModels(), cloudModel());
 }
