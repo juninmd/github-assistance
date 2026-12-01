@@ -13,7 +13,6 @@ import { semanticMessage } from "../core/commit-message.ts";
 import { buildOriginMetadata } from "../core/utils.ts";
 import * as credentialGate from "./credential-gate.ts";
 import * as evidence from "./pr-evidence.ts";
-import { collectDiff } from "./pr-diff.ts";
 import { shouldAutofix } from "./review-authors.ts";
 import * as flags from "./review-flags.ts";
 import * as git from "./review-git.ts";
@@ -37,8 +36,9 @@ const MAX_DIFF_CHARS = 12000;
 
 export const autofixEnabled = () => flags.enabled("REVIEW_AUTOFIX_ENABLED", true) && !flags.reviewDryRun();
 
-export async function jsonPrompt(gh: GithubClient, pr: PR, diff: string, rules = ""): Promise<string> {
-  return `${instructions(pr)}\n${rules}\nDiff:\n${diff || (await collectDiff(gh, pr))}`;
+/** Prompt for a diff that is not the PR's own (an unpushed fix): this one goes inline. */
+export function jsonPrompt(pr: PR, diff: string, rules = ""): string {
+  return `${instructions(pr, { diffOnly: true })}\n${rules}\nDiff:\n${diff}`;
 }
 export function fixInstructions(v: rv.ReviewVerdict): string {
   const findings = v.findings.map((f) => `- \`${f.file}\` (linha ${f.line || "?"}, ${f.severity}): ${f.issue}`).join("\n");
@@ -50,20 +50,6 @@ export function fixInstructions(v: rv.ReviewVerdict): string {
 const withTrace = (v: rv.ReviewVerdict): rv.ReviewVerdict => {
   const t = ws.lastTrace();
   return t ? { ...v, harness: t.harness, skills_used: t.skills_used, skills_checked: t.structured } : v;
-};
-async function reviewPackage(gh: GithubClient, dir: string, pr: PR, candidates: string[], diff: string, rules: string) {
-  const prompt = await jsonPrompt(gh, pr, diff, rules);
-  for (const model of candidates) {
-    ws.resetTrace();
-    const out = await ws.runOpencode(dir, prompt, model, ws.reviewTimeout());
-    const v = out ? rv.parseReview(out, model) : null;
-    if (v) return withTrace(v);
-  }
-  return null;
-}
-const otherFiles = (all: string[], mine: string[]) => {
-  const rest = all.filter((p) => !mine.includes(p));
-  return rest.length ? `Outros arquivos alterados neste PR (fora deste pacote, não os comente): ${rest.slice(0, 40).join(", ")}\n` : "";
 };
 /** Only what the PR itself changes: a two-dot local diff would also carry the base branch's newer commits, reversed. */
 async function prOnly(gh: GithubClient, pr: PR, sections: Record<string, string>): Promise<Record<string, string>> {
@@ -103,32 +89,20 @@ async function firstVerdict(sandbox: string, prompt: string, candidates: string[
   return null;
 }
 export type Reviewed = { verdict: rv.ReviewVerdict; sections: Record<string, string> };
-/** Triage, then review in risk-ordered packages: generated/lock files cost nothing and big files are split, not cut. */
+/** The model reads the PR's branch diff in the clone; the harness keeps the diff only for grounding. */
 export async function reviewWithModels(gh: GithubClient, dir: string, pr: PR, candidates: string[], context = ""): Promise<Reviewed | null> {
   const full = await ws.localDiff(dir, pr.base.ref, 1e7);
   const sections = await prOnly(gh, pr, pkg.splitByFile(full));
   if (flags.enabled("REVIEW_DIFF_ONLY", false)) return reviewDiffOnly(dir, pr, candidates, sections, full, context);
-  const plan = planFor(sections, full);
-  const deleted = deletedFilesBlock(plan.skipped);
-  const limit = pkg.maxPackages(), all = Object.keys(sections);
-  const seen = new Set(plan.packages.slice(0, limit).flatMap(triage.packagePaths));
-  const beyond = new Set(plan.packages.slice(limit).flatMap(triage.packagePaths).filter((p) => !seen.has(p))).size;
-  const rules = pkg.loadRules(dir);
-  const verdicts: rv.ReviewVerdict[] = [];
-  for (const units of plan.packages.slice(0, limit)) {
-    const paths = triage.packagePaths(units);
-    const v = await reviewPackage(gh, dir, pr, candidates, triage.packageText(units), deleted + pkg.rulesText(rules, paths) + otherFiles(all, paths) + context);
-    if (!v) { if (!verdicts.length) return null; continue; }
-    verdicts.push(v);
-    candidates = [...new Set([v.model, ...candidates].filter(Boolean))];
+  const rules = pkg.rulesText(pkg.loadRules(dir), Object.keys(sections));
+  const prompt = `${instructions(pr)}\n${rules}${context}`;
+  for (const model of candidates) {
+    ws.resetTrace();
+    const out = await ws.runOpencode(dir, prompt, model, ws.reviewTimeout());
+    const v = out ? rv.parseReview(out, model) : null;
+    if (v) return { verdict: withTrace(v), sections };
   }
-  if (!verdicts.length) return null;
-  let merged = verdicts.length > 1 ? pkg.mergeVerdicts(verdicts) : verdicts[0]!;
-  const total = plan.packages.length;
-  const notes = [total > limit ? `revisados ${limit} de ${total} pacotes, por ordem de risco; ${beyond} arquivo(s) ficaram sem nenhuma revisão` : "",
-    plan.skipped.length ? `ignorados sem revisão: ${triage.skippedNote(plan.skipped)}` : ""].filter(Boolean);
-  if (notes.length) merged = { ...merged, summary: `${merged.summary} (${notes.join("; ")}.)`.trim() };
-  return { verdict: merged, sections };
+  return null;
 }
 const FIX_REVIEW_RULES = "ATENÇÃO: o diff abaixo é uma CORREÇÃO AUTOMÁTICA ainda não enviada. Seja rigoroso: use " +
   "REQUEST_CHANGES se ela introduzir bug, regressão ou falha de segurança, alterar/desabilitar " +
@@ -138,7 +112,7 @@ export type FixStatus = "approved" | "rejected" | "unavailable";
 export async function reviewFix(gh: GithubClient, dir: string, pr: PR, candidates: string[], diff?: string): Promise<[FixStatus, rv.ReviewVerdict | null]> {
   if (diff === undefined) diff = await ws.localDiff(dir, pr.base.ref, MAX_DIFF_CHARS, true);
   if (!diff.trim()) return ["rejected", null];
-  const prompt = FIX_REVIEW_RULES + (await jsonPrompt(gh, pr, diff.slice(0, MAX_DIFF_CHARS)));
+  const prompt = FIX_REVIEW_RULES + jsonPrompt(pr, diff.slice(0, MAX_DIFF_CHARS));
   for (const model of candidates) {
     ws.resetTrace();
     const out = await ws.runOpencode(dir, prompt, model, ws.reviewTimeout());

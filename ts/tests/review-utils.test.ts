@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { parsePatch, parseDiff, validateFindings, inlineComments } from "../src/agents/pr_assistant/review-lines.ts";
-import { splitByFile, buildPackages, rulesText, mergeVerdicts, fnmatch } from "../src/agents/pr_assistant/review-packages.ts";
+import { splitByFile, rulesText, fnmatch } from "../src/agents/pr_assistant/review-packages.ts";
 import { hasEvidence, evidenceFinding } from "../src/agents/pr_assistant/pr-evidence.ts";
 import { extractPatch } from "../src/agents/pr_assistant/review-patch.ts";
-import { mkFinding, mkVerdict } from "../src/agents/pr_assistant/review-verdict.ts";
+import { mkFinding } from "../src/agents/pr_assistant/review-verdict.ts";
 
 const diff = "diff --git a/a/x.py b/a/x.py\n--- a/a/x.py\n+++ b/a/x.py\n@@ -1,2 +1,3 @@\n a\n+b\n c\ndiff --git a/b.py b/b.py\n+++ b/b.py\n@@ -0,0 +1 @@\n+z\n";
 test("parsePatch/parseDiff", () => {
@@ -16,18 +16,12 @@ test("validate drops bad lines and dupes", () => {
   expect(fs.map((f) => f.line)).toEqual([2, 0]);
   expect(inlineComments(fs, vis)).toHaveLength(1);
 });
-test("packages and rules", () => {
+test("split and rules", () => {
   const s = splitByFile(diff);
   expect(Object.keys(s)).toEqual(["a/x.py", "b.py"]);
-  expect(buildPackages(s, 10_000)).toHaveLength(1);
-  expect(buildPackages(s, 10)).toHaveLength(2);
   expect(fnmatch("a/x.py", "a/*.py")).toBe(true);
   expect(rulesText([{ path: "*.md", rule: "r" }], ["a.py"])).toBe("");
   expect(rulesText([{ path: "a/*", rule: "r" }], ["a/x.py"])).toContain("- `a/*`: r");
-});
-test("mergeVerdicts", () => {
-  const m = mergeVerdicts([mkVerdict({ verdict: "APPROVE", summary: "ok" }), mkVerdict({ verdict: "REQUEST_CHANGES", summary: "no" })]);
-  expect(m.verdict).toBe("REQUEST_CHANGES"); expect(m.summary).toBe("ok | no");
 });
 test("evidence", () => {
   expect(hasEvidence("![x](http://i/p.png)")).toBe(true);
