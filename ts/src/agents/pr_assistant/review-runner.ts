@@ -10,9 +10,7 @@ import { ReviewInfraError } from "./review-errors.ts";
 import { notifyReview } from "./notifications.ts";
 import { decideWaiver, hasWaiver, pendingComment, pendingSince, waiverComment, waiverEnabled } from "./review-waiver.ts";
 import * as flags from "./review-flags.ts";
-import { autofixEnabled, runReview } from "./review-flow.ts";
-import { shouldAutofix } from "./review-authors.ts";
-import { withPrLock } from "./pr-lock.ts";
+import { runReview } from "./review-flow.ts";
 import type { ReviewVerdict as Verdict } from "./review-verdict.ts";
 import { applyGate, gateEnabled } from "./review-gate.ts";
 import { inlineComments, prLines } from "./review-lines.ts";
@@ -49,24 +47,18 @@ export class ReviewRunner {
     if (this.brokenByFailures) return this.waive(pr, existing, "modelos indisponíveis nesta rodada");
     if (!(await this.acquireSlot(pr))) return "deferred";
     try {
-      const review = () => (this.o.review ?? runReview)(gh, pr);
-      // Autofix pushes to the branch: hold the per-PR lease so it never races the conflict resolver or pipeline fixer.
-      const locked = autofixEnabled() && shouldAutofix(pr.user?.login ?? "");
-      const got = locked ? await withPrLock(gh, pr, async () => ({ v: await review() })) : { v: await review() };
-      if (got === null) { log(`review of PR #${pr.number} deferred: another agent holds the PR lease`); return "deferred"; }
-      const verdict = got.v;
+      const verdict = await (this.o.review ?? runReview)(gh, pr);
       if (!verdict) return this.failed(pr, "no verdict", existing);
       this.failures = 0;
-      // A pushed autofix changed the diff: pin to its commit only. Otherwise also pin to the diff fingerprint.
-      const fp = verdict.fixed ? "" : await this.pinnedFingerprint(pr);
-      const comment = buildReviewComment(verdict, (verdict.fixed && verdict.commit) || pr.head?.sha || "", fp);
+      const fp = await this.pinnedFingerprint(pr);
+      const comment = buildReviewComment(verdict, pr.head?.sha || "", fp);
       if (flags.reviewDryRun()) { log(`[DRY-RUN] opencode review for PR #${pr.number}:\n${comment}`); return "unreviewed"; }
       if (comment) await gh.commentOnPr(pr, comment);
       await this.postInline(pr, verdict);
       if (this.o.telegram) await notifyReview(this.o.telegram, pr, verdict);
       await this.applyLabel(pr, verdictLabel(verdict));
       await applyGate(pr, gh, verdict, this.gateOn(pr), log, flags.gateMinSeverity());
-      log(`Reviewed PR #${pr.number}: ${verdict.verdict} (${verdictLabel(verdict)})${verdict.fixed ? " · correções enviadas" : ""}${blocks(verdict, flags.gateMinSeverity()) ? " · gate crítico" : ""}`);
+      log(`Reviewed PR #${pr.number}: ${verdict.verdict} (${verdictLabel(verdict)})${blocks(verdict, flags.gateMinSeverity()) ? " · gate crítico" : ""}`);
       return isApproved(verdict) ? "approved" : "blocked";
     } catch (e) {
       if (e instanceof ReviewInfraError) { log(`review of PR #${pr.number} deferred (infra): ${e.message}`, "ERROR"); return "deferred"; }

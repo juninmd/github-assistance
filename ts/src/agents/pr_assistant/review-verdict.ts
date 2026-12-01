@@ -18,7 +18,7 @@ const ORDER: Record<string, number> = { nit: 0, info: 0, warn: 1, warning: 1, er
 /** `evidence` is the code line the model quoted as proof; grounding checks it against the real diff. `suggestion` is the code that replaces that line. */
 export type Finding = { file: string; line: number; severity: string; issue: string; evidence?: string; suggestion?: string };
 export type ReviewVerdict = {
-  verdict: string; summary: string; findings: Finding[]; model: string; fixed: boolean; commit: string;
+  verdict: string; summary: string; findings: Finding[]; model: string;
   harness: string; skills_used: string[]; skills_checked: boolean; diagram?: string;
 };
 export const mkFinding = (o: Partial<Finding> = {}): Finding => ({ file: "", line: 0, severity: "nit", issue: "", ...o });
@@ -29,7 +29,7 @@ export function cleanDiagram(raw: unknown): string | undefined {
   return t.length > 0 && t.length <= 2000 && /^(flowchart|graph|sequenceDiagram|stateDiagram|classDiagram|erDiagram)\b/.test(t) && !META_REVIEW_DIAGRAM.test(t) ? t : undefined;
 }
 export const mkVerdict = (o: Partial<ReviewVerdict> & { verdict: string; summary: string }): ReviewVerdict =>
-  ({ findings: [], model: "", fixed: false, commit: "", harness: "", skills_used: [], skills_checked: false, ...o });
+  ({ findings: [], model: "", harness: "", skills_used: [], skills_checked: false, ...o });
 
 export const isApproved = (v: ReviewVerdict) => v.verdict === APPROVE;
 export const isCritical = (v: ReviewVerdict) => v.findings.some((f) => (f.severity || "").toLowerCase() === "error");
@@ -95,10 +95,6 @@ function renderFindings(v: ReviewVerdict): string {
   const rows = v.findings.map((f) => `| ${ICON[f.severity] ?? "🟡"} ${f.severity} | \`${f.file}\` | ${f.line || "-"} | ${f.issue} |`);
   return ["| Severidade | Arquivo | Linha | Problema |", "|---|---|---|---|", ...rows].join("\n");
 }
-function renderFixes(v: ReviewVerdict): string {
-  if (isApproved(v)) return "";
-  return v.fixed ? `✅ Correções aplicadas e enviadas para este PR no commit \`${(v.commit || "").slice(0, 8)}\`.` : "ℹ️ Nenhuma correção automática foi aplicada.";
-}
 const skillsText = (v: ReviewVerdict) => (v.skills_used.length ? "skills usadas " + v.skills_used.map((s) => `\`${s}\``).join(", ") : v.skills_checked ? "nenhuma skill invocada" : "skills não registradas");
 
 /** Standardized, emoji-tagged PT-BR review comment. */
@@ -108,7 +104,6 @@ export function buildReviewComment(v: ReviewVerdict, headSha = "", fingerprint =
   const footer = `<sub>🤖 Revisão automática via ${v.harness ? `\`${v.harness}\`` : "opencode"} · modelo \`${v.model || "cloud/auto"}\` · ${skillsText(v)}${headSha ? ` · SHA \`${headSha.slice(0, 8)}\`` : ""}${fingerprint ? ` · patch \`${fingerprint}\`` : ""}</sub>`;
   const parts = [REVIEW_MARKER, ok ? "## ✅ Revisão aprovada! 🎉🚀" : "## ❌ Mudanças sugeridas 🛠️", `**Resumo:** ${summary}`, "### 🔎 Achados", renderFindings(v)];
   if (v.diagram) parts.splice(3, 0, "### 🗺️ Diagrama", "```mermaid\n" + v.diagram + "\n```");
-  const fixes = renderFixes(v); if (fixes) parts.push("### 🛠️ Correções", fixes);
   if (isCritical(v)) parts.push("### 🚨 Crítico", `Achados de severidade \`error\` bloqueiam o merge (draft + check \`${GATE_NAME}\`) até serem corrigidos por um novo commit.`);
   parts.push(`**Veredito:** \`${v.verdict}\` · label \`${verdictLabel(v)}\``, blocks(v) ? "*Achados bloqueantes impedem o merge até serem corrigidos.*" : "*Comentário consultivo — não bloqueia o merge.*", footer, "---", buildOriginMetadata("pr_assistant", v.model || "cloud/auto"));
   return parts.filter(Boolean).join("\n\n");

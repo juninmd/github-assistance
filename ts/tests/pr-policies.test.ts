@@ -6,7 +6,6 @@ import * as cs from "../src/agents/pr_assistant/comment-scan.ts";
 import * as cg from "../src/agents/pr_assistant/credential-gate.ts";
 import { commitsBehind } from "../src/agents/pr_assistant/branch-staleness.ts";
 import { MergePolicy } from "../src/agents/pr_assistant/merge-policy.ts";
-import { isOwner, shouldAutofix } from "../src/agents/pr_assistant/review-authors.ts";
 import * as flags from "../src/agents/pr_assistant/review-flags.ts";
 import { opencodeReviewEnabled } from "../src/agents/pr_assistant/opencode-reviewer.ts";
 import { candidateModels, freeOpencodeModels, resetModelCache } from "../src/agents/pr_assistant/review-models.ts";
@@ -99,12 +98,7 @@ test("commitsBehind: value, clamp, unknown, non-int", async () => {
   expect(await commitsBehind(gh(undefined), pr([]) as any)).toBe(0);
 });
 
-// --- authors & flags -----------------------------------------------------
-test("authors", () => {
-  process.env.GITHUB_OWNER = "juninmd";
-  expect(isOwner("JUNINMD")).toBe(true); expect(isOwner("someone")).toBe(false);
-  expect(shouldAutofix("juninmd")).toBe(true); expect(shouldAutofix("dependabot[bot]")).toBe(false);
-});
+// --- flags ---------------------------------------------------------------
 test("flags and reviewer enablement", () => {
   delete process.env.REVIEW_DRY_RUN; delete process.env.REVIEW_GATE_MIN_SEVERITY; delete process.env.OPENCODE_REVIEW_ENABLED;
   expect(flags.reviewDryRun()).toBe(false); process.env.REVIEW_DRY_RUN = "true"; expect(flags.reviewDryRun()).toBe(true);

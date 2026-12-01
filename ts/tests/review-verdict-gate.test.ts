@@ -31,9 +31,8 @@ test("comment rendering", () => {
   for (const s of [rv.REVIEW_MARKER, "✅", "Muito bom", "abcdef12", "github-assistance", "Sem pontos bloqueantes"]) expect(ok).toContain(s);
   expect(ok).not.toContain("### 🛠️ Correções");
   const ch = rv.buildReviewComment(parse('{"verdict":"REQUEST_CHANGES","summary":"Corrigir","findings":[{"file":"b.py","line":3,"severity":"warn","issue":"vaza segredo"}]}'));
-  for (const s of ["❌", "**Resumo:** Corrigir", "### 🔎 Achados", "### 🛠️ Correções", "Nenhuma correção automática", "b.py", "vaza segredo", "|---"]) expect(ch).toContain(s);
-  const fixed = rv.buildReviewComment({ ...parse('{"verdict":"REQUEST_CHANGES","findings":[{"file":"a.py"}]}'), fixed: true, commit: "deadbeef1234" });
-  expect(fixed).toContain("Correções aplicadas"); expect(fixed).toContain("deadbeef"); expect(fixed).not.toContain("Nenhuma correção automática");
+  for (const s of ["❌", "**Resumo:** Corrigir", "### 🔎 Achados", "b.py", "vaza segredo", "|---"]) expect(ch).toContain(s);
+  expect(ch).not.toContain("### 🛠️ Correções"); expect(ch).not.toContain("correção automática");
   const crit = rv.buildReviewComment(parse('{"verdict":"REQUEST_CHANGES","findings":[{"file":"a.py","severity":"error","issue":"x"}]}'));
   for (const s of ["🚨 Crítico", "github-assistance/review"]) expect(crit).toContain(s);
 });

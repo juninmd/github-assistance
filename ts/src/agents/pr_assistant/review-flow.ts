@@ -9,17 +9,12 @@ import { join } from "node:path";
 import type { GithubClient, PR } from "../../github/client.ts";
 import { getLogger } from "../../utils/logger.ts";
 import { run } from "../../utils/proc.ts";
-import { semanticMessage } from "../core/commit-message.ts";
-import { buildOriginMetadata } from "../core/utils.ts";
 import * as credentialGate from "./credential-gate.ts";
 import * as evidence from "./pr-evidence.ts";
-import { shouldAutofix } from "./review-authors.ts";
 import * as flags from "./review-flags.ts";
-import * as git from "./review-git.ts";
 import { validateFindings, visibleFromPr } from "./review-lines.ts";
 import { candidateModels } from "./review-models.ts";
 import * as pkg from "./review-packages.ts";
-import * as patch from "./review-patch.ts";
 import * as refine from "./review-refine.ts";
 import * as sast from "./review-sast.ts";
 import * as rv from "./review-verdict.ts";
@@ -32,18 +27,9 @@ export { instructions };
 const log = getLogger("review");
 const MAX_DIFF_CHARS = 12000;
 
-export const autofixEnabled = () => flags.enabled("REVIEW_AUTOFIX_ENABLED", true) && !flags.reviewDryRun();
-
 /** Prompt for a diff that is not the PR's own (an unpushed fix): this one goes inline. */
 export function jsonPrompt(pr: PR, diff: string, rules = ""): string {
   return `${instructions(pr, { diffOnly: true })}\n${rules}\nDiff:\n${diff}`;
-}
-export function fixInstructions(v: rv.ReviewVerdict): string {
-  const findings = v.findings.map((f) => `- \`${f.file}\` (linha ${f.line || "?"}, ${f.severity}): ${f.issue}`).join("\n");
-  return "Você é um engenheiro sênior. Corrija APENAS os problemas listados abaixo no repositório deste PR.\n" +
-    "Use a ferramenta de edição para alterar os arquivos de verdade — não descreva a correção nem responda em texto.\n" +
-    "Regras: mudanças mínimas e seguras; não refatore código não relacionado; não altere " +
-    "testes para mascarar falhas, corrija a causa.\n\n" + `Problemas:\n${findings}\n`;
 }
 const withTrace = (v: rv.ReviewVerdict): rv.ReviewVerdict => {
   const t = ws.lastTrace();
@@ -100,28 +86,6 @@ export async function reviewFix(gh: GithubClient, dir: string, pr: PR, candidate
   }
   return ["unavailable", null];
 }
-async function pushIfVerified(gh: GithubClient, dir: string, pr: PR, v: rv.ReviewVerdict, candidates: string[], message: string): Promise<rv.ReviewVerdict | null> {
-  const [status, checked] = await reviewFix(gh, dir, pr, candidates);
-  if (status !== "approved" || !checked) {
-    log.warning(`auto-fix for PR #${pr.number} rejected by verification; not pushed`);
-    await git.discardChanges(dir);
-    return null;
-  }
-  const [ok, sha] = await git.commitAndPush(dir, pr.head.ref, message);
-  if (!ok) return null;
-  return { ...v, verdict: rv.APPROVE, summary: checked.summary || v.summary, findings: checked.findings, model: checked.model || v.model,
-    skills_used: [...new Set([...v.skills_used, ...checked.skills_used])], skills_checked: v.skills_checked || checked.skills_checked, fixed: true, commit: sha };
-}
-export async function applyFixes(gh: GithubClient, dir: string, pr: PR, v: rv.ReviewVerdict, candidates: string[]): Promise<rv.ReviewVerdict> {
-  const message = semanticMessage("fix", "review", "aplica correções da revisão automática", buildOriginMetadata("pr_assistant", v.model || "opencode"));
-  const last = candidates[candidates.length - 1]!;
-  for (const model of new Set([v.model || last, last])) {
-    const p = await patch.requestPatch(dir, v, model);
-    if (p && (await patch.applyPatch(dir, p))) { const pushed = await pushIfVerified(gh, dir, pr, v, candidates, message); if (pushed) return pushed; }
-  }
-  await ws.runOpencode(dir, fixInstructions(v), last, ws.reviewTimeout());
-  return (await pushIfVerified(gh, dir, pr, v, candidates, message)) ?? v;
-}
 /** Verifier: opencode (LiteLLM gateway), starting with a model other than the one that wrote the findings. */
 const asker = (dir: string, candidates: string[], author: string) => async (prompt: string): Promise<string | null> => {
   for (const model of [...candidates.filter((m) => m !== author), author].filter(Boolean)) {
@@ -138,7 +102,6 @@ async function refineClone(pr: PR, dir: string, r: Reviewed, candidates: string[
 }
 async function viaClone(gh: GithubClient, pr: PR, token: string): Promise<rv.ReviewVerdict | null> {
   const candidates = await candidateModels();
-  const autofix = autofixEnabled() && shouldAutofix(pr.user?.login ?? "");
   let tmp = "";
   try {
     tmp = mkdtempSync(join(tmpdir(), ws.REVIEW_PREFIX));
@@ -148,8 +111,7 @@ async function viaClone(gh: GithubClient, pr: PR, token: string): Promise<rv.Rev
     const found = await sast.prSastFindings(dir, pr.base.ref);
     const reviewed = await reviewWithModels(gh, dir, pr, candidates, sast.promptBlock(found));
     if (!reviewed) { log.warning(`review of PR #${pr.number}: no opencode model returned a usable verdict (${candidates.join(", ")})`); return sast.mergeSast(null, found); }
-    let v = await refineClone(pr, dir, reviewed, candidates);
-    if (!rv.isApproved(v) && v.findings.length && autofix) v = await applyFixes(gh, dir, pr, v, candidates);
+    const v = await refineClone(pr, dir, reviewed, candidates);
     return sast.mergeSast(v, found);
   } catch (e) {
     if (e instanceof ReviewInfraError) throw e;

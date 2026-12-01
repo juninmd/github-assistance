@@ -145,7 +145,8 @@ A model's claim never blocks or approves a PR on its own word. Each review runs:
 5. **Decide** (`review-verdict.ts::decide`): a surviving `error` always means
    `REQUEST_CHANGES`, even if the model said `APPROVE`; a `REQUEST_CHANGES`
    whose blocking claims were all discarded becomes `APPROVE`; otherwise the
-   model's verdict stands. Auto-fix only acts on findings that survived.
+   model's verdict stands. The review never changes code: findings are
+   advisory or block the merge.
 
 ## 7.1.1 Merge gate (`agent.ts`, `merge-flow.ts`)
 
@@ -186,7 +187,7 @@ owner `/hold`) → conflicts → red pipeline (fixed, not reviewed) → owner `/
 The PR Assistant handles conflicts in its own cycle (`conflict-flow.ts`,
 `PR_ASSISTANT_RESOLVE_CONFLICTS`); the Conflict Resolver agent uses the same
 flow. Dependabot PRs get `@dependabot rebase` (at most every 6 h) instead of a
-push. Every agent that pushes to a PR branch (autofix, pipeline fix, conflict
+push. Every agent that pushes to a PR branch (pipeline fix, conflict
 resolution) holds the `bot/busy` lease label first. The
 `needs-manual-conflict-resolution` label is removed once the PR is mergeable.
 
