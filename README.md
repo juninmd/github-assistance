@@ -39,7 +39,7 @@ never starts a second PR pass.
 
 Every opencode run uses the owner's contract: global `AGENTS.md` + skills from
 [juninmd/skills](https://github.com/juninmd/skills) (refreshed at runtime, at most hourly, with the image copy as
-fallback; the commit goes into PR bodies and review footers), the tokenix output filters (no index), free opencode models with
+fallback; the commit goes into PR bodies and review footers), free opencode models with
 `litellm/cloud/auto` as fallback, and the `juninmd-bot` GitHub App identity.
 
 ## Quick start

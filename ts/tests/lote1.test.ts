@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LLMUsage, instrument, TokenBudgetExceeded, estimateTokens } from "../src/ai/usage.ts";
 import { AIClient, extractCodeBlock, extractJsonObject, getAiClient } from "../src/ai/client.ts";
-import { recordRun, recordTrace, summarize, summarizeSkills, summarizeTokenix } from "../src/insight/cost.ts";
+import { recordRun, recordTrace, summarize, summarizeSkills } from "../src/insight/cost.ts";
 import { GitHubRateBudgetExhausted, GitHubRateLimiter, type RedisLike } from "../src/github/ratelimit.ts";
 import { GithubClient, GithubError } from "../src/github/client.ts";
 import { applySuggestions, collectSuggestions, normalizeLogin } from "../src/github/review-suggestions.ts";
@@ -13,7 +13,6 @@ import { scanClone, scanText, redactText } from "../src/utils/secret-scan.ts";
 import { withRetry, HttpError } from "../src/utils/retry.ts";
 import { run } from "../src/utils/proc.ts";
 import { TelegramNotifier } from "../src/notifications/telegram.ts";
-import { configureEnviron, CONFIG_ENV } from "../src/utils/tokenix.ts";
 
 process.env.AI_CACHE = "0";
 const tmp = () => mkdtempSync(join(tmpdir(), "l1-"));
@@ -94,11 +93,10 @@ test("cost ledger: records, summarizes, never throws", () => {
   try {
     recordRun({ agent_name: "a", llm_calls: 2, llm_tokens_in_est: 10, llm_tokens_out_est: 5 });
     recordRun({ agent_name: "none" });
-    recordTrace({ harness: "opencode + tokenix 1", model: "m", skills_used: ["s1"], skills_available: ["s1", "s2"], tokens_in: 100, tokens_out: 50, cost: null, tools: ["tokenix_find", "read"] });
+    recordTrace({ harness: "opencode", model: "m", skills_used: ["s1"], skills_available: ["s1", "s2"], tokens_in: 100, tokens_out: 50, cost: null, tools: ["read"] });
     expect(summarize(p)[0]).toMatchObject({ agent: "opencode", tokens: 150 });
     expect(summarize(p).find((r) => r.agent === "a")).toMatchObject({ runs: 1, calls: 2, tokens: 15 });
     expect(summarizeSkills(p)[0]).toMatchObject({ skill: "s1", runs: 1 });
-    expect(summarizeTokenix(p).with).toMatchObject({ runs: 1, tokenix_calls: 1, mean_tokens: 150 });
     expect(summarize("/nope")).toEqual([]);
   } finally { delete process.env.AI_USAGE_LOG; }
 });
@@ -257,17 +255,4 @@ test("telegram: send retries on 5xx and falls back from HTML parse errors", asyn
   expect(JSON.parse(calls[0].init.body).text).toContain("<b>pfx</b>");
   mockFetch((u, i) => (JSON.parse(i.body).parse_mode ? new Response("can't parse entities", { status: 400 }) : Response.json({})));
   expect(await new TelegramNotifier("t", "c").sendMessage("<bad")).toBe(true);
-});
-
-test("tokenix configureEnviron merges MCP entry, respects invalid config", () => {
-  const bin = Bun.which("sh")!;
-  process.env.TOKENIX_BIN = bin;
-  try {
-    const env: Record<string, string | undefined> = { [CONFIG_ENV]: '{"x":1}' };
-    expect(configureEnviron(env)).toBe(true);
-    expect(JSON.parse(env[CONFIG_ENV]!)).toMatchObject({ x: 1, mcp: { tokenix: { type: "local", command: [bin, "mcp"] } } });
-    expect(configureEnviron({ [CONFIG_ENV]: "{bad" })).toBe(false);
-    process.env.TOKENIX_ENABLED = "false";
-    expect(configureEnviron({})).toBe(false);
-  } finally { delete process.env.TOKENIX_BIN; delete process.env.TOKENIX_ENABLED; }
 });

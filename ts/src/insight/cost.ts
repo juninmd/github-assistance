@@ -17,8 +17,7 @@ export function recordRun(m: Record<string, any>): void {
 export type Trace = { harness: string; model: string; skills_used: string[]; skills_available: string[]; tokens_in: number; tokens_out: number; cost: number | null; tools: string[] };
 export function recordTrace(t: Trace): void {
   append({ ts: Math.round(Date.now() / 1000), agent: "opencode", harness: t.harness, model: t.model, skills_used: t.skills_used,
-    skills_available: t.skills_available.length, tokens_in: t.tokens_in, tokens_out: t.tokens_out, cost: t.cost,
-    tokenix: (t.harness ?? "").includes("tokenix"), tokenix_calls: t.tools.filter((x) => x.startsWith("tokenix_")).length, calls: 1 });
+    skills_available: t.skills_available.length, tokens_in: t.tokens_in, tokens_out: t.tokens_out, cost: t.cost, calls: 1 });
 }
 
 function rows(path: string, sinceHours?: number): any[] {
@@ -50,13 +49,4 @@ export function summarizeSkills(path: string, sinceHours?: number) {
       g.runs++; c.set(k, g);
     }
   return [...c.values()].sort((a, b) => b.runs - a.runs);
-}
-
-export function summarizeTokenix(path: string, sinceHours?: number) {
-  const g: Record<string, { runs: number; tokens: number; tokenix_calls: number }> = { with: { runs: 0, tokens: 0, tokenix_calls: 0 }, without: { runs: 0, tokens: 0, tokenix_calls: 0 } };
-  for (const r of rows(path, sinceHours).filter((r) => "harness" in r)) {
-    const x = g[r.tokenix ? "with" : "without"];
-    x.runs++; x.tokens += (r.tokens_in ?? 0) + (r.tokens_out ?? 0); x.tokenix_calls += r.tokenix_calls ?? 0;
-  }
-  return Object.fromEntries(Object.entries(g).map(([k, v]) => [k, { ...v, mean_tokens: v.runs ? Math.round((v.tokens / v.runs) * 10) / 10 : 0 }]));
 }
