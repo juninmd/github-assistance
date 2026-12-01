@@ -51,11 +51,12 @@ RUN export BUN_INSTALL=/usr/local \
     && rm -rf "$BUN_INSTALL/install/cache" \
     && opencode --version
 
-# tokenix: local code index exposed to opencode as an MCP server (fewer tokens spent
-# reading files). Always the LATEST release (releases/latest), arch-aware, sha256-verified
+# tokenix: OpenCode output filters for shell/grep (fewer tokens spent reading
+# command output). Installed as a plugin with the skills layer below; no index and
+# no MCP server. Always the LATEST release (releases/latest), arch-aware, sha256-verified
 # against that release's sha256sums.txt. Docker caches this layer: bump TOKENIX_REFRESH
 # (or build with --no-cache / --build-arg TOKENIX_REFRESH=$(date +%s)) to re-resolve latest.
-# Fail-open at runtime (TOKENIX_ENABLED, missing binary, index failure all fall back to plain opencode).
+# Fail-open at runtime (missing binary/filter failure falls back to plain opencode).
 ARG TOKENIX_REFRESH=1
 RUN arch="$(dpkg --print-architecture)" \
     && case "$arch" in amd64) asset=tokenix-linux-x86_64 ;; arm64) asset=tokenix-linux-aarch64 ;; *) echo "unsupported arch $arch" >&2; exit 1 ;; esac \
@@ -82,6 +83,8 @@ RUN useradd -m -u 1001 appuser && chown -R appuser:appuser /app
 # Advisory code-review skills + global AGENTS.md from the LATEST default branch of
 # juninmd/skills, plus the cluster LiteLLM provider. opencode auto-loads
 # ~/.config/opencode/skills/<name> and ~/.config/opencode/opencode.json.
+# tokenix installs its OpenCode plugin (shell/grep output filters) only: no index and
+# no MCP server — the fleet config copied afterwards replaces the opencode.json it writes.
 # Docker caches this layer: bump SKILLS_REFRESH (or --build-arg SKILLS_REFRESH=$(date +%s))
 # to re-resolve the newest commit.
 ARG SKILLS_REFRESH=1
@@ -90,6 +93,7 @@ RUN git clone --depth 1 https://github.com/juninmd/skills /tmp/skills \
     && cp -R /tmp/skills/.agents/skills/. /home/appuser/.config/opencode/skills/ \
     && cp /tmp/skills/.agents/AGENTS.md /home/appuser/.config/opencode/AGENTS.md \
     && rm -rf /tmp/skills \
+    && HOME=/home/appuser tokenix install-hook --tool opencode \
     && cp /app/config/opencode.json /home/appuser/.config/opencode/opencode.json \
     && chown -R appuser:appuser /home/appuser/.config
 

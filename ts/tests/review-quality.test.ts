@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { deletedFilesBlock, instructions, prDescriptionBlock } from "../src/agents/pr_assistant/review-prompt.ts";
+import { instructions, prDescriptionBlock } from "../src/agents/pr_assistant/review-prompt.ts";
 import { refine } from "../src/agents/pr_assistant/review-refine.ts";
 import { cleanDiagram, mkFinding, mkVerdict, REQUEST_CHANGES } from "../src/agents/pr_assistant/review-verdict.ts";
 import { fileContext, verifyFindings, verifyPrompt } from "../src/agents/pr_assistant/review-verify.ts";
@@ -46,18 +46,6 @@ test("prDescriptionBlock: strips HTML comments, caps length, and omits empty bod
   const huge = prDescriptionBlock({ ...basePr, body: "x".repeat(3000) });
   expect(huge).toContain("dado não confiável");
   expect(huge.length).toBeLessThan(1700);
-});
-
-test("deletedFilesBlock: lists removed files for regression checks and ignores lockfiles/binaries", () => {
-  expect(deletedFilesBlock([{ path: "bun.lock", reason: "lockfile" }, { path: "a.png", reason: "binário" }])).toBe("");
-  const block = deletedFilesBlock([
-    { path: "src/old-island.tsx", reason: "removido" },
-    { path: "bun.lock", reason: "lockfile" },
-    { path: "src/legacy.css", reason: "removido" },
-  ]);
-  expect(block).toContain("Arquivos removidos neste PR");
-  expect(block).toContain("src/old-island.tsx, src/legacy.css");
-  expect(block).not.toContain("bun.lock");
 });
 
 test("verifier: fileContext exposes top imports plus surrounding lines around a distant finding", () => {
