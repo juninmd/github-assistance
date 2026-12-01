@@ -30,7 +30,7 @@ export function deletedFilesBlock(skipped: Skipped[]): string {
 }
 
 export function instructions(pr: PR, opts: { diffOnly?: boolean } = {}): string {
-  const skill = "PRIMEIRO PASSO, ANTES DE QUALQUER ANÁLISE: carregue a skill `code-review` com a ferramenta `skill` e siga o método dela. ";
+  const skill = "/code-review\nPRIMEIRO PASSO, ANTES DE QUALQUER ANÁLISE: carregue a skill `code-review` com a ferramenta `skill` e siga o método dela. ";
   const scope = opts.diffOnly
     ? "Você é um engenheiro sênior revisando um pull request no modo somente-diff. Baseie-se estritamente no diff fornecido. "
     : "Você é um engenheiro sênior revisando um pull request. O repositório do PR já está clonado no diretório atual, no head do PR. ";
