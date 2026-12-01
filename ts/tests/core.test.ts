@@ -170,14 +170,14 @@ test("AI config: provider override resets model to provider default", async () =
 test("opencode trace: parses skills/tokens/cost; falls back to raw text", () => {
   const out = [
     JSON.stringify({ type: "text", part: { text: "hello" } }),
-    JSON.stringify({ type: "tool_use", part: { tool: "skill", state: { input: { name: "review" } } } }),
-    JSON.stringify({ type: "tool_use", part: { tool: "tokenix_find", state: { input: {} } } }),
+    JSON.stringify({ type: "tool_use", part: { tool: "skill", state: { input: { id: "review" } } } }),
+    JSON.stringify({ type: "tool_use", part: { tool: "mcp_find", state: { input: {} } } }),
     JSON.stringify({ type: "step_finish", part: { tokens: { input: 10, output: 5 }, cost: 0.5 } }),
     "not json",
   ].join("\n");
   const [text, f] = parseEvents(out);
   expect(text).toBe("hello");
-  expect(f).toEqual({ skills_used: ["review"], tools: ["skill", "tokenix_find"], tokens_in: 10, tokens_out: 5, cost: 0.5, structured: true });
+  expect(f).toEqual({ skills_used: ["review"], tools: ["skill", "mcp_find"], tokens_in: 10, tokens_out: 5, cost: 0.5, structured: true });
   expect(parseEvents("plain output")).toEqual(["plain output", expect.objectContaining({ structured: false })]);
 });
 

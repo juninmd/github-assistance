@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { semanticMessage } from "../core/commit-message.ts";
 import { assignOwner, buildPrBody, requestReviewOwner } from "../core/utils.ts";
 import { selectFreeOpencodeModel } from "./models.ts";
-import * as tokenix from "../../utils/tokenix.ts";
 import { run, type RunResult } from "../../utils/proc.ts";
 import { scanClone } from "../../utils/secret-scan.ts";
 import { authConfigArgs, githubCloneUrl, redactSecrets, scrubEnv } from "../../utils/secure-git.ts";
@@ -43,35 +42,31 @@ export async function runOpencodeTask(o: { githubClient: GithubClient; repositor
     await git(["git", "config", "user.email", "github-actions[bot]@users.noreply.github.com"], dir);
     await git(["git", "config", "user.name", "github-actions[bot]"], dir);
     await git(["git", "checkout", "-b", branch], dir);
-    const outcome = await tokenix.session(dir, async () => {
-      const env = scrubEnv();
-      env.NODE_OPTIONS ??= "--max-old-space-size=2048"; env.NODE_ENV ??= "production";
-      const maxAttempts = parseInt(process.env.OPENCODE_RUN_MAX_ATTEMPTS ?? "2", 10) || 2;
-      let oc: RunResult | null = null;
-      usedModel = await selectFreeOpencodeModel(0);
-      for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        usedModel = await selectFreeOpencodeModel(attempt);
-        log(`Running opencode (${attempt + 1}/${maxAttempts}; model: ${usedModel})`, "INFO");
-        oc = await run([opencodeCmd(), "run", "--model", usedModel, instructions], { cwd: dir, env, timeoutMs: OPENCODE_TIMEOUT_MS });
-        if (oc.timedOut) throw Object.assign(new Error("timeout"), { timedOut: true });
-        if (oc.code === 0) break;
-        log(`opencode failed with ${usedModel}: ${redact(oc.stderr).slice(0, 200)}`, "WARNING");
-      }
-      if (!oc || oc.code !== 0) { log(`opencode failed for ${repository}: ${redact(oc?.stderr ?? "unknown").slice(0, 300)}`, "WARNING"); return result("opencode_failed", repository, { error: "opencode run failed" }); }
-      const st = await run(["git", "status", "--porcelain"], { cwd: dir, timeoutMs: 60_000 });
-      if (!st.stdout.trim()) { log(`opencode made no changes for ${repository}`, "INFO"); return result("no_changes", repository); }
-      await git(["git", "add", "-A"], dir);
-      const findings = await scanClone(dir);
-      if (findings.length) {
-        const detail = findings.slice(0, 8).map((h) => `${h.file}:${h.line} -> ${h.rule_id}`).join("; ");
-        log(`Push blocked for ${repository}: secret found: ${detail}`, "ERROR");
-        return result("push_blocked_secret", repository, { findings: detail });
-      }
-      await git(["git", "commit", "-m", semanticMessage("chore", "opencode", title)], dir);
-      await git(["git", ...authConfigArgs(token), "push", "origin", branch], dir);
-      return null;
-    });
-    if (outcome) return outcome;
+    const env = scrubEnv();
+    env.NODE_OPTIONS ??= "--max-old-space-size=2048"; env.NODE_ENV ??= "production";
+    const maxAttempts = parseInt(process.env.OPENCODE_RUN_MAX_ATTEMPTS ?? "2", 10) || 2;
+    let oc: RunResult | null = null;
+    usedModel = await selectFreeOpencodeModel(0);
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      usedModel = await selectFreeOpencodeModel(attempt);
+      log(`Running opencode (${attempt + 1}/${maxAttempts}; model: ${usedModel})`, "INFO");
+      oc = await run([opencodeCmd(), "run", "--model", usedModel, instructions], { cwd: dir, env, timeoutMs: OPENCODE_TIMEOUT_MS });
+      if (oc.timedOut) throw Object.assign(new Error("timeout"), { timedOut: true });
+      if (oc.code === 0) break;
+      log(`opencode failed with ${usedModel}: ${redact(oc.stderr).slice(0, 200)}`, "WARNING");
+    }
+    if (!oc || oc.code !== 0) { log(`opencode failed for ${repository}: ${redact(oc?.stderr ?? "unknown").slice(0, 300)}`, "WARNING"); return result("opencode_failed", repository, { error: "opencode run failed" }); }
+    const st = await run(["git", "status", "--porcelain"], { cwd: dir, timeoutMs: 60_000 });
+    if (!st.stdout.trim()) { log(`opencode made no changes for ${repository}`, "INFO"); return result("no_changes", repository); }
+    await git(["git", "add", "-A"], dir);
+    const findings = await scanClone(dir);
+    if (findings.length) {
+      const detail = findings.slice(0, 8).map((h) => `${h.file}:${h.line} -> ${h.rule_id}`).join("; ");
+      log(`Push blocked for ${repository}: secret found: ${detail}`, "ERROR");
+      return result("push_blocked_secret", repository, { findings: detail });
+    }
+    await git(["git", "commit", "-m", semanticMessage("chore", "opencode", title)], dir);
+    await git(["git", ...authConfigArgs(token), "push", "origin", branch], dir);
   } catch (e: any) {
     if (e?.timedOut) return result("failed", repository, { error: "opencode/git timed out" });
     if (e instanceof GitError) return result("failed", repository, { error: `git failed: ${redact(e.stderr).slice(0, 200)}` });
