@@ -304,13 +304,6 @@ Track and report all PR processing:
       "repository": "owner/repo"
     }
   ],
-  "conflicts_resolved": [
-    {
-      "action": "conflicts_resolved",
-      "pr": 124,
-      "repository": "owner/repo"
-    }
-  ],
   "pipeline_failures": [
     {
       "action": "pipeline_failure",

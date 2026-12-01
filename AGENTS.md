@@ -51,7 +51,7 @@ Priority: Critical (security) > High (PR/CI) > Medium > Low. Each agent has a `*
 | Agent | Scope | Autonomy |
 |---|---|---|
 | `secret-guard` | Gitleaks across the portfolio (read-only), AI classification; a false positive becomes an allowlist PR; a real secret leaves history only with owner approval | suggest |
-| `pr-assistant` | Owns every PR: AGENTS.md gate, diff-only review, SAST, inline conflicts, checks (local checks in repos without Actions), squash merge through `MergePolicy` | merge |
+| `pr-assistant` | Owns every PR: AGENTS.md gate, review on a clone, SAST, manual conflict flag, checks (local checks in repos without Actions), squash merge through `MergePolicy` | merge |
 | `flow-watch` | Reports failing pipelines and stalled PRs on Telegram. Opens no PR, task or comment | observe |
 | `dependency-manager` | CVEs first, then patch/minor; one grouped, tested PR | fix |
 | `repo-standards` | `AGENTS.md` and `.agents/` in every active repo (no AGENTS.md first; `REPO_STANDARDS_MAX_PRS` per run; never two open PRs); README | fix |
@@ -104,7 +104,6 @@ Pending homologation:
 - Autonomous merge needs `AUTOMATION_MODE=autonomous` **and** the repo policy `mode=merge, merge=true` in `config/autonomy.json`. Missing, pending or cancelled evidence never merges. The merge is pinned to `expectedSha` (`merge-policy.ts`)
 
 ## opencode (opt-in, default off)
-- Conflict resolution: `CONFLICT_OPENCODE_ENABLED=true`
 - Pipeline fix: `PIPELINE_FIX_ENABLED=true`
 - `SIMULATION_MODE=true` logs every decision and writes nothing external
 

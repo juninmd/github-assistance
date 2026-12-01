@@ -15,14 +15,26 @@ import { churnReason } from "./fix-churn.ts";
 import { deletionReason } from "./fix-deletions.ts";
 import { literalReason } from "./fix-literals.ts";
 import { forbiddenPaths, generatedPaths, isForbiddenPath, pruneUntrackedForbidden } from "./forbidden-paths.ts";
-import { getFreeOpencodeModels, opencodeCmd, setupCloneEnvironment } from "./conflict-resolver.ts";
+import { getFreeOpencodeModels } from "../opencode/models.ts";
+import { gitIdentity } from "./bot-identity.ts";
 import { GitCommandError, pythonBin, redact, runGit, safeCmd } from "./git.ts";
+import { opencodeCmd } from "./review-workspace.ts";
 import { cloudModel } from "./review-models.ts";
 import { verifyPendingFix } from "./review-flow.ts";
 import type { GithubClient } from "../../github/client.ts";
 
 export const DEFAULT_MAX_ATTEMPTS = 3, DEFAULT_FIX_TIMEOUT = 1200, DEFAULT_FREE_TIMEOUT = 600;
 export const MANUAL_PIPELINE_LABEL = "needs-manual-pipeline-fix";
+
+/** Clone deep enough to have a merge base, with the bot identity for the fix commit. */
+async function setupCloneEnvironment(tmp: string, headClone: string): Promise<string> {
+  const dir = join(tmp, "repo");
+  await runGit(["git", ...authConfigArgs(), "clone", "--depth=100", "--no-single-branch", headClone, dir], tmp);
+  const who = gitIdentity();
+  await runGit(["git", "config", "user.email", who.email], dir);
+  await runGit(["git", "config", "user.name", who.name], dir);
+  return dir;
+}
 const envInt = (name: string, def: number, min: number) => { const n = parseInt(process.env[name] || "", 10); return Number.isNaN(n) ? def : Math.max(min, n || def); };
 export const fixTimeout = () => envInt("PIPELINE_FIX_TIMEOUT", DEFAULT_FIX_TIMEOUT, 60);
 export const freeTimeout = () => envInt("PIPELINE_FIX_FREE_TIMEOUT", DEFAULT_FREE_TIMEOUT, 30);

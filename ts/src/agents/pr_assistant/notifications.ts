@@ -8,17 +8,6 @@ const esc = TelegramNotifier.escapeHtml;
 type Tg = Pick<TelegramNotifier, "sendMessage">;
 const appendOrigin = (body: string) => `${body}\n\n${ORIGIN}`;
 const SEP = "──────────────────────────────";
-
-/** [summary, files, model] from a conflict resolver message. */
-export function parseResolutionMsg(msg: string): [string, string, string] {
-  const lines = msg.split(/\r?\n/);
-  let files = "", model = "";
-  for (const l of lines.slice(1)) {
-    if (l.startsWith("**Files:**")) files = l.replace("**Files:**", "").trim();
-    else if (l.startsWith("**Model/Provider:**")) model = l.replace("**Model/Provider:**", "").trim();
-  }
-  return [lines[0] ?? msg, files, model];
-}
 async function toGithub(gh: GithubClient, pr: PR, body: string) { try { await gh.commentOnPr(pr, body); } catch { /* logged upstream */ } }
 async function toTelegram(tg: Tg, text: string) { try { await tg.sendMessage(text, "HTML"); } catch { /* best-effort */ } }
 async function hasMarker(gh: GithubClient, pr: PR, marker: string, comments?: any[] | null): Promise<boolean | null> {
@@ -28,25 +17,11 @@ async function hasMarker(gh: GithubClient, pr: PR, marker: string, comments?: an
 const prLine = (pr: PR) => `🔀 <b>PR:</b> <a href="${pr.html_url}">#${pr.number}</a> — <b>${esc(pr.title)}</b>`;
 const branches = (pr: PR) => `🌿 <b>Branch:</b> <code>${esc(pr.head?.ref ?? "unknown")}</code> ➔ <code>${esc(pr.base?.ref ?? "unknown")}</code>`;
 
-export async function notifyConflictResolved(gh: GithubClient, tg: Tg, pr: PR, msg: string) {
-  const author = pr.user ? `@${pr.user.login}` : "@contributor";
-  const [summary, files, model] = parseResolutionMsg(msg);
-  const c = ["✅ **Conflitos de Merge Resolvidos**\n", `Oi ${author}! Os conflitos de merge do PR **#${pr.number}** foram resolvidos automaticamente.\n`, `**Resumo:** ${summary}`];
-  if (files) c.push(`**Arquivos alterados:** ${files}`);
-  if (model) c.push(`**Modelo utilizado:** \`${model}\``);
-  c.push(`\n${ORIGIN}`);
-  await toGithub(gh, pr, c.join("\n"));
-  const t = ["✅ <b>CONFLITO RESOLVIDO</b>", "──────────────────────", `📦 <b>Repo:</b> <code>${esc(pr.base.repo.full_name)}</code>`,
-    `🔀 <b>PR:</b> <a href="${pr.html_url}">#${pr.number}</a> — ${esc(pr.title)}`, `ℹ️ ${esc(summary)}`];
-  if (files) t.push(`📝 <b>Arquivos:</b> <code>${esc(files)}</code>`);
-  if (model) t.push(`🤖 <b>Modelo:</b> <code>${esc(model)}</code>`);
-  await toTelegram(tg, t.join("\n"));
-}
 export async function notifyConflicts(gh: GithubClient, tg: Tg, pr: PR, comments?: any[] | null) {
   if ((await hasMarker(gh, pr, "⚠️ **Conflitos de Merge Detectados**", comments)) !== false) return;
-  await toGithub(gh, pr, appendOrigin("⚠️ **Conflitos de Merge Detectados**\n\nEste PR tem conflitos de merge que não puderam ser resolvidos automaticamente. Por favor, resolva manualmente."));
+  await toGithub(gh, pr, appendOrigin("⚠️ **Conflitos de Merge Detectados**\n\nEste PR tem conflitos de merge. Resolva manualmente antes do merge."));
   await toTelegram(tg, `🚨 <b>CONFLITO DE MERGE DETECTADO</b> 🚨\n⚠️ <i>Atenção necessária</i>\n${SEP}\n📁 <b>Repositório:</b> <code>${esc(pr.base.repo.full_name)}</code>\n${branches(pr)}\n${prLine(pr)}\n` +
-    `👤 <b>Autor:</b> <code>${esc(pr.user?.login ?? "unknown")}</code>\n${SEP}\n❌ Os conflitos não puderam ser resolvidos de forma automatizada. Resolução manual necessária.`);
+    `👤 <b>Autor:</b> <code>${esc(pr.user?.login ?? "unknown")}</code>\n${SEP}\n❌ Conflitos de merge exigem resolução manual.`);
 }
 export async function notifyMergeFailed(gh: GithubClient, tg: Tg, pr: PR, error: string, comments?: any[] | null) {
   if ((await hasMarker(gh, pr, "<!-- merge-failed -->", comments)) !== false) return;
