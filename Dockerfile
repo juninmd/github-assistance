@@ -1,4 +1,4 @@
-# Bun + TypeScript image (replaces ./Dockerfile at cutover). Same toolchain: gitleaks, trufflehog, semgrep, Node (npm in PR clones), opencode, tokenix, skills.
+# Bun + TypeScript image (replaces ./Dockerfile at cutover). Same toolchain: gitleaks, trufflehog, semgrep, Node (npm in PR clones), opencode, skills.
 FROM ghcr.io/gitleaks/gitleaks:latest AS gitleaks
 
 FROM oven/bun:1.4-debian
@@ -51,21 +51,6 @@ RUN export BUN_INSTALL=/usr/local \
     && rm -rf "$BUN_INSTALL/install/cache" \
     && opencode --version
 
-# tokenix: OpenCode output filters for shell/grep (fewer tokens spent reading
-# command output). Installed as a plugin with the skills layer below; no index and
-# no MCP server. Always the LATEST release (releases/latest), arch-aware, sha256-verified
-# against that release's sha256sums.txt. Docker caches this layer: bump TOKENIX_REFRESH
-# (or build with --no-cache / --build-arg TOKENIX_REFRESH=$(date +%s)) to re-resolve latest.
-# Fail-open at runtime (missing binary/filter failure falls back to plain opencode).
-ARG TOKENIX_REFRESH=1
-RUN arch="$(dpkg --print-architecture)" \
-    && case "$arch" in amd64) asset=tokenix-linux-x86_64 ;; arm64) asset=tokenix-linux-aarch64 ;; *) echo "unsupported arch $arch" >&2; exit 1 ;; esac \
-    && base="https://github.com/juninmd/tokenix/releases/latest/download" \
-    && curl -fsSL "$base/$asset" -o /usr/local/bin/tokenix \
-    && curl -fsSL "$base/sha256sums.txt" | grep " $asset\$" | sed "s| $asset| /usr/local/bin/tokenix|" | sha256sum -c - \
-    && chmod +x /usr/local/bin/tokenix \
-    && tokenix --version
-
 WORKDIR /app
 
 # Install dependencies first for caching
@@ -83,8 +68,6 @@ RUN useradd -m -u 1001 appuser && chown -R appuser:appuser /app
 # Advisory code-review skills + global AGENTS.md from the LATEST default branch of
 # juninmd/skills, plus the cluster LiteLLM provider. opencode auto-loads
 # ~/.config/opencode/skills/<name> and ~/.config/opencode/opencode.json.
-# tokenix installs its OpenCode plugin (shell/grep output filters) only: no index and
-# no MCP server — the fleet config copied afterwards replaces the opencode.json it writes.
 # Docker caches this layer: bump SKILLS_REFRESH (or --build-arg SKILLS_REFRESH=$(date +%s))
 # to re-resolve the newest commit.
 ARG SKILLS_REFRESH=1
@@ -93,7 +76,6 @@ RUN git clone --depth 1 https://github.com/juninmd/skills /tmp/skills \
     && cp -R /tmp/skills/.agents/skills/. /home/appuser/.config/opencode/skills/ \
     && cp /tmp/skills/.agents/AGENTS.md /home/appuser/.config/opencode/AGENTS.md \
     && rm -rf /tmp/skills \
-    && HOME=/home/appuser tokenix install-hook --tool opencode \
     && cp /app/config/opencode.json /home/appuser/.config/opencode/opencode.json \
     && chown -R appuser:appuser /home/appuser/.config
 

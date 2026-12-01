@@ -25,7 +25,8 @@ export function parseEvents(stdout: string): [string, { skills_used: string[]; t
       case "tool_use": {
         structured = true;
         const tool = String(part.tool ?? ""); tools.push(tool);
-        const name = String(obj(obj(part.state).input).name ?? "").trim();
+        const input = obj(obj(part.state).input);
+        const name = String(input.name || input.id || input.skill || "").trim();
         if (SKILL_TOOLS.has(tool) && name && !skills.includes(name)) skills.push(name);
         break;
       }

@@ -6,7 +6,6 @@ import { randomInt } from "node:crypto";
 import { semanticMessage } from "../core/commit-message.ts";
 import { assignOwner, buildPrBody, requestReviewOwner, setupGitConfig } from "../core/utils.ts";
 import { PREFERRED_FREE_MODEL, nextModel } from "./models.ts";
-import * as tokenix from "../../utils/tokenix.ts";
 import { run, type RunResult } from "../../utils/proc.ts";
 import { redactText, scanClone } from "../../utils/secret-scan.ts";
 import { authConfigArgs, githubCloneUrl, scrubEnv } from "../../utils/secure-git.ts";
@@ -83,38 +82,34 @@ export class OpencodeRunner {
       if (cloneFail !== null) { this.log(`[${title}] git clone failed: ${cloneFail}`, "ERROR"); await this.audit("❌", "clone_failed", repository, title, cloneFail.slice(0, 300)); return { status: "clone_failed", error: cloneFail.slice(0, 300) }; }
       await setupGitConfig(tmp);
       await run(["git", "checkout", "-b", branch], { cwd: tmp });
-      const outcome = await tokenix.session(tmp, async () => {
-        this.log(`[${title}] Warming up opencode...`);
-        const [, warmErr] = await this.safeRun(["opencode", "run", "--model", model, "ping"], this.warmupTimeout, tmp);
-        if (warmErr) this.log(`[${title}] warmup skipped: ${warmErr}`, "WARNING");
-        let lastStatus = "opencode_failed", lastError = "Unknown opencode error";
-        const free = await this.getFreeOpencodeModels();
-        for (let attempt = 0; attempt < this.maxAttempts; attempt++) {
-          // free first, another free next, cloud/auto (LiteLLM) only as the last resort
-          const current = OpencodeRunner.modelCache ?? nextModel(free, model, attempt);
-          this.log(`[${title}] Running opencode on ${repository} (attempt ${attempt + 1}/${this.maxAttempts}; model: ${current})...`);
-          const [res, err] = await this.safeRun(["opencode", "run", "--model", current, instructions], this.runTimeout, tmp);
-          if (err) { lastError = err; lastStatus = err.startsWith("Command timed out") ? "opencode_timeout" : "opencode_unavailable"; this.log(`[${title}] opencode execution error: ${err}`, "WARNING"); }
-          else if (res && res.code === 0) { runResult = res; usedModel = current; break; }
-          else { lastError = (res?.stderr || res?.stdout || `opencode returned exit code ${res?.code}`).slice(0, 300); lastStatus = "opencode_failed"; this.log(`[${title}] opencode failed (rc=${res?.code}): ${lastError}`, "WARNING"); }
-        }
-        if (!runResult) { await this.audit("❌", lastStatus, repository, title, lastError.slice(0, 300)); return { status: lastStatus, stderr: lastError.slice(0, 300), model: usedModel }; }
-        await run(["git", "add", "-A"], { cwd: tmp });
-        const findings = await scanClone(tmp);
-        if (findings.length) {
-          const detail = findings.slice(0, 8).map((h) => `${h.file}:${h.line} -> ${h.rule_id}`).join("; ");
-          this.log(`[${title}] Push blocked: secret found in generated content: ${detail}`, "ERROR");
-          await this.audit("⛔", "push_blocked_secret", repository, title, detail);
-          return { status: "push_blocked_secret", findings: detail };
-        }
-        const commit = await run(["git", "commit", "-m", semanticMessage("feat", agentName, title, `Applied by github-assistance agent \`${agentName}\` via opencode (${usedModel}).`)], { cwd: tmp });
-        if ((commit.stdout + commit.stderr).includes("nothing to commit")) { this.log(`[${title}] opencode made no changes.`); await this.audit("ℹ️", "no_changes", repository, title); return { status: "no_changes" }; }
-        const [push, pushErr] = await this.safeRun(["git", ...authConfigArgs(), "push", "origin", branch], this.pushTimeout, tmp);
-        const pushFail = pushErr ?? (push && push.code !== 0 ? push.stderr : null);
-        if (pushFail !== null) { this.log(`[${title}] git push failed: ${pushFail}`, "ERROR"); await this.audit("❌", "push_failed", repository, title, pushFail.slice(0, 300)); return { status: "push_failed", error: pushFail.slice(0, 300) }; }
-        return null;
-      });
-      if (outcome) return outcome;
+      this.log(`[${title}] Warming up opencode...`);
+      const [, warmErr] = await this.safeRun(["opencode", "run", "--model", model, "ping"], this.warmupTimeout, tmp);
+      if (warmErr) this.log(`[${title}] warmup skipped: ${warmErr}`, "WARNING");
+      let lastStatus = "opencode_failed", lastError = "Unknown opencode error";
+      const free = await this.getFreeOpencodeModels();
+      for (let attempt = 0; attempt < this.maxAttempts; attempt++) {
+        // free first, another free next, cloud/auto (LiteLLM) only as the last resort
+        const current = OpencodeRunner.modelCache ?? nextModel(free, model, attempt);
+        this.log(`[${title}] Running opencode on ${repository} (attempt ${attempt + 1}/${this.maxAttempts}; model: ${current})...`);
+        const [res, err] = await this.safeRun(["opencode", "run", "--model", current, instructions], this.runTimeout, tmp);
+        if (err) { lastError = err; lastStatus = err.startsWith("Command timed out") ? "opencode_timeout" : "opencode_unavailable"; this.log(`[${title}] opencode execution error: ${err}`, "WARNING"); }
+        else if (res && res.code === 0) { runResult = res; usedModel = current; break; }
+        else { lastError = (res?.stderr || res?.stdout || `opencode returned exit code ${res?.code}`).slice(0, 300); lastStatus = "opencode_failed"; this.log(`[${title}] opencode failed (rc=${res?.code}): ${lastError}`, "WARNING"); }
+      }
+      if (!runResult) { await this.audit("❌", lastStatus, repository, title, lastError.slice(0, 300)); return { status: lastStatus, stderr: lastError.slice(0, 300), model: usedModel }; }
+      await run(["git", "add", "-A"], { cwd: tmp });
+      const findings = await scanClone(tmp);
+      if (findings.length) {
+        const detail = findings.slice(0, 8).map((h) => `${h.file}:${h.line} -> ${h.rule_id}`).join("; ");
+        this.log(`[${title}] Push blocked: secret found in generated content: ${detail}`, "ERROR");
+        await this.audit("⛔", "push_blocked_secret", repository, title, detail);
+        return { status: "push_blocked_secret", findings: detail };
+      }
+      const commit = await run(["git", "commit", "-m", semanticMessage("feat", agentName, title, `Applied by github-assistance agent \`${agentName}\` via opencode (${usedModel}).`)], { cwd: tmp });
+      if ((commit.stdout + commit.stderr).includes("nothing to commit")) { this.log(`[${title}] opencode made no changes.`); await this.audit("ℹ️", "no_changes", repository, title); return { status: "no_changes" }; }
+      const [push, pushErr] = await this.safeRun(["git", ...authConfigArgs(), "push", "origin", branch], this.pushTimeout, tmp);
+      const pushFail = pushErr ?? (push && push.code !== 0 ? push.stderr : null);
+      if (pushFail !== null) { this.log(`[${title}] git push failed: ${pushFail}`, "ERROR"); await this.audit("❌", "push_failed", repository, title, pushFail.slice(0, 300)); return { status: "push_failed", error: pushFail.slice(0, 300) }; }
     } finally { rmSync(tmp, { recursive: true, force: true }); }
     const prUrl = await this.openPullRequest(repository, branch, title, (runResult as RunResult | null)?.stdout ?? "", agentName, usedModel, prOptions);
     this.log(`[${title}] PR opened: ${prUrl}`);

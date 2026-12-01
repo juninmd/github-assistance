@@ -1,6 +1,6 @@
 # GitHub Assistance — Bun + TypeScript
 
-Implementação oficial (migrada do Python, removido em 2026-11-15). Ferramentas externas (opencode, tokenix, gitleaks, semgrep…) são só invocadas como binários.
+Implementação oficial (migrada do Python, removido em 2026-11-15). Ferramentas externas (opencode, gitleaks, semgrep…) são só invocadas como binários.
 
 ```bash
 cd ts && bun install
@@ -20,7 +20,7 @@ bun scripts/<script>.ts               # benchmark, review-dry-run, readme-score,
 | Config (features.toml, settings, allowlist, autonomy, priorities), catálogo, fleet | ✅ |
 | Fila durável (`bun:sqlite`, WAL, leases, retries) | ✅ |
 | Webhooks, API admin, retenção, throttle, GitHub App (JWT RS256), dashboard | ✅ (`Bun.serve`, sem FastAPI/PyJWT) |
-| Cliente GitHub (REST cru), rate limiter, Telegram, IA/usage, opencode + tokenix | ✅ |
+| Cliente GitHub (REST cru), rate limiter, Telegram, IA/usage, opencode | ✅ |
 | **17/17 agentes** (PR assistant, conflict resolver, reviewer, scanner, secret remover, …) | ✅ |
 | Insight/CLI, 8 scripts, guarda de env documentadas | ✅ |
 | `Dockerfile` + `.github/workflows/validate.yml` | ✅ escritos, **não executados** (sem Docker/Actions no ambiente da migração) |

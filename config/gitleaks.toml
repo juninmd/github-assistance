@@ -339,10 +339,9 @@ tags = ["api-key", "google", "oauth", "juninmd"]
   stopwords = ["example", "exemplo", "placeholder", "your", "fake", "dummy"]
 
 # ─────────────────────────────────────────────────────────────────────
-# Padrões incorporados do tokenix e do TruffleHog
+# Padrões incorporados de detectores públicos (TruffleHog, Gitleaks)
 #
 # Fontes:
-#   https://github.com/juninmd/tokenix/blob/main/assets/secret-rules/default.toml
 #   https://github.com/trufflesecurity/trufflehog/tree/main/pkg/detectors
 #   https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml
 #
@@ -502,7 +501,7 @@ tags = ["sonar", "token", "juninmd"]
 id = "juninmd-newrelic-license-key"
 description = "License key do New Relic"
 # Chave de 40 caracteres: 36 alfanumericos (conta/regiao + hex) e o sufixo
-# literal NRAL. O tokenix traz {40} antes do NRAL, o que daria 44 e nao casa
+# literal NRAL. As regras públicas trazem {40} antes do NRAL, o que daria 44 e nao casa
 # com nenhuma chave real emitida.
 regex = '''\b([0-9a-z]{36}NRAL)\b'''
 secretGroup = 1
@@ -637,7 +636,7 @@ paths = [
   '''(?i)\.md\.[A-Za-z0-9_-]{6,}\.js$''',
   '''(?i)(?:^|/)(?:static/libs|chunks)/''',
   '''(?i)\.env[-_]sample$''',
-  # Fixtures do scanner tokenix: PEM/pubkey de teste e strings de baixa entropia
+  # Fixtures de scanners: PEM/pubkey de teste e strings de baixa entropia
   '''(?i)/(?:secrets_scan|conversation_audit)\.rs$''',
 ]
 
