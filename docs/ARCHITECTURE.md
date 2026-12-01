@@ -128,16 +128,16 @@ A model's claim never blocks or approves a PR on its own word. Each review runs:
    `origin/<base>` to the PR's merge-base and keeps only the files GitHub lists
    for the PR, so a PR that is behind its base is not blamed for the base's
    newer commits.
-2. **Triage** (`review-triage.ts`): lockfiles, generated code, binaries and
-   deleted files are never sent to the model; the rest is ordered by risk
-   (runtime/CI code, config, tests, docs) and packed into packages. A file
-   bigger than a package is split with correct line numbers, not truncated.
+2. **Triage (diff-only mode only)** (`review-triage.ts`): with
+   `REVIEW_DIFF_ONLY=true`, lockfiles, generated code, binaries and deleted
+   files are never sent to the model; the rest is ordered by risk and packed
+   into packages, splitting a file bigger than a package instead of truncating
+   it.
 3. **Find** (`review-flow.ts`, `review-prompt.ts`): the model loads the
-   `code-review` skill first and, inside the clone, reads the real
-   `git diff origin/<base> HEAD` plus the files around each hunk; one call per
-   package (up to `REVIEW_MAX_PACKAGES`). With `REVIEW_DIFF_ONLY=true` the finder
-   runs in an empty sandbox holding only the diff. Every finding must quote a
-   line of code as `evidence`.
+   `code-review` skill first and runs once inside the clone. The prompt carries
+   only the branch refs (`base`/`head`) and tells it to read
+   `git diff origin/<base> HEAD` and the files around each hunk itself — the
+   diff is never inlined. Every finding must quote a line of code as `evidence`.
 4. **Ground** (`review-grounding.ts`, deterministic): a finding whose quoted
    code is not in the diff or the repo, or whose file is not in the PR, is
    dropped. The line number comes from where the quote was found. An `error`
