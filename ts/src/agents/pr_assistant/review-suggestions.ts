@@ -33,6 +33,14 @@ function notCode(code: string, original: string): boolean {
   return !origIsText && lines.every((l) => COMMENT.test(l) || PROSE.test(l));
 }
 
+const VERSION = /[\^~>=<]*\d+\.\d+\.\d+(?:[-+][\w.]+)?/g;
+/** Models often describe a version bump in prose; rebuild the commented line with that version instead of dropping it. */
+function versionFix(prose: string, original: string): string {
+  const cur = original.match(VERSION), next = [...new Set(prose.match(VERSION) ?? [])];
+  if (cur?.length !== 1 || next.length !== 1 || next[0] === cur[0]) return "";
+  return original.replace(cur[0], next[0]!);
+}
+
 /** Replacement code as the model wrote it, without a wrapping fence or trailing blank lines. */
 function replacement(f: Finding): string {
   let s = String(f.suggestion ?? "").replace(/\r\n/g, "\n");
@@ -42,7 +50,7 @@ function replacement(f: Finding): string {
 }
 /**
  * The ```suggestion block for a finding, or "" when applying it could not be trusted: no quote, a multi-line quote
- * (the block would replace only one of the lines), a quote that is not the commented line, a no-op/oversized fix, or a "fix" that is only a comment or explanation.
+ * (the block would replace only one of the lines), a quote that is not the commented line, a no-op/oversized fix, or a "fix" that is only a comment or explanation (a prose version bump is rebuilt as code).
  */
 export function suggestionBlock(f: Finding, original: string | undefined): string {
   const quote = squash(String(f.evidence ?? "").replace(/^\s*[+-](?![+-])/, ""));
@@ -50,6 +58,7 @@ export function suggestionBlock(f: Finding, original: string | undefined): strin
   const line = squash(original);
   if (!line || !(line.includes(quote) || quote.includes(line))) return "";
   let code = replacement(f);
+  if (notCode(code, original)) code = versionFix(code, original);
   if (!code.trim() || squash(code) === line || code.split("\n").length > MAX_LINES || /^(<{7}|>{7}|={7}|\|{7})( |$)/m.test(code) || notCode(code, original)) return "";
   // Models often drop the indentation; a suggestion is applied verbatim, so restore the commented line's.
   const indent = /^[ \t]*/.exec(original)![0];

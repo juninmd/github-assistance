@@ -41,6 +41,12 @@ test("no suggestion when applying it could not be trusted", () => {
   process.env.REVIEW_SUGGESTIONS_ENABLED = "false";
   expect(suggestionBlock(f(), ORIGINAL)).toBe("");
 });
+test("a prose version bump (nerd-watch#275) is rebuilt as valid code on the commented line", () => {
+  const line = '    "cross-spawn": "^7.1.0"';
+  expect(suggestionBlock(f({ evidence: '"cross-spawn": "^7.1.0"', suggestion: "Atualizar para ^7.1.2 para garantir correção completa da vulnerabilidade." }), line))
+    .toBe('```suggestion\n    "cross-spawn": "^7.1.2"\n```');
+  expect(suggestionBlock(f({ evidence: '"cross-spawn": "^7.1.0"', suggestion: "Atualizar para a versão mais nova." }), line)).toBe("");
+});
 test("inline comments carry the suggestion only with the source and only on visible lines", () => {
   const visible = new Map([["src/pay.ts", parsePatch(PATCH)]]), source = sourceFromFiles(files);
   const [c] = inlineComments([f(), f({ line: 99 })], visible, source);
