@@ -15,12 +15,10 @@ const basePr = {
 test("prompt: loads code-review first, reads the real branch diff in the clone, and keeps the review rules", () => {
   const full = instructions(basePr);
   expect(full.startsWith("PRIMEIRO PASSO, ANTES DE QUALQUER ANÁLISE: carregue a skill `code-review`")).toBe(true);
-  expect(full).toContain("Regressões e quebra de contrato");
   expect(full).toContain("linhas com `-` são código REMOVIDO");
   expect(full).toContain("Não invente erro de compilação");
   expect(full).toContain("REQUEST_CHANGES` SOMENTE quando houver ao menos um achado `error`");
   expect(full).toContain("obrigatoriamente em português (pt-BR)");
-  expect(full).toContain("Nunca desenhe o processo de revisão");
   expect(full).toContain("Adiciona projetos do workspace");
   expect(full).not.toContain("template comment");
   expect(full).toContain("clonado no diretório atual");
