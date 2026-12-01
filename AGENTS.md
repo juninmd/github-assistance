@@ -16,7 +16,7 @@ It applies to PRs opened by `OpencodeRunner.openPullRequest` (`ts/src/agents/ope
 ## Stack
 - Bun >= 1.2 and TypeScript, in `ts/`. Typecheck with `tsc --noEmit`, tests with `bun test`
 - Durable job queue in SQLite (single writer), Telegram notifications
-- AI through opencode (free models, fallback `litellm/cloud/auto`) and LiteLLM; tokenix as the code index (MCP); Gitleaks for secret scanning
+- AI through opencode (free models, fallback `litellm/cloud/auto`) and LiteLLM; tokenix as opencode output filters (no index/MCP); Gitleaks for secret scanning
 - Docker image: Bun + Node + opencode + gitleaks, non-root user, `tini`
 
 ## Commands
@@ -69,7 +69,7 @@ Old names still work from the CLI and run only their stage (`AGENT_ALIASES`). `c
 
 ## Common contract (every opencode run)
 - Global `AGENTS.md` and the skills from juninmd/skills, at the latest commit. `core/agent-contract.ts` refreshes at most hourly (`AGENT_CONTRACT_REFRESH`). If the fetch fails, it keeps the copy in the image. The commit shows in PR bodies and review footers
-- tokenix as the code index (MCP), latest build in the image with a checksum
+- tokenix output filters (no index/MCP), latest build in the image with a checksum
 - Free opencode models. On error, fall back to `litellm/cloud/auto`
 - One identity: the GitHub App `juninmd-bot`
 
