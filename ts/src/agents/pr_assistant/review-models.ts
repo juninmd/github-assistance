@@ -12,13 +12,14 @@ export const resetModelCache = () => { cache = null; };
 export const maxFree = () => { const n = parseInt(process.env.OPENCODE_REVIEW_MAX_FREE_MODELS || "", 10); return Number.isNaN(n) ? DEFAULT_MAX_FREE : Math.max(0, n); };
 const shuffle = <T>(xs: T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-/** Free opencode models (`-free`), shuffled so one is picked at random; the fallback model only when none is listed. */
+/** Free opencode models (`opencode/*-free`), shuffled so one is picked at random; fallback only when none is listed. */
 export async function freeOpencodeModels(): Promise<string[]> {
   if (cache === null) {
     let free: string[] = [];
     try {
       const r = await run(["opencode", "models"], { timeoutMs: 25_000 });
-      free = (r.stdout || "").split(/\r?\n/).map((m) => m.trim()).filter((m) => m.endsWith("-free"));
+      // Other providers also publish `-free` models, but they can require privacy/paid consent; keep the built-in tier.
+      free = (r.stdout || "").split(/\r?\n/).map((m) => m.trim()).filter((m) => m.startsWith("opencode/") && m.endsWith("-free"));
     } catch { free = []; }
     cache = free.length ? shuffle(free) : [DEFAULT_FALLBACK_MODEL];
   }

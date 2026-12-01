@@ -146,7 +146,10 @@ A model's claim never blocks or approves a PR on its own word. Each review runs:
    `REQUEST_CHANGES`, even if the model said `APPROVE`; a `REQUEST_CHANGES`
    whose blocking claims were all discarded becomes `APPROVE`; otherwise the
    model's verdict stands. The review never changes code: findings are
-   advisory or block the merge.
+   advisory or block the merge. The comment may carry an optional mermaid
+   diagram of the changed flow and up to three non-blocking `improvements`;
+   "Apply suggestion" blocks contain code only (prose or a mixed answer is
+   dropped, or the fenced code alone is used).
 
 ## 7.1.1 Merge gate (`agent.ts`, `merge-flow.ts`)
 
