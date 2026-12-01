@@ -134,7 +134,7 @@ A model's claim never blocks or approves a PR on its own word. Each review runs:
    bigger than a package is split with correct line numbers, not truncated.
 3. **Find** (`review-flow.ts`, `review-prompt.ts`): the model loads the
    `code-review` skill first and, inside the clone, reads the real
-   `git diff origin/<base>...HEAD` plus the files around each hunk; one call per
+   `git diff origin/<base> HEAD` plus the files around each hunk; one call per
    package (up to `REVIEW_MAX_PACKAGES`). With `REVIEW_DIFF_ONLY=true` the finder
    runs in an empty sandbox holding only the diff. Every finding must quote a
    line of code as `evidence`.
