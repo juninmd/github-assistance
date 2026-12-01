@@ -5,7 +5,7 @@
  */
 import type { GithubClient, PR } from "../../github/client.ts";
 import { scanAddedLines } from "./billing-gate.ts";
-import { isLockfile } from "./conflict-plan.ts";
+import { isLockfile } from "./lockfiles.ts";
 
 type R = Record<string, any>;
 export const isDependencyBot = (login?: string | null) => /^(app\/)?(dependabot|renovate)(\[bot\])?$/i.test((login ?? "").trim());
@@ -36,13 +36,4 @@ export async function laneAllowsMerge(gh: GithubClient, pr: PR, status: R): Prom
   if (status.state !== "success") return { ok: false, reason: "dependency_checks_not_green" };
   if (!billing && realPassedChecks(status) === 0) return { ok: false, reason: "dependency_no_real_checks" };
   return laneCheck(gh, pr);
-}
-
-export const REBASE_COMMAND = "@dependabot rebase";
-const REBASE_COOLDOWN_MS = 6 * 60 * 60_000;
-/** Ask dependabot to rebase its own branch (pushing to it would make dependabot stop updating the PR). Once per 6h. */
-export async function requestDependabotRebase(gh: GithubClient, pr: PR, comments: R[], now = Date.now()): Promise<boolean> {
-  const recent = comments.some((c) => (c.body ?? "").trim().startsWith(REBASE_COMMAND) && now - Date.parse(c.created_at ?? "") < REBASE_COOLDOWN_MS);
-  if (recent) return false;
-  try { await gh.commentOnPr(pr, REBASE_COMMAND); return true; } catch { return false; }
 }

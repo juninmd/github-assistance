@@ -29,14 +29,6 @@ export function extractJsonObject(text: string): Record<string, any> | null {
   return null;
 }
 
-const CONFLICT_PROMPT = (file: string) =>
-  "You are an expert software engineer resolving git merge conflicts.\nYour task:\n" +
-  "1. Analyze the conflict markers (<<<<<<< HEAD, =======, >>>>>>>) to understand both versions\n" +
-  "2. Apply correct logic - prefer the newer implementation unless it breaks functionality\n" +
-  "3. Preserve imports, dependencies, and surrounding code\n" +
-  `File content:\n${file}\n` +
-  "Return ONLY the fully resolved file content with NO conflict markers, NO markdown, NO explanation.";
-
 export abstract class AIClient {
   model = "";
   /** Provider-specific raw text completion. */
@@ -46,9 +38,6 @@ export abstract class AIClient {
   generatePrComment(issue: string): Promise<string> {
     return instrument("generate_pr_comment", this, [issue], () => this.complete(
       "You are a friendly CI assistant. Write a concise GitHub PR comment asking the author to fix the following pipeline issue:\n" + issue));
-  }
-  resolveConflict(fileContent: string, conflictBlock: string): Promise<string> {
-    return instrument("resolve_conflict", this, [fileContent, conflictBlock], async () => extractCodeBlock(await this.complete(CONFLICT_PROMPT(fileContent))));
   }
 
   async classifySecretFinding(f: Record<string, any>, redactedContext = ""): Promise<{ action: string; reason: string }> {

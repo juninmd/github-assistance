@@ -20,9 +20,8 @@ import { enabled as flagEnabled } from "./review-flags.ts";
 import { botAuthActive, botLogin } from "../../github/bot-auth.ts";
 import { reviewerLogins } from "./bot-identity.ts";
 import { mustWaitForChecks } from "./checks-wait.ts";
-import { clearManualConflictLabel, handleConflict, type Resolver } from "./conflict-flow.ts";
+import { clearManualConflictLabel, markManualConflict } from "./conflict-flow.ts";
 import { hasLabel, KEEP_DRAFT_LABEL } from "../core/pr-options.ts";
-import { resolveConflictsAutonomously } from "./conflict-resolver.ts";
 import { laneAllowsMerge } from "./dependency-lane.ts";
 import { runLocalChecks, type LocalChecks } from "./local-checks.ts";
 import { headCommitAt, mergeCommandValid, ownerCommands, type OwnerCommands } from "./owner-commands.ts";
@@ -38,14 +37,14 @@ export const BOT_REVIEWS = ["gemini-code-assist"];
 export const isTrustedAuthor = (login: string, allowed = ALLOWED_AUTHORS) => allowed.map((a) => a.toLowerCase()).includes((login ?? "").trim().toLowerCase());
 const envInt = (name: string, def: number, min = 0) => { const n = parseInt(process.env[name] || "", 10); return Number.isNaN(n) ? def : Math.max(min, n || def); };
 
-export type Results = { merged: any[]; conflicts_resolved: any[]; pipeline_failures: any[]; skipped: any[]; blocked: any[]; timestamp?: string };
-const emptyResults = (): Results => ({ merged: [], conflicts_resolved: [], pipeline_failures: [], skipped: [], blocked: [] });
-const KEYS = ["merged", "conflicts_resolved", "pipeline_failures", "skipped", "blocked"] as const;
+export type Results = { merged: any[]; pipeline_failures: any[]; skipped: any[]; blocked: any[]; timestamp?: string };
+const emptyResults = (): Results => ({ merged: [], pipeline_failures: [], skipped: [], blocked: [] });
+const KEYS = ["merged", "pipeline_failures", "skipped", "blocked"] as const;
 
 export class PRAssistantAgent extends BaseAgent {
   targetOwner: string; minPrAgeMinutes: number; prRef: string | null; simulationMode: boolean; commentAiEnabled: boolean;
   autonomy: AutonomyPolicy; mergePolicy = new MergePolicy(); aiClient: { generate(p: string): Promise<string> } | null = null;
-  reviews: ReviewRunner; requireReview: boolean; localChecks: LocalChecks; resolveConflicts: Resolver;
+  reviews: ReviewRunner; requireReview: boolean; localChecks: LocalChecks;
   /** Authors whose review comments count as the verdict (see bot-identity.ts); the live App login is added at run start. */
   readonly reviewerList: string[];
   get reviewers() { return this.reviewerList; }
@@ -60,7 +59,6 @@ export class PRAssistantAgent extends BaseAgent {
     this.requireReview = o.requireReview ?? flagEnabled("MERGE_REQUIRE_REVIEW", true);
     this.reviewerList = reviewerLogins(this.targetOwner, null, botAuthActive());
     this.localChecks = o.localChecks ?? runLocalChecks;
-    this.resolveConflicts = o.resolveConflicts ?? ((pr) => resolveConflictsAutonomously(pr));
     this.autonomy = new AutonomyPolicy(o.autonomyPolicyPath ?? process.env.AUTONOMY_POLICY_PATH ?? "config/autonomy.json");
     if (o.aiClient !== undefined) this.aiClient = o.aiClient;
     else if (this.commentAiEnabled) this.aiClient = makeAi(o.ai ?? { provider: "ollama", model: DEFAULT_OLLAMA_MODEL }).client;
@@ -266,21 +264,12 @@ export class PRAssistantAgent extends BaseAgent {
   tryMerge(pr: PR, results: Results, comments: any[], reviewExempt = false): Promise<void> { return mergeFlow.tryMerge(this, pr, results, comments, reviewExempt); }
   reviewApproved(pr: PR): Promise<boolean> { return mergeFlow.reviewApproved(this, pr); }
   // --- conflicts / notifications --------------------------------------------
-  /** Conflicts are handled in this same cycle: dependabot rebases itself, others are resolved inline under the PR lease. */
+  /** Conflicts are manual: flag the PR, notify the owner, skip. The bot never edits a conflicted branch. */
   async handleConflicts(pr: PR, results: Results, comments: any[] = []) {
     const repo = pr.base.repo.full_name;
-    if (this.simulationMode) { results.skipped.push({ pr: pr.number, title: pr.title, reason: "has_conflicts", repository: repo }); return; }
-    if (!flagEnabled("PR_ASSISTANT_RESOLVE_CONFLICTS", true)) {
-      results.skipped.push({ pr: pr.number, title: pr.title, reason: "has_conflicts", repository: repo });
-      await notify.notifyConflicts(this.githubClient, this.telegram, pr, comments); return;
-    }
-    const out = await handleConflict(this.githubClient, this.telegram, pr, comments, this.resolveConflicts, this.log);
-    if (out.kind === "resolved") {
-      results.conflicts_resolved.push({ pr: pr.number, title: pr.title, repository: repo, message: out.msg });
-      await this.notifyConflictResolved(pr, out.msg); return;
-    }
-    const reason = { rebase_requested: "dependabot_rebase_requested", rebase_pending: "dependabot_rebase_requested", manual: "has_conflicts", busy: "pr_busy", labelled: "has_conflicts" }[out.kind];
-    results.skipped.push({ pr: pr.number, title: pr.title, reason, repository: repo, ...(out.kind === "manual" ? { error: out.msg } : {}) });
+    results.skipped.push({ pr: pr.number, title: pr.title, reason: "has_conflicts", repository: repo });
+    if (this.simulationMode) return;
+    await markManualConflict(this.githubClient, pr, this.log);
+    await notify.notifyConflicts(this.githubClient, this.telegram, pr, comments);
   }
-  notifyConflictResolved(pr: PR, msg: string) { return notify.notifyConflictResolved(this.githubClient, this.telegram, pr, msg); }
 }
