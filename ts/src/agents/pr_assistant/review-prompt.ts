@@ -48,7 +48,7 @@ export function instructions(pr: PR, opts: { diffOnly?: boolean } = {}): string 
     "- `evidence`: copie LITERALMENTE uma linha de código do diff que prova o problema. Achado cuja evidência não existe no código é descartado; `error` sem evidência é rebaixado.\n" +
     "- `line`: número da linha no arquivo novo onde está a evidência.\n" +
     "- `suggestion` (opcional): o código que substitui INTEIRAMENTE a linha citada em `evidence` (pode ter várias linhas). " +
-    "Vira um botão \"Apply suggestion\" no PR, então só inclua quando a correção couber nessa linha e você tiver certeza; se a correção precisar mexer em outro lugar, omita.\n" +
+    "Vira um botão \"Apply suggestion\" no PR, então só inclua quando a correção couber nessa linha e você tiver certeza; se a correção precisar mexer em outro lugar, omita. Só código válido, nunca comentário ou explicação (isso vai em `issue`). Ex.: linha `\"cross-spawn\": \"^7.1.0\"` → suggestion `\"cross-spawn\": \"^7.1.2\"`, nunca \"Atualizar para ^7.1.2\".\n" +
     "- Calibração de severidade: `error` exige defeito/regressão comprovada com cenário concreto (qual entrada/estado gera qual resultado errado) em `issue`. " +
     "`warn` exige risco real não bloqueante com evidência concreta. Especulação sem cenário (\"pode\", \"talvez\", \"pode quebrar\", \"pode não ter\", \"verifique se\") não é `error` nem `warn` — omita.\n" +
     "- Não reporte: estilo, ordem de declarações, arquivos gerados ou lockfiles, críticas genéricas de cobertura de teste sem bug concreto, " +
