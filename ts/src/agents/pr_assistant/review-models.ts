@@ -1,6 +1,6 @@
-/** Candidate opencode models for the advisory review: one free attempt, then cloud/auto immediately. */
+/** Candidate opencode models for the advisory review: one random free model, then cloud/auto immediately. */
 import { run } from "../../utils/proc.ts";
-import { DEFAULT_CLOUD_MODEL, DEFAULT_FALLBACK_MODEL, PREFERRED_FREE_MODEL, cloudModel } from "../opencode/models.ts";
+import { DEFAULT_CLOUD_MODEL, DEFAULT_FALLBACK_MODEL, cloudModel } from "../opencode/models.ts";
 
 export { DEFAULT_CLOUD_MODEL, cloudModel };
 // One free attempt by default: a free failure or timeout must hand over to cloud/auto right away, not spend the
@@ -12,15 +12,15 @@ export const resetModelCache = () => { cache = null; };
 export const maxFree = () => { const n = parseInt(process.env.OPENCODE_REVIEW_MAX_FREE_MODELS || "", 10); return Number.isNaN(n) ? DEFAULT_MAX_FREE : Math.max(0, n); };
 const shuffle = <T>(xs: T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-/** Free opencode models, cheapest first; cached for the process lifetime. */
+/** Free opencode models (`-free`), shuffled so one is picked at random; the fallback model only when none is listed. */
 export async function freeOpencodeModels(): Promise<string[]> {
   if (cache === null) {
     let free: string[] = [];
     try {
       const r = await run(["opencode", "models"], { timeoutMs: 25_000 });
-      free = (r.stdout || "").split(/\r?\n/).map((m) => m.trim()).filter((m) => m && (m.endsWith("-free") || m === DEFAULT_FALLBACK_MODEL));
+      free = (r.stdout || "").split(/\r?\n/).map((m) => m.trim()).filter((m) => m.endsWith("-free"));
     } catch { free = []; }
-    cache = free.length && free.includes(PREFERRED_FREE_MODEL) ? [PREFERRED_FREE_MODEL, ...shuffle(free.filter((m) => m !== PREFERRED_FREE_MODEL))] : free.length ? free : [DEFAULT_FALLBACK_MODEL];
+    cache = free.length ? shuffle(free) : [DEFAULT_FALLBACK_MODEL];
   }
   return [...cache];
 }

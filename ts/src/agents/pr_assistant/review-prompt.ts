@@ -20,8 +20,10 @@ export function instructions(pr: PR, opts: { diffOnly?: boolean } = {}): string 
   const repoDiff = opts.diffOnly ? "" :
     `Branches deste PR: base \`${pr.base.ref}\` (compare com \`origin/${pr.base.ref}\`, pinado no merge-base) e head ` +
     `\`${pr.head?.ref ?? "HEAD"}\` (checkout atual do clone). Leia o diff real com \`git diff origin/${pr.base.ref} HEAD\` ` +
-    "(isso mostra só o que este PR muda). A skill pode mandar `git diff BASE...HEAD`: neste clone raso o three-dot não tem " +
-    `merge-base e falha; use o comando acima com \`BASE=origin/${pr.base.ref}\`. Abra os arquivos em volta de cada hunk para conferir imports, chamadas e ` +
+    "(isso mostra só o que este PR muda; origin/" + pr.base.ref + " fica pinado no merge-base quando o GitHub informa, senão na ponta da base). " +
+    "A skill pode mandar `git diff BASE...HEAD`: neste clone raso o three-dot não tem " +
+    `merge-base e falha; use o comando acima com \`BASE=origin/${pr.base.ref}\`. O clone é raso (1 commit): não use \`git log\` para concluir o ` +
+    "que existia antes; use `git show origin/" + pr.base.ref + ":caminho`. Abra os arquivos em volta de cada hunk para conferir imports, chamadas e " +
     `consumidores; use \`git show origin/${pr.base.ref}:caminho\` para ver a versão anterior do arquivo. O diff NÃO vai neste ` +
     "prompt: o clone é a única fonte da verdade; se algo não estiver no clone, registre no `summary`. Mudanças da base fora deste PR " +
     "não são responsabilidade dele. Orçamento de investigação: no máximo ~6 comandos/leituras, só em arquivos que aparecem no diff; " +
