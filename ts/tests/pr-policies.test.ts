@@ -130,7 +130,9 @@ test("models: free filter, fallback, cloud appended, bounds, deepseek first", as
   fakeOpencode(Array.from({ length: 10 }, (_, i) => `m${i}-free`).join("\n")); resetModelCache();
   process.env.OPENCODE_REVIEW_MODEL = "litellm/cloud/auto"; process.env.OPENCODE_REVIEW_MAX_FREE_MODELS = "2";
   const c2 = await candidateModels(); expect(c2).toHaveLength(3); expect(c2.at(-1)).toBe("litellm/cloud/auto");
-  process.env.OPENCODE_REVIEW_MAX_FREE_MODELS = "abc"; expect(await candidateModels()).toHaveLength(4);
+  process.env.OPENCODE_REVIEW_MAX_FREE_MODELS = "abc"; expect(await candidateModels()).toHaveLength(2);
   fakeOpencode("opencode/x-free\nopencode/deepseek-v4.1-flash-free\nopencode/big-pickle"); resetModelCache();
   const m = await freeOpencodeModels(); expect(m[0]).toBe("opencode/deepseek-v4.1-flash-free"); expect(m).toHaveLength(3);
+  // Default: one free attempt, cloud/auto right behind it (free failure never burns the deadline on more free models).
+  expect(await candidateModels()).toEqual(["opencode/deepseek-v4.1-flash-free", "litellm/cloud/auto"]);
 });
