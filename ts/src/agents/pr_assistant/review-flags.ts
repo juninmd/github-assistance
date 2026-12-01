@@ -4,7 +4,7 @@ export function enabled(name: string, def = false): boolean {
   const raw = process.env[name];
   return raw === undefined || !raw.trim() ? def : !FALSEY.has(raw.trim().toLowerCase());
 }
-/** When true, reviews run end-to-end but write nothing (no comment, label, status or autofix push). */
+/** When true, reviews run end-to-end but write nothing (no comment, label, status or push). */
 export const reviewDryRun = () => enabled("REVIEW_DRY_RUN", false);
 /** Lowest finding severity that blocks the merge via the review gate. */
 export const gateMinSeverity = () => (process.env.REVIEW_GATE_MIN_SEVERITY ?? "").trim().toLowerCase() || "error";

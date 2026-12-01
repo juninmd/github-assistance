@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { parsePatch, parseDiff, validateFindings, inlineComments } from "../src/agents/pr_assistant/review-lines.ts";
 import { splitByFile, rulesText, fnmatch } from "../src/agents/pr_assistant/review-packages.ts";
 import { hasEvidence, evidenceFinding } from "../src/agents/pr_assistant/pr-evidence.ts";
-import { extractPatch } from "../src/agents/pr_assistant/review-patch.ts";
 import { mkFinding } from "../src/agents/pr_assistant/review-verdict.ts";
 
 const diff = "diff --git a/a/x.py b/a/x.py\n--- a/a/x.py\n+++ b/a/x.py\n@@ -1,2 +1,3 @@\n a\n+b\n c\ndiff --git a/b.py b/b.py\n+++ b/b.py\n@@ -0,0 +1 @@\n+z\n";
@@ -34,8 +33,4 @@ test("hasEvidence accepts the fleet's 'Como foi verificado' section (agar#197, e
   expect(hasEvidence("### Verificação\n- `bun test` → 245 pass, 0 fail")).toBe(true);
   expect(hasEvidence("## Como foi verificado\n\n## Riscos\nnenhum")).toBe(false);
   expect(hasEvidence("## Verificações pendentes\nrodar depois do merge")).toBe(false);
-});
-test("extractPatch", () => {
-  expect(extractPatch("blah\n```diff\ndiff --git a/x b/x\n+1\n```")).toBe("diff --git a/x b/x\n+1\n");
-  expect(extractPatch("nope")).toBe("");
 });
