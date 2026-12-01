@@ -66,6 +66,13 @@ test("verify: unavailable, unparsable or disabled verifier changes nothing; nits
   expect((await verifyFindings("t", fs, sections, async () => { throw new Error("must not run"); })).findings).toEqual(fs);
 });
 
+test("verify: advisory warnings never spend a second model call", async () => {
+  const warn = mkFinding({ file: "src/pay.ts", severity: "warn", issue: "W" });
+  let called = false;
+  const out = await verifyFindings("t", [warn], sections, async () => { called = true; return "{}"; });
+  expect(called).toBe(false); expect(out.ran).toBe(false);
+});
+
 // --- decision -------------------------------------------------------------
 test("decide: verdict follows the surviving findings", () => {
   const err = mkFinding({ file: "a", severity: "error", issue: "e" }), warn = mkFinding({ file: "a", severity: "warn", issue: "w" });

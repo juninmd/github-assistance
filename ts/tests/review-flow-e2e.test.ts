@@ -38,7 +38,7 @@ case "$7" in
   *) cat "$D/review.txt";;
 esac
 `); chmodSync(join(bin, "opencode"), 0o755);
-  Object.assign(process.env, { PATH: `${bin}:${saved.PATH}`, HOME: home, GIT_CONFIG_GLOBAL: join(root, "gitconfig"), GITHUB_TOKEN: "tok", GITHUB_OWNER: "juninmd", TOKENIX_ENABLED: "false", OPENCODE_REVIEW_MAX_FREE_MODELS: "1" });
+  Object.assign(process.env, { PATH: `${bin}:${saved.PATH}`, HOME: home, GIT_CONFIG_GLOBAL: join(root, "gitconfig"), GITHUB_TOKEN: "tok", GITHUB_OWNER: "juninmd", OPENCODE_REVIEW_MAX_FREE_MODELS: "1" });
   const headSha = await sh(seedDir, "git", "rev-parse", "HEAD");
   const pr = { number: 5, title: "Titulo", body: "### Evidências\nSaída dos testes: 10 passed, 0 failed", user: { login: "juninmd" }, head: { ref: "feature", sha: headSha, repo: { full_name: "o/r" } }, base: { ref: "main", repo: { full_name: "o/r" } } } as any;
   const gh = { getFiles: async () => [{ filename: "a.txt", patch: "@@ -1 +1,2 @@\n 1\n+bug" }] } as any;

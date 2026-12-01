@@ -7,7 +7,8 @@ const ORDER: Record<string, number> = { nit: 0, info: 0, warn: 1, warning: 1, er
 const RADIUS = 15, HEADER_LINES = 25, MAX_EXCERPT_CHARS = 2500, MAX_FILE_CONTEXT_CHARS = 2500;
 export type Check = { status: "confirmed" | "downgraded" | "refuted"; severity: string; reason: string };
 export const verifyEnabled = () => enabled("REVIEW_VERIFY_ENABLED", true);
-export const needsCheck = (f: Finding) => !isPseudoFile(f.file) && (ORDER[f.severity] ?? 0) >= 1;
+/** Only blocking findings are worth a second model call; warnings are advisory and never block a merge. */
+export const needsCheck = (f: Finding) => !isPseudoFile(f.file) && (ORDER[f.severity] ?? 0) >= 2;
 
 /** Diff lines around `line` (new side), so the verifier judges the claim against the code and not against the claim's wording. */
 export function excerpt(section: string, line: number): string {
@@ -72,8 +73,7 @@ export function parseVerification(text: string | null | undefined): Map<number, 
   }
   return out;
 }
-/** Refuted findings are dropped, downgraded ones lose severity (never gain); anything the verifier skipped stays as it was. */
-export function applyVerification(findings: Finding[], checks: Map<number, Check>): { findings: Finding[]; dropped: Drop[] } {
+/** Refuted findings are dropped, downgraded ones lose severity (never gain); anything the verifier skipped stays as it was. */export function applyVerification(findings: Finding[], checks: Map<number, Check>): { findings: Finding[]; dropped: Drop[] } {
   const kept: Finding[] = [], dropped: Drop[] = [];
   findings.forEach((f, i) => {
     const c = checks.get(i + 1);

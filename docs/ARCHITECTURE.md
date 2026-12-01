@@ -128,8 +128,7 @@ A model's claim never blocks or approves a PR on its own word. Each review runs:
    `origin/<base>` to the PR's merge-base and keeps only the files GitHub lists
    for the PR, so a PR that is behind its base is not blamed for the base's
    newer commits. The LiteLLM provider goes in `OPENCODE_CONFIG_CONTENT`; the
-   review never rewrites `~/.config/opencode`. tokenix runs as its OpenCode
-   plugin (shell/grep output filters) only — no index and no MCP server.
+   review never rewrites `~/.config/opencode`.
 2. **Find** (`review-flow.ts`, `review-prompt.ts`): the model loads the
    `code-review` skill first and runs once inside the clone. The prompt carries
    only the branch refs (`base`/`head`) and tells it to read
@@ -140,9 +139,9 @@ A model's claim never blocks or approves a PR on its own word. Each review runs:
    dropped. The line number comes from where the quote was found. An `error`
    with no quote is capped at `warn`.
 4. **Verify** (`review-verify.ts`, `REVIEW_VERIFY_ENABLED`): a second,
-   sceptical pass sees each `warn`/`error` next to the real code and may
-   refute or downgrade it, never raise it. If the verifier is unavailable,
-   nothing changes.
+   sceptical pass sees each blocking `error` next to the real code and may
+   refute or downgrade it, never raise it. Warnings are advisory and skip the
+   extra call. If the verifier is unavailable, nothing changes.
 5. **Decide** (`review-verdict.ts::decide`): a surviving `error` always means
    `REQUEST_CHANGES`, even if the model said `APPROVE`; a `REQUEST_CHANGES`
    whose blocking claims were all discarded becomes `APPROVE`; otherwise the
