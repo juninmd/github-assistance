@@ -33,6 +33,10 @@ test("no suggestion when applying it could not be trusted", () => {
   expect(suggestionBlock(f({ suggestion: "const  avg = total / count;" }), ORIGINAL)).toBe(""); // no-op
   expect(suggestionBlock(f({ suggestion: Array(25).fill("x();").join("\n") }), ORIGINAL)).toBe("");
   expect(suggestionBlock(f({ suggestion: "<<<<<<< HEAD\na" }), ORIGINAL)).toBe("");
+  expect(suggestionBlock(f({ suggestion: "// Evite divisão por zero verificando count antes" }), ORIGINAL)).toBe(""); // comment, not code
+  expect(suggestionBlock(f({ suggestion: "Verifique se count é diferente de zero antes de dividir." }), ORIGINAL)).toBe(""); // explanation
+  expect(suggestionBlock(f({ suggestion: "# nota\n// outra nota" }), ORIGINAL)).toBe("");
+  expect(suggestionBlock(f({ evidence: "// old", suggestion: "// new" }), "// old")).toContain("// new"); // comment line stays a comment
   expect(suggestionBlock(f(), undefined)).toBe("");
   process.env.REVIEW_SUGGESTIONS_ENABLED = "false";
   expect(suggestionBlock(f(), ORIGINAL)).toBe("");

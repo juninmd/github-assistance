@@ -24,6 +24,15 @@ export function rawLines(patch: string): Map<number, string> {
 export type Source = Map<string, Map<number, string>>;
 export const sourceFromFiles = (files: any[]): Source => new Map(files.map((f) => [f.filename, rawLines(f.patch ?? "")]));
 
+const COMMENT = /^\s*(\/\/|\/\*|\*|#|--|<!--|;)/;
+const PROSE = /^\s*[\p{Lu}][^=(){}[\];<>`]*\s\S+\s\S+\s[^=(){}[\];<>`]*[.:!?]\s*$/u;
+/** True when every line is a comment or plain prose: pasting that over code would break the file. */
+function notCode(code: string, original: string): boolean {
+  const lines = code.split("\n").filter((l) => l.trim());
+  const origIsText = COMMENT.test(original) || PROSE.test(original);
+  return !origIsText && lines.every((l) => COMMENT.test(l) || PROSE.test(l));
+}
+
 /** Replacement code as the model wrote it, without a wrapping fence or trailing blank lines. */
 function replacement(f: Finding): string {
   let s = String(f.suggestion ?? "").replace(/\r\n/g, "\n");
@@ -33,7 +42,7 @@ function replacement(f: Finding): string {
 }
 /**
  * The ```suggestion block for a finding, or "" when applying it could not be trusted: no quote, a multi-line quote
- * (the block would replace only one of the lines), a quote that is not the commented line, or a no-op/oversized fix.
+ * (the block would replace only one of the lines), a quote that is not the commented line, a no-op/oversized fix, or a "fix" that is only a comment or explanation.
  */
 export function suggestionBlock(f: Finding, original: string | undefined): string {
   const quote = squash(String(f.evidence ?? "").replace(/^\s*[+-](?![+-])/, ""));
@@ -41,7 +50,7 @@ export function suggestionBlock(f: Finding, original: string | undefined): strin
   const line = squash(original);
   if (!line || !(line.includes(quote) || quote.includes(line))) return "";
   let code = replacement(f);
-  if (!code.trim() || squash(code) === line || code.split("\n").length > MAX_LINES || /^(<{7}|>{7}|={7}|\|{7})( |$)/m.test(code)) return "";
+  if (!code.trim() || squash(code) === line || code.split("\n").length > MAX_LINES || /^(<{7}|>{7}|={7}|\|{7})( |$)/m.test(code) || notCode(code, original)) return "";
   // Models often drop the indentation; a suggestion is applied verbatim, so restore the commented line's.
   const indent = /^[ \t]*/.exec(original)![0];
   if (indent && !/^[ \t]/.test(code)) code = code.split("\n").map((l) => (l ? indent + l : l)).join("\n");
