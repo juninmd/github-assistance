@@ -1,11 +1,10 @@
 /** Ephemeral clone + opencode execution for the advisory PR code review (shallow, temp, always removed). */
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_LITELLM_API_BASE } from "../../config/settings.ts";
 import { recordTrace } from "../../insight/cost.ts";
 import { availableSkills, harnessVersion, parseEvents, type RunTrace } from "../opencode/trace.ts";
-import * as tokenix from "../../utils/tokenix.ts";
 import { contractLabel, ensureContract } from "../core/agent-contract.ts";
 import { getLogger } from "../../utils/logger.ts";
 import { run } from "../../utils/proc.ts";
@@ -71,15 +70,14 @@ export async function localDiff(cloneDir: string, baseRef: string, maxChars: num
   else args = ["git", "diff", "--unified=6", `origin/${baseRef}`, "HEAD"];
   return (await run(args, { cwd: cloneDir, timeoutMs: 60_000 })).stdout.slice(0, maxChars);
 }
-/** opencode config dir pointing at the LiteLLM proxy (outside the clone so it is never committed). */
-export function writeOpencodeConfig(configDir: string): void {
-  const config = {
-    $schema: "https://opencode.ai/config.json",
-    provider: { litellm: { npm: "@ai-sdk/openai-compatible", name: "LiteLLM",
-      options: { baseURL: litellmBase(), apiKey: "{env:LITELLM_API_KEY}" }, models: { "cloud/auto": { name: "cloud/auto" } } } },
-  };
-  mkdirSync(configDir, { recursive: true });
-  writeFileSync(join(configDir, "opencode.json"), JSON.stringify(config, null, 2) + "\n", "utf8");
+/** LiteLLM provider for opencode via env: never writes ~/.config/opencode (the image config stays the fallback). */
+export function withProviderConfig(env: Record<string, string | undefined>): void {
+  const provider = { litellm: { npm: "@ai-sdk/openai-compatible", name: "LiteLLM",
+    options: { baseURL: litellmBase(), apiKey: "{env:LITELLM_API_KEY}" }, models: { "cloud/auto": { name: "cloud/auto" } } } };
+  let current: any = {};
+  try { const parsed = JSON.parse(env.OPENCODE_CONFIG_CONTENT || "{}"); if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) current = parsed; } catch { current = {}; }
+  current.provider = { ...(current.provider ?? {}), ...provider };
+  env.OPENCODE_CONFIG_CONTENT = JSON.stringify(current);
 }
 let lastTraceValue: RunTrace | null = null;
 export const resetTrace = () => { lastTraceValue = null; };
@@ -90,6 +88,7 @@ export function reviewEnv(source: Record<string, string | undefined> = process.e
   const env = scrubEnv(source, { extraKeep: ["LITELLM_API_KEY"] });
   env.NODE_OPTIONS ??= "--max-old-space-size=1536";
   env.NODE_ENV ??= "production";
+  withProviderConfig(env);
   return env;
 }
 
@@ -98,25 +97,22 @@ export async function runOpencode(cloneDir: string, prompt: string, model: strin
   // The PR can ship an opencode plugin; a full env copy would hand it the app's
   // GitHub/Telegram/admin credentials.
   const env = reviewEnv();
-  let result; let on = false;
+  let result;
   const left = deadlineLeftSec();
   if (left < 30) { log.warning(`opencode skipped (${model}): review deadline reached`); return null; }
   timeoutSec = Math.min(timeoutSec, left);
   if (isFreeModel(model) && freeExhausted()) return null; // account quota already spent: don't pay a doomed call per model
   await ensureContract((m, level) => (level === "WARNING" ? log.warning(m) : log.info(m)));
   try {
-    result = await tokenix.session(cloneDir, async (ready) => {
-      on = ready;
-      // --standalone: v2 reuses one background server whose env is fixed at first start, which would drop this run's tokenix MCP config.
-      return run([opencodeCmd(), "run", "--standalone", "--format", "json", "--model", model, prompt], { cwd: cloneDir, timeoutMs: timeoutSec * 1000, env });
-    });
+    // --standalone: v2 reuses one background server whose cwd/env are fixed at first start; a private server keeps this run's clone and env.
+    result = await run([opencodeCmd(), "run", "--standalone", "--format", "json", "--model", model, prompt], { cwd: cloneDir, timeoutMs: timeoutSec * 1000, env });
   } catch (e) { log.warning(`opencode failed (${model}): ${brief(String((e as Error)?.message ?? e))}`); return null; }
   if (result.code !== 0 && isFreeModel(model) && isFreeQuotaError(result.stderr || result.stdout)) markFreeExhausted();
   if (result.code !== 0) { log.warning(`opencode exit ${result.code}${result.timedOut ? " (timeout)" : ""} (${model}): ${brief(result.stderr || result.stdout)}`); return null; }
   const [text, facts] = parseEvents(result.stdout);
   const version = await harnessVersion(opencodeCmd());
   const skills = contractLabel();
-  lastTraceValue = { harness: `opencode ${version}`.trim() + tokenix.harnessSuffix(on) + (skills ? ` + ${skills}` : ""), model, skills_available: availableSkills([cloneDir]), ...facts };
+  lastTraceValue = { harness: `opencode ${version}`.trim() + (skills ? ` + ${skills}` : ""), model, skills_available: availableSkills([cloneDir]), ...facts };
   recordTrace(lastTraceValue);
   return text;
 }

@@ -1,8 +1,6 @@
 /** Compact, non-blocking review rules: outdated stack/libs and README drift. */
-import type { GithubClient } from "../../github/client.ts";
 import { enabled } from "./review-flags.ts";
 
-const README_MAX_CHARS = 1500;
 export const STACK_RULE =
   "Stack: só se o diff tocar stack/dependências, sugira (severity info, não bloqueante) " +
   "troca de tecnologia obsoleta/depreciada ou de lib antiga por alternativa moderna, " +
@@ -17,13 +15,3 @@ export const README_RULE =
 export const RULES = `${STACK_RULE}\n${README_RULE}`;
 export const advisoriesEnabled = () => enabled("REVIEW_ADVISORIES", true);
 export const rulesBlock = () => (advisoriesEnabled() ? RULES : "");
-export async function readmeExcerpt(gh: GithubClient, pr: any): Promise<string> {
-  if (!advisoriesEnabled()) return "";
-  try { return ((await gh.getReadme(pr.base.repo.full_name))?.content ?? "").slice(0, README_MAX_CHARS); } catch { return ""; }
-}
-export async function diffContext(gh: GithubClient, pr: any): Promise<string> {
-  const rules = rulesBlock();
-  if (!rules) return "";
-  const ex = await readmeExcerpt(gh, pr);
-  return `\n${rules}\n${ex ? `\nREADME (início):\n${ex}\n` : ""}`;
-}

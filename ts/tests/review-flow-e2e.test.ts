@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runReview, verifyPendingFix } from "../src/agents/pr_assistant/review-flow.ts";
 import { resetModelCache } from "../src/agents/pr_assistant/review-models.ts";
-import { clonePrHead, cleanupStaleReviewDirs, litellmBase, localDiff, resetTrace, lastTrace, reviewModel, reviewTimeout, runOpencode, writeOpencodeConfig } from "../src/agents/pr_assistant/review-workspace.ts";
+import { clonePrHead, cleanupStaleReviewDirs, litellmBase, localDiff, resetTrace, lastTrace, reviewEnv, reviewModel, reviewTimeout, runOpencode } from "../src/agents/pr_assistant/review-workspace.ts";
 import { REQUEST_CHANGES } from "../src/agents/pr_assistant/review-verdict.ts";
 import { tmp } from "./helpers.ts";
 import { existsSync, readFileSync, utimesSync } from "node:fs";
@@ -101,7 +101,7 @@ test("e2e: a real blocker keeps its block and gets the line of the quoted code",
   expect(v!.verdict).toBe(REQUEST_CHANGES);
   expect(v!.findings.map((f) => [f.line, f.severity])).toEqual([[0, "warn"], [2, "error"]]);
 });
-test("e2e: generated and lock files are not sent to the model; the summary says so", async () => {
+test("e2e: the prompt names the branches and carries no diff", async () => {
   const w = await world({ reviewVerdict: '{"verdict":"APPROVE","summary":"ok"}' });
   const dir = join(w.root, "more"); await sh(w.root, "git", "clone", "-q", "--branch", "feature", w.remote, dir);
   await sh(dir, "git", "config", "user.email", "t@t"); await sh(dir, "git", "config", "user.name", "t");
@@ -111,8 +111,9 @@ test("e2e: generated and lock files are not sent to the model; the summary says 
   const gh = { getFiles: async () => [{ filename: "a.txt", patch: "@@ -1 +1,2 @@\n 1\n+bug" }, { filename: "x.mocks.dart", patch: "" }, { filename: "bun.lock", patch: "" }] } as any;
   const v = await runReview(gh, { ...w.pr, head: { ...w.pr.head, sha: await sh(dir, "git", "rev-parse", "HEAD") } });
   const prompt = readFileSync(join(w.bin, "prompt.txt"), "utf8");
-  expect(prompt).toContain("+bug"); expect(prompt).not.toContain("SECRET_IN_MOCK"); expect(prompt).not.toContain("LOCK_BODY");
-  expect(v!.verdict).toBe("APPROVE"); expect(v!.summary).toContain("ignorados sem revisão: 1 lockfile, 1 gerado");
+  expect(prompt).toContain("Branches deste PR"); expect(prompt).toContain("git diff origin/main HEAD");
+  expect(prompt).not.toContain("+bug"); expect(prompt).not.toContain("SECRET_IN_MOCK"); expect(prompt).not.toContain("LOCK_BODY");
+  expect(v!.verdict).toBe("APPROVE");
 });
 test("workspace: a PR behind its base is diffed against the merge-base, not the base tip", async () => {
   const w = await world({ reviewVerdict: "x" });
@@ -168,8 +169,11 @@ test("workspace: stale cleanup, base normalisation, defaults, config, diff trunc
   delete process.env.OPENCODE_REVIEW_TIMEOUT; delete process.env.OPENCODE_REVIEW_MODEL;
   expect(reviewTimeout()).toBe(300); expect(reviewModel()).toBe("litellm/cloud/auto");
   process.env.OPENCODE_REVIEW_TIMEOUT = "15"; process.env.OPENCODE_REVIEW_MODEL = "litellm/other"; expect(reviewTimeout()).toBe(15); expect(reviewModel()).toBe("litellm/other");
-  process.env.LITELLM_API_BASE = "http://litellm:4000/v1"; const cfg = join(root, "cfg"); writeOpencodeConfig(cfg);
-  const text = readFileSync(join(cfg, "opencode.json"), "utf8"); expect(text).toContain("litellm"); expect(text).toContain("cloud/auto"); expect(text).toContain("http://litellm:4000/v1");
+  process.env.LITELLM_API_BASE = "http://litellm:4000/v1";
+  const env = reviewEnv({ LITELLM_API_KEY: "k", LITELLM_API_BASE: "http://litellm:4000/v1", GITHUB_TOKEN: "secret" });
+  expect(env.OPENCODE_CONFIG_CONTENT).toContain("cloud/auto");
+  expect(env.OPENCODE_CONFIG_CONTENT).toContain("http://litellm:4000/v1");
+  expect(env.GITHUB_TOKEN).toBeUndefined();
   const w = await world({ reviewVerdict: "x" });
   const dir = await clonePrHead(w.pr, tmp(), "tok");
   expect((await localDiff(dir, "main", 10)).length).toBe(10);
