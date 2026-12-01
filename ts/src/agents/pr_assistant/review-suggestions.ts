@@ -26,12 +26,16 @@ export const sourceFromFiles = (files: any[]): Source => new Map(files.map((f) =
 
 const COMMENT = /^\s*(\/\/|\/\*|\*|#|--|<!--|;)/;
 const PROSE = /^\s*[\p{Lu}][^=(){}[\];<>`]*\s\S+\s\S+\s[^=(){}[\];<>`]*[.:!?]\s*$/u;
+const PROSE_LINE = /^\s*[A-Z][^=(){}[\];<>`]*[.!?:]\s*$/u;
+const LABEL_PROSE = /^\s*[A-Z][A-Za-z ]{2,}:\s+\S/u;
 /** True when every line is a comment or plain prose: pasting that over code would break the file. */
 function notCode(code: string, original: string): boolean {
   const lines = code.split("\n").filter((l) => l.trim());
   const origIsText = COMMENT.test(original) || PROSE.test(original);
   return !origIsText && lines.every((l) => COMMENT.test(l) || PROSE.test(l));
 }
+/** A prose sentence or "Label: code" line mixed into a fix: applying it verbatim would paste text into the file. */
+const hasProseLine = (code: string) => code.split("\n").some((l) => l.trim() && !COMMENT.test(l) && (PROSE_LINE.test(l) || LABEL_PROSE.test(l)));
 
 const VERSION = /[\^~>=<]*\d+\.\d+\.\d+(?:[-+][\w.]+)?/g;
 /** Models often describe a version bump in prose; rebuild the commented line with that version instead of dropping it. */
@@ -41,10 +45,10 @@ function versionFix(prose: string, original: string): string {
   return original.replace(cur[0], next[0]!);
 }
 
-/** Replacement code as the model wrote it, without a wrapping fence or trailing blank lines. */
+/** Replacement code as the model wrote it: a fenced block anywhere wins, surrounding prose is discarded. */
 function replacement(f: Finding): string {
   let s = String(f.suggestion ?? "").replace(/\r\n/g, "\n");
-  const fence = /^\s*```[\w+-]*\n([\s\S]*?)\n?```\s*$/.exec(s);
+  const fence = /```[\w+-]*\n([\s\S]*?)\n?```/.exec(s);
   if (fence) s = fence[1]!;
   return s.replace(/\s+$/, "");
 }
@@ -59,6 +63,7 @@ export function suggestionBlock(f: Finding, original: string | undefined): strin
   if (!line || !(line.includes(quote) || quote.includes(line))) return "";
   let code = replacement(f);
   if (notCode(code, original)) code = versionFix(code, original);
+  if (hasProseLine(code)) return "";
   if (!code.trim() || squash(code) === line || code.split("\n").length > MAX_LINES || /^(<{7}|>{7}|={7}|\|{7})( |$)/m.test(code) || notCode(code, original)) return "";
   // Models often drop the indentation; a suggestion is applied verbatim, so restore the commented line's.
   const indent = /^[ \t]*/.exec(original)![0];

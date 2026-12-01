@@ -38,10 +38,15 @@ export function instructions(pr: PR, opts: { diffOnly?: boolean } = {}): string 
     "`performance-engineering` (caminhos quentes, N+1), `documentation` (README, docs, OpenAPI). ";
   const format =
     "Responda com APENAS um objeto JSON, com TODOS os textos (`summary` e cada `issue`) obrigatoriamente em português (pt-BR), sem texto fora do JSON:\n" +
-    '{"verdict":"APPROVE|REQUEST_CHANGES","summary":"resumo curto",' +
+    '{"verdict":"APPROVE|REQUEST_CHANGES","summary":"resumo curto","diagram":"mermaid opcional","improvements":["melhoria curta (opcional, não bloqueante)"],' +
     '"findings":[{"file":"caminho","line":0,"severity":"error|warn|nit","evidence":"linha de código copiada","issue":"...","suggestion":"código que substitui a linha (opcional)"}]}\n' +
     "Se a skill falar em Blocker/Major/Minor/Nit ou no veredito COMMENT: traduza para o schema acima — `error` (Blocker e Major), " +
-    "`warn` (Minor), `nit` (Nit) e `APPROVE`/`REQUEST_CHANGES` (COMMENT = APPROVE).\n";
+    "`warn` (Minor), `nit` (Nit) e `APPROVE`/`REQUEST_CHANGES` (COMMENT = APPROVE).\n" +
+    "- `diagram` (opcional): um mermaid do fluxo/arquitetura que este PR altera, só quando ele ajuda a entender a mudança " +
+    "(fluxo novo, sequência entre componentes, máquina de estados). Nunca desenhe o processo de revisão nem a skill; no máximo ~15 nós; " +
+    "comece por `flowchart`, `sequenceDiagram` ou `stateDiagram-v2`; omita em mudanças triviais.\n" +
+    "- `improvements` (opcional, até 3): melhorias que NÃO são defeitos e não bloqueiam — simplificação, teste que falta, observabilidade, " +
+    "clareza. Não repita findings; se não houver melhoria real, omita.\n";
   const diffReading =
     "Leitura do diff (evite falsos positivos): linhas com `-` são código REMOVIDO e `+` é o NOVO — não reclame do removido como se estivesse ativo. " +
     "Não invente erro de compilação, import ausente ou símbolo indefinido só porque o topo do arquivo não está no trecho.\n";
@@ -58,6 +63,7 @@ export function instructions(pr: PR, opts: { diffOnly?: boolean } = {}): string 
     "- Só comente o que este PR altera; código que aparece apenas como contexto não é mudança do PR.\n" +
     "- Achado é defeito, não resumo: não reporte trecho que só descreve ou elogia a mudança " +
     "(\"validação consistente\", \"novo teste cobre X\", \"melhora o tratamento de erro\"); isso vai no `summary`.\n" +
+    "- Defeito vai em `findings`; ideia de melhoria (simplificação, teste, observabilidade, clareza) vai em `improvements`, nunca como finding.\n" +
     "- Política da frota: workflows e actions de `juninmd/base-actions` são referenciados por `@main` (sem SHA nem tag) " +
     "de propósito, para a atualização central valer em todos os repos. Isso NÃO é defeito nem risco de cadeia de suprimentos; " +
     "trocar SHA por `@main` nessas referências é a correção esperada. Actions de terceiros continuam exigindo SHA de commit.\n" +
