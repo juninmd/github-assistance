@@ -14,6 +14,8 @@ import * as evidence from "./pr-evidence.ts";
 import * as flags from "./review-flags.ts";
 import { validateFindings, visibleFromPr } from "./review-lines.ts";
 import { candidateModels } from "./review-models.ts";
+import { dedupeFindings } from "./review-grounding.ts";
+import { deletedReferences } from "./review-regressions.ts";
 import * as pkg from "./review-packages.ts";
 import * as refine from "./review-refine.ts";
 import * as sast from "./review-sast.ts";
@@ -111,7 +113,11 @@ async function viaClone(gh: GithubClient, pr: PR, token: string): Promise<rv.Rev
     const found = await sast.prSastFindings(dir, pr.base.ref);
     const reviewed = await reviewWithModels(gh, dir, pr, candidates, sast.promptBlock(found));
     if (!reviewed) { log.warning(`review of PR #${pr.number}: no opencode model returned a usable verdict (${candidates.join(", ")})`); return sast.mergeSast(null, found); }
-    const v = await refineClone(pr, dir, reviewed, candidates);
+    let v = await refineClone(pr, dir, reviewed, candidates);
+    const regressions = await deletedReferences(dir, reviewed.sections);
+    if (regressions.length) {
+      v = rv.decide({ ...v, findings: dedupeFindings([...v.findings, ...regressions]), summary: `${v.summary} Referência(s) a arquivo removido: ${regressions.length}.`.trim() }, 0);
+    }
     return sast.mergeSast(v, found);
   } catch (e) {
     if (e instanceof ReviewInfraError) throw e;
