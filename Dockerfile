@@ -90,8 +90,6 @@ RUN git clone --depth 1 https://github.com/juninmd/skills /tmp/skills \
     && cp -R /tmp/skills/.agents/skills/. /home/appuser/.config/opencode/skills/ \
     && cp /tmp/skills/.agents/AGENTS.md /home/appuser/.config/opencode/AGENTS.md \
     && rm -rf /tmp/skills \
-    && mkdir -p /home/appuser/.config/opencode/agents \
-    && cp /app/config/opencode-agents/*.md /home/appuser/.config/opencode/agents/ \
     && cp /app/config/opencode.json /home/appuser/.config/opencode/opencode.json \
     && chown -R appuser:appuser /home/appuser/.config
 
