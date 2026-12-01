@@ -23,7 +23,7 @@ export async function deletedReferences(dir: string, sections: Record<string, st
       const m = /^([^:]+):(\d+):(.*)$/.exec(line);
       if (!m || m[1] === path) continue;
       out.push(mkFinding({ file: m[1]!, line: parseInt(m[2]!, 10), severity: isDoc(m[1]!) ? "warn" : "error",
-        evidence: m[3]!.trim().slice(0, 300), issue: `Arquivo removido neste PR (\`${path}\`) ainda é referenciado aqui; o fluxo quebra sem ele.` }));
+        evidence: m[3]!.trim().slice(0, 300), issue: `Arquivo removido neste PR (\`${path}\`) ainda é referenciado aqui (linha ${m[2]}); o fluxo quebra sem ele.` }));
       if (out.length >= max) return out;
     }
   }
