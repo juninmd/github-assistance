@@ -132,9 +132,12 @@ A model's claim never blocks or approves a PR on its own word. Each review runs:
    deleted files are never sent to the model; the rest is ordered by risk
    (runtime/CI code, config, tests, docs) and packed into packages. A file
    bigger than a package is split with correct line numbers, not truncated.
-3. **Find** (`review-flow.ts`): one model call per package (up to
-   `REVIEW_MAX_PACKAGES`). Every finding must quote a line of code as
-   `evidence`.
+3. **Find** (`review-flow.ts`, `review-prompt.ts`): the model loads the
+   `code-review` skill first and, inside the clone, reads the real
+   `git diff origin/<base>...HEAD` plus the files around each hunk; one call per
+   package (up to `REVIEW_MAX_PACKAGES`). With `REVIEW_DIFF_ONLY=true` the finder
+   runs in an empty sandbox holding only the diff. Every finding must quote a
+   line of code as `evidence`.
 4. **Ground** (`review-grounding.ts`, deterministic): a finding whose quoted
    code is not in the diff or the repo, or whose file is not in the PR, is
    dropped. The line number comes from where the quote was found. An `error`

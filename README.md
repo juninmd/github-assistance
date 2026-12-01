@@ -23,7 +23,7 @@ Some of them run former agents as internal **stages**.
 | Agent | Scope | Stages | Autonomy |
 |---|---|---|---|
 | `secret-guard` | Gitleaks on the whole portfolio + no-cron policy; removes a real secret from git history **only after the owner approves** (Telegram button or `/aprovar` on the approval issue) | `scan`, `remove` | suggest |
-| `pr-assistant` | Owns every PR: AGENTS.md gate, diff-only review, SAST, inline conflicts, checks and squash merge via the safe-merge policy | | merge |
+| `pr-assistant` | Owns every PR: AGENTS.md gate, review on a clone (real branch diff + repo), SAST, inline conflicts, checks and squash merge via the safe-merge policy | | merge |
 | `flow-watch` | Reports failing pipelines and stale PRs on Telegram; opens nothing | `ci`, `sla` | observe |
 | `dependency-manager` | CVEs first, then safe patch/minor updates, in one grouped, tested PR | | fix |
 | `repo-standards` | `AGENTS.md` / `.agents/` in every active repo (missing AGENTS.md first, capped per run, one open PR per repo) and README upkeep | `agents-md`, `readme` | fix |
