@@ -116,12 +116,12 @@ function fakeOpencode(stdout: string, exit = 0) {
   process.env.PATH = `${dir}:${saved.PATH}`;
 }
 test("models: free filter, fallback, cloud appended, bounds, random free", async () => {
-  fakeOpencode("opencode/big-pickle\nopencode/x-free\nopencode/paid");
+  fakeOpencode("opencode/big-pickle\nopencode/x-free\nopencode-go/z-free\nopencode/paid");
   expect((await freeOpencodeModels()).sort()).toEqual(["opencode/x-free"]);
   process.env.PATH = "/nonexistent"; resetModelCache();
   expect(await freeOpencodeModels()).toEqual(["opencode/big-pickle"]);
   process.env.PATH = saved.PATH;
-  fakeOpencode(Array.from({ length: 10 }, (_, i) => `m${i}-free`).join("\n")); resetModelCache();
+  fakeOpencode(Array.from({ length: 10 }, (_, i) => `opencode/m${i}-free`).join("\n")); resetModelCache();
   process.env.OPENCODE_REVIEW_MODEL = "litellm/cloud/auto"; process.env.OPENCODE_REVIEW_MAX_FREE_MODELS = "2";
   const c2 = await candidateModels(); expect(c2).toHaveLength(3); expect(c2.at(-1)).toBe("litellm/cloud/auto");
   process.env.OPENCODE_REVIEW_MAX_FREE_MODELS = "abc"; expect(await candidateModels()).toHaveLength(2);

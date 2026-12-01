@@ -45,7 +45,10 @@ test("prose mixed with code is never pasted; a fenced block is extracted and use
   expect(suggestionBlock(f({ suggestion: "Use:\n```ts\n    return 1;\n```" }), ORIGINAL)).toBe("```suggestion\n    return 1;\n```");
   expect(suggestionBlock(f({ suggestion: "Use isto:\nreturn 1;" }), ORIGINAL)).toBe("");
   expect(suggestionBlock(f({ suggestion: "return 1;\nIsso corrige o bug." }), ORIGINAL)).toBe("");
-  expect(suggestionBlock(f({ suggestion: "Use: return 1;" }), ORIGINAL)).toBe("");
+  expect(suggestionBlock(f({ suggestion: "Use: isto aqui" }), ORIGINAL)).toBe("");
+  // a prose label in front of real code is stripped, not pasted
+  expect(suggestionBlock(f({ suggestion: "Use: return 1;" }), ORIGINAL)).toBe("```suggestion\n    return 1;\n```");
+  expect(suggestionBlock(f({ suggestion: "Default: return 1;" }), ORIGINAL)).toBe("```suggestion\n    Default: return 1;\n```");
 });
 test("a prose version bump (nerd-watch#275) is rebuilt as valid code on the commented line", () => {
   const line = '    "cross-spawn": "^7.1.0"';
