@@ -15,7 +15,7 @@ afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) d
 const sh = async (cwd: string, ...args: string[]) => { const p = Bun.spawn(args, { cwd, stdout: "pipe", stderr: "pipe" }); const out = await new Response(p.stdout).text(); await p.exited; return out.trim(); };
 
 /** Local bare "GitHub" (https://github.com/o/r.git → file://…), a fake `opencode` on PATH and an isolated HOME. */
-async function world(mode: { reviewVerdict: string; fixPatch?: string; fixReview?: string }) {
+async function world(mode: { reviewVerdict: string; fixReview?: string }) {
   const root = tmp(), remote = join(root, "r.git"), seedDir = join(root, "seed"), bin = join(root, "bin"), home = join(root, "home");
   mkdirSync(bin); mkdirSync(home);
   await sh(root, "git", "init", "-q", "--bare", remote);
@@ -24,7 +24,7 @@ async function world(mode: { reviewVerdict: string; fixPatch?: string; fixReview
   writeFileSync(join(seedDir, "a.txt"), "1\n"); await sh(seedDir, "git", "add", "-A"); await sh(seedDir, "git", "commit", "-qm", "base"); await sh(seedDir, "git", "push", "-q", "origin", "HEAD:main");
   await sh(seedDir, "git", "checkout", "-q", "-b", "feature"); writeFileSync(join(seedDir, "a.txt"), "1\nbug\n"); await sh(seedDir, "git", "commit", "-qam", "feat"); await sh(seedDir, "git", "push", "-q", "origin", "feature");
   writeFileSync(join(root, "gitconfig"), `[url "file://${remote}"]\n\tinsteadOf = https://github.com/o/r.git\n`);
-  const replies = { review: mode.reviewVerdict, patch: mode.fixPatch ?? "", fixReview: mode.fixReview ?? '{"verdict":"APPROVE","summary":"fix ok"}' };
+  const replies = { review: mode.reviewVerdict, fixReview: mode.fixReview ?? '{"verdict":"APPROVE","summary":"fix ok"}' };
   for (const [k, v] of Object.entries(replies)) writeFileSync(join(bin, k + ".txt"), v);
   writeFileSync(join(bin, "opencode"), `#!/bin/sh
 D="$(dirname "$0")"
@@ -34,7 +34,6 @@ case "$1" in
 esac
 case "$7" in
   *"CORREÇÃO AUTOMÁTICA"*) cat "$D/fixReview.txt";;
-  *"Gere um patch unificado"*) cat "$D/patch.txt";;
   *) cat "$D/review.txt";;
 esac
 `); chmodSync(join(bin, "opencode"), 0o755);
@@ -44,50 +43,19 @@ esac
   const gh = { getFiles: async () => [{ filename: "a.txt", patch: "@@ -1 +1,2 @@\n 1\n+bug" }] } as any;
   return { root, remote, pr, gh, bin };
 }
-const PATCH = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1,2 +1,2 @@\n 1\n-bug\n+fixed\n";
-const CHANGES = '{"verdict":"REQUEST_CHANGES","summary":"bug","findings":[{"file":"a.txt","line":2,"severity":"error","issue":"bug here"}]}';
-
 test("e2e: approve path — clone, opencode review, no push", async () => {
   const w = await world({ reviewVerdict: '{"verdict":"APPROVE","summary":"ok"}' });
   const before = await sh(w.remote, "git", "rev-parse", "feature");
   const v = await runReview(w.gh, w.pr);
-  expect(v?.verdict).toBe("APPROVE"); expect(v?.model).toBe("opencode/x-free"); expect(v?.fixed).toBe(false);
+  expect(v?.verdict).toBe("APPROVE"); expect(v?.model).toBe("opencode/x-free");
   expect(await sh(w.remote, "git", "rev-parse", "feature")).toBe(before);
 });
-test("e2e: blocking finding → patch applied, independently approved, pushed to the PR branch", async () => {
-  const w = await world({ reviewVerdict: CHANGES, fixPatch: PATCH });
-  const v = await runReview(w.gh, w.pr);
-  expect(v).not.toBeNull(); expect(v!.fixed).toBe(true); expect(v!.verdict).toBe("APPROVE"); expect(v!.commit).toMatch(/^[0-9a-f]{40}$/);
-  expect(await sh(w.remote, "git", "rev-parse", "feature")).toBe(v!.commit);
-  expect(await sh(w.remote, "git", "show", "feature:a.txt")).toBe("1\nfixed");
-  expect(await sh(w.remote, "git", "log", "-1", "--format=%s", "feature")).toMatch(/^fix\(review\):/);
-});
-test("e2e: fix rejected by the independent review is never pushed", async () => {
-  const w = await world({ reviewVerdict: CHANGES, fixPatch: PATCH, fixReview: '{"verdict":"REQUEST_CHANGES","summary":"no","findings":[{"file":"a.txt","severity":"error","issue":"regression"}]}' });
-  const before = await sh(w.remote, "git", "rev-parse", "feature");
-  const v = await runReview(w.gh, w.pr);
-  expect(v!.fixed).toBe(false); expect(v!.verdict).toBe(REQUEST_CHANGES);
-  expect(await sh(w.remote, "git", "rev-parse", "feature")).toBe(before);
-});
-test("e2e: autofix disabled keeps the verdict and pushes nothing", async () => {
-  const w = await world({ reviewVerdict: CHANGES, fixPatch: PATCH });
-  process.env.REVIEW_AUTOFIX_ENABLED = "false";
-  const before = await sh(w.remote, "git", "rev-parse", "feature");
-  const v = await runReview(w.gh, w.pr);
-  expect(v!.verdict).toBe(REQUEST_CHANGES); expect(v!.fixed).toBe(false); expect(await sh(w.remote, "git", "rev-parse", "feature")).toBe(before);
-});
-test("e2e: non-owner author is never auto-fixed", async () => {
-  const w = await world({ reviewVerdict: CHANGES, fixPatch: PATCH });
-  const before = await sh(w.remote, "git", "rev-parse", "feature");
-  const v = await runReview(w.gh, { ...w.pr, user: { login: "dependabot[bot]" } });
-  expect(v!.fixed).toBe(false); expect(await sh(w.remote, "git", "rev-parse", "feature")).toBe(before);
-});
-test("e2e: a blocker whose quoted code does not exist is cleared — no block, no autofix push", async () => {
+test("e2e: a blocker whose quoted code does not exist is cleared — no block", async () => {
   const fake = '{"verdict":"REQUEST_CHANGES","summary":"Diff expõe credenciais","findings":[{"file":"a.txt","line":1,"severity":"error","evidence":"rcon_password = admin123","issue":"Credenciais expostas"},{"file":"other/gone.txt","severity":"error","issue":"arquivo removido"}]}';
-  const w = await world({ reviewVerdict: fake, fixPatch: PATCH });
+  const w = await world({ reviewVerdict: fake });
   const before = await sh(w.remote, "git", "rev-parse", "feature");
   const v = await runReview(w.gh, w.pr);
-  expect(v!.verdict).toBe("APPROVE"); expect(v!.findings).toEqual([]); expect(v!.fixed).toBe(false);
+  expect(v!.verdict).toBe("APPROVE"); expect(v!.findings).toEqual([]);
   expect(v!.summary).not.toContain("credenciais"); expect(v!.summary).toContain("2 alegação");
   expect(v!.harness).toStartWith("opencode");
   expect(await sh(w.remote, "git", "rev-parse", "feature")).toBe(before);
@@ -95,7 +63,6 @@ test("e2e: a blocker whose quoted code does not exist is cleared — no block, n
 test("e2e: a real blocker keeps its block and gets the line of the quoted code", async () => {
   const real = '{"verdict":"APPROVE","summary":"ok","findings":[{"file":"a.txt","line":40,"severity":"error","issue":"x"},{"file":"a.txt","line":40,"severity":"error","evidence":"+bug   ","issue":"linha bug quebra o parser: entrada 1 gera saída inválida"}]}';
   const w = await world({ reviewVerdict: real });
-  process.env.REVIEW_AUTOFIX_ENABLED = "false";
   const v = await runReview(w.gh, w.pr);
   // no quote → capped at warn (and line 40 is not in the diff); the quoted one is grounded at line 2 and overrides the model's APPROVE
   expect(v!.verdict).toBe(REQUEST_CHANGES);

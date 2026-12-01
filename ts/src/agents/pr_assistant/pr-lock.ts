@@ -1,5 +1,5 @@
 /**
- * Per-PR lease shared by the agents that push to a PR branch (review autofix, pipeline fix, conflict resolution): the
+ * Per-PR lease shared by the agents that push to a PR branch (pipeline fix, conflict resolution): the
  * `bot/busy` label. A lease older than the TTL (PR untouched for that long) is considered abandoned and taken over.
  */
 import type { GithubClient, PR } from "../../github/client.ts";

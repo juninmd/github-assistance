@@ -23,7 +23,7 @@ try {
 console.log(`gate: ${gate}`);
 const v = await runReview(gh, pr);
 if (!v) { console.log("RESULT: review produced no verdict (clone/opencode failed)"); process.exit(1); }
-console.log(`\nverdict: ${v.verdict} | model: ${v.model} | critical: ${isCritical(v)} | fixes_applied: ${v.fixed}\nfindings: ${v.findings.length}`);
+console.log(`\nverdict: ${v.verdict} | model: ${v.model} | critical: ${isCritical(v)}\nfindings: ${v.findings.length}`);
 for (const f of v.findings) console.log(`  - [${f.severity}] ${f.file}:${f.line} — ${f.issue}`);
 console.log("\n---- comment that WOULD be posted (dry-run: nothing written) ----");
 console.log(buildReviewComment(v, pr.head?.sha ?? ""));
