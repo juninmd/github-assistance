@@ -14,13 +14,30 @@ type Raw = { file?: string; rule_id: string; line: number };
 const SECRET = /^(gitleaks|trufflehog):|^trivy:.*(secret|key|token)/i;
 
 /** Pure: keep findings on added lines, secrets as `error` (block), the rest `warn`. Never carries the secret value. */
-export function toFindings(raw: Raw[], added: Map<string, Set<number>>): Finding[] {
+export type AddedText = Map<string, Map<number, string>>;
+/** Added lines of a `git diff --unified=0`, keyed by new-file line, so a finding can be judged by what it matched. */
+export function addedText(diff: string): AddedText {
+  const out: AddedText = new Map();
+  let cur = 0, lines: Map<number, string> | null = null;
+  for (const raw of (diff ?? "").split(/\r?\n/)) {
+    const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
+    if (h) { cur = parseInt(h[1]!, 10); continue; }
+    if (raw.startsWith("+++ b/")) { lines = new Map(); out.set(raw.slice(6), lines); continue; }
+    if (!cur || !lines || raw.startsWith("+++") || raw.startsWith("---") || raw.startsWith("diff --git") || raw.startsWith("index ") || raw.startsWith("\\")) continue;
+    if (raw.startsWith("+")) lines.set(cur++, raw.slice(1)); else if (!raw.startsWith("-")) cur++;
+  }
+  return out;
+}
+const EMPTY_ASSIGN = /^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*(?:""|'')?\s*$/;
+export function toFindings(raw: Raw[], added: Map<string, Set<number>>, text?: AddedText): Finding[] {
   const seen = new Set<string>(), out: Finding[] = [];
   for (const r of raw) {
     const file = r.file ?? "", k = `${file}:${r.line}:${r.rule_id}`;
     if (!file || !r.line || !added.get(file)?.has(r.line) || seen.has(k)) continue;
     seen.add(k);
     const secret = SECRET.test(r.rule_id);
+    // `VITE_API_TOKEN=` in an example is not a credential: the matched value is empty.
+    if (secret && EMPTY_ASSIGN.test(text?.get(file)?.get(r.line) ?? "")) continue;
     out.push(mkFinding({ file, line: r.line, severity: secret ? "error" : "warn",
       issue: secret ? `Análise estática (${r.rule_id}): possível credencial. Remova do código, revogue no provedor e use secret/variável de ambiente.`
         : `Análise estática (${r.rule_id}): achado de segurança em linha alterada por este PR.` }));
@@ -37,7 +54,7 @@ export async function prSastFindings(dir: string, baseRef: string): Promise<Find
     if (!files.size) return [];
     const raw: Raw[] = [...(await sastScan(dir, files))];
     if (gitleaksEnabled()) raw.push(...(await gitleaksScan(dir)));
-    return toFindings(raw, added);
+    return toFindings(raw, added, addedText(diff.stdout));
   } catch (e) { log.warning(`sast scan failed: ${(e as Error).name}`); return []; }
 }
 const MAX_PROMPT_FINDINGS = 30;
