@@ -1,4 +1,4 @@
-/** Post-model refinement shared by the clone and diff-only reviews: ground → verify → decide. Never throws. */
+/** Post-model refinement: ground → verify → decide. Never throws. */
 import { readFileSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import type { GithubClient, PR } from "../../github/client.ts";
