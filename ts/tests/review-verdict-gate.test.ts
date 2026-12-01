@@ -19,6 +19,13 @@ test("parse: approve, fenced changes with findings, synonyms, invalid, bad entri
   for (const bad of [null, "", "no json here", '{"verdict":"MAYBE"}']) expect(rv.parseReview(bad as any)).toBeNull();
   const f = parse('{"verdict":"APPROVE","findings":["x",{"issue":"y"}]}'); expect(f.findings).toHaveLength(1); expect(f.findings[0]!.line).toBe(0);
 });
+test("parse: code-review skill vocabulary (Blocker/Major/Minor/Nit, COMMENT) maps to our schema", () => {
+  const v = parse('{"verdict":"COMMENT","summary":"ok","findings":[{"file":"a.ts","line":1,"severity":"Blocker","issue":"x"},{"file":"b.ts","severity":"Major","issue":"y"},{"file":"c.ts","severity":"Minor","issue":"z"},{"file":"d.ts","severity":"Nit","issue":"w"}]}');
+  expect(v.verdict).toBe(rv.APPROVE);
+  expect(v.findings.map((f) => f.severity)).toEqual(["error", "error", "warn", "nit"]);
+  expect(rv.blocks(v)).toBe(true);
+  expect(rv.decide(v, 0).verdict).toBe(rv.REQUEST_CHANGES);
+});
 test("comment rendering", () => {
   const ok = rv.buildReviewComment(parse('{"verdict":"APPROVE","summary":"Muito bom"}', "litellm/cloud/auto"), "abcdef123456");
   for (const s of [rv.REVIEW_MARKER, "✅", "Muito bom", "abcdef12", "github-assistance", "Sem pontos bloqueantes"]) expect(ok).toContain(s);

@@ -30,13 +30,14 @@ export function deletedFilesBlock(skipped: Skipped[]): string {
 }
 
 export function instructions(pr: PR, opts: { diffOnly?: boolean } = {}): string {
-  const skill = "/code-review\nPRIMEIRO PASSO, ANTES DE QUALQUER ANÁLISE: carregue a skill `code-review` com a ferramenta `skill` e siga o método dela. ";
+  const skill = "PRIMEIRO PASSO, ANTES DE QUALQUER ANÁLISE: carregue a skill `code-review` com a ferramenta `skill` e siga o método dela. ";
   const scope = opts.diffOnly
     ? "Você é um engenheiro sênior revisando um pull request no modo somente-diff. Baseie-se estritamente no diff fornecido. "
     : "Você é um engenheiro sênior revisando um pull request. O repositório do PR já está clonado no diretório atual, no head do PR. ";
   const repoDiff = opts.diffOnly ? "" :
     `Leia o diff real do PR no clone: \`git diff origin/${pr.base.ref} HEAD\` (origin/${pr.base.ref} fica pinado no merge-base, ` +
-    "então isso mostra só o que este PR muda) e abra os arquivos em volta de cada hunk para conferir imports, chamadas e " +
+    "então isso mostra só o que este PR muda). A skill pode mandar `git diff BASE...HEAD`: neste clone raso o three-dot não tem " +
+    `merge-base e falha; use o comando acima com \`BASE=origin/${pr.base.ref}\`. Abra os arquivos em volta de cada hunk para conferir imports, chamadas e ` +
     `consumidores; use \`git show origin/${pr.base.ref}:caminho\` para ver a versão anterior do arquivo. O diff também está no ` +
     "prompt, mas o clone é a fonte da verdade — se divergirem, confie no clone. Mudanças da base fora deste PR não são " +
     "responsabilidade dele. Orçamento de investigação: no máximo ~10 comandos/leituras, só em arquivos que aparecem no diff; " +
@@ -66,6 +67,8 @@ export function instructions(pr: PR, opts: { diffOnly?: boolean } = {}): string 
     "Responda com APENAS um objeto JSON, com TODOS os textos (`summary` e cada `issue`) obrigatoriamente em português (pt-BR), sem texto fora do JSON:\n" +
     '{"verdict":"APPROVE|REQUEST_CHANGES","summary":"resumo curto","diagram":"mermaid opcional",' +
     '"findings":[{"file":"caminho","line":0,"severity":"error|warn|nit","evidence":"linha de código copiada","issue":"...","suggestion":"código que substitui a linha (opcional)"}]}\n' +
+    "Se a skill falar em Blocker/Major/Minor/Nit ou no veredito COMMENT: traduza para o schema acima — `error` (Blocker e Major), " +
+    "`warn` (Minor), `nit` (Nit) e `APPROVE`/`REQUEST_CHANGES` (COMMENT = APPROVE).\n" +
     "- `diagram` (opcional): só quando um diagrama esclarece de verdade o fluxo do CÓDIGO/ARQUITETURA alterado pelo PR " +
     "(fluxo novo, sequência entre componentes, máquina de estados). Nunca desenhe o processo de revisão nem skills. " +
     "Código mermaid puro, sem cercas, até ~15 nós, começando por flowchart, sequenceDiagram ou stateDiagram-v2; omita em mudanças triviais.\n";
