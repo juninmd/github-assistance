@@ -115,9 +115,9 @@ function fakeOpencode(stdout: string, exit = 0) {
   writeFileSync(bin, `#!/bin/sh\ncat <<'EOF'\n${stdout}\nEOF\nexit ${exit}\n`); chmodSync(bin, 0o755);
   process.env.PATH = `${dir}:${saved.PATH}`;
 }
-test("models: free filter, fallback, cloud appended, bounds, deepseek first", async () => {
+test("models: free filter, fallback, cloud appended, bounds, random free", async () => {
   fakeOpencode("opencode/big-pickle\nopencode/x-free\nopencode/paid");
-  expect((await freeOpencodeModels()).sort()).toEqual(["opencode/big-pickle", "opencode/x-free"]);
+  expect((await freeOpencodeModels()).sort()).toEqual(["opencode/x-free"]);
   process.env.PATH = "/nonexistent"; resetModelCache();
   expect(await freeOpencodeModels()).toEqual(["opencode/big-pickle"]);
   process.env.PATH = saved.PATH;
@@ -126,7 +126,7 @@ test("models: free filter, fallback, cloud appended, bounds, deepseek first", as
   const c2 = await candidateModels(); expect(c2).toHaveLength(3); expect(c2.at(-1)).toBe("litellm/cloud/auto");
   process.env.OPENCODE_REVIEW_MAX_FREE_MODELS = "abc"; expect(await candidateModels()).toHaveLength(2);
   fakeOpencode("opencode/x-free\nopencode/deepseek-v4.1-flash-free\nopencode/big-pickle"); resetModelCache();
-  const m = await freeOpencodeModels(); expect(m[0]).toBe("opencode/deepseek-v4.1-flash-free"); expect(m).toHaveLength(3);
-  // Default: one free attempt, cloud/auto right behind it (free failure never burns the deadline on more free models).
-  expect(await candidateModels()).toEqual(["opencode/deepseek-v4.1-flash-free", "litellm/cloud/auto"]);
+  const m = await freeOpencodeModels(); expect(m).toHaveLength(2); expect(m.every((x) => x.endsWith("-free"))).toBe(true);
+  // Default: one free attempt (random `-free`), cloud/auto right behind it.
+  const c = await candidateModels(); expect(c).toHaveLength(2); expect(c[0]).toMatch(/-free$/); expect(c[1]).toBe("litellm/cloud/auto");
 });
