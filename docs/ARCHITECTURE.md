@@ -182,35 +182,12 @@ owner `/hold`) → conflicts → red pipeline (fixed, not reviewed) → owner `/
   credential scan covers every file (no cap); files without a patch are read
   from the head, and an unreadable text file blocks.
 
-## 7.2 Merge conflict resolution (`ts/src/agents/pr_assistant/conflict-*.ts`)
+## 7.2 Merge conflicts are manual
 
-The PR Assistant handles conflicts in its own cycle (`conflict-flow.ts`,
-`PR_ASSISTANT_RESOLVE_CONFLICTS`); the Conflict Resolver agent uses the same
-flow. Dependabot PRs get `@dependabot rebase` (at most every 6 h) instead of a
-push. Every agent that pushes to a PR branch (pipeline fix, conflict
-resolution) holds the `bot/busy` lease label first. The
-`needs-manual-conflict-resolution` label is removed once the PR is mergeable.
-
-1. **Merge with the ancestor visible.** The base is merged with
-   `merge.conflictStyle=zdiff3` (`diff3` on older git), so each conflict block
-   carries ours, the common ancestor and theirs.
-2. **Classify before any model call** (`conflict-plan.ts`). The run stops with
-   a specific reason when a file was deleted/renamed on one side, when a
-   conflicted file has no text markers (binary or mode), when a lockfile has no
-   regeneration command, or when the merge touches `.github/workflows` and the
-   token is known to lack the `workflow` scope. Lockfiles with a command are
-   regenerated from the merged manifest and never reach a model.
-3. **Resolve block by block** (`conflict-hunks.ts`). Blocks where both sides
-   ended up equal, or where only one side really changed the ancestor, are
-   settled without a model. For the others the model receives the three
-   versions, the file path, the PR title and read-only context, and returns
-   only the lines that replace the block. Code outside a conflict is therefore
-   never rewritten.
-4. **Fail closed.** An empty answer, surviving markers, `CANNOT_RESOLVE` or an
-   answer far bigger than both sides fails the file; the first file that fails
-   stops the run and nothing is pushed.
-5. **Validate, then push.** No leftover markers, lockfiles regenerated, project
-   build/test gate (`build-check.ts`), then one merge commit.
+When a PR has conflicts, the PR Assistant only flags it
+(`needs-manual-conflict-resolution`) and posts a notice; it never merges, edits
+or pushes. The label is removed once the PR is mergeable again. No model is
+called for conflicts.
 
 ## 8. Configuration reference
 

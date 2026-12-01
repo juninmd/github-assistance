@@ -43,7 +43,7 @@ function agent(gh: any, o: any = {}) {
   const pol = join(tmp(), "a.json");
   writeFileSync(pol, JSON.stringify({ defaults: { mode: "merge", merge: true, require_evidence: true } }));
   return new PRAssistantAgent({ githubClient: gh, allowlist: new RepositoryAllowlist("/nonexistent.json"), telegram: tg(), autonomyPolicyPath: pol, aiClient: null,
-    opencodeReviewActive: false, requireReview: true, localChecks: async () => [true, "stub"], resolveConflicts: async () => [true, "Resolved 1 conflict(s) and pushed"], ...o });
+    opencodeReviewActive: false, requireReview: true, localChecks: async () => [true, "stub"], ...o });
 }
 const merged = (gh: any) => gh.calls.some((c: any) => c[0] === "merge");
 afterEach(() => { for (const k of ["REVIEW_WAIVE_AFTER_MINUTES", "REVIEW_WAIVE_MAX_LINES", "REVIEW_WAIVE_MAX_PER_RUN"]) delete process.env[k]; });
@@ -121,18 +121,13 @@ test("dependency lane: advisory-only checks are not CI; billing-blocked + clean 
   const odd = await laneAllowsMerge(fakeGh(dep, { getFiles: async () => [...lock, { filename: "src/x.ts", status: "modified", patch: "+z" }] }), dep, billing);
   expect(odd.reason).toStartWith("dependency_lane_unexpected_files");
 });
-test("conflicts: dependabot gets '@dependabot rebase' (no push, once per 6h); others resolve inline; stale manual label is cleared", async () => {
-  const dep = pr({ mergeable: false, user: { login: "dependabot[bot]" } }), gh = fakeGh(dep);
-  let resolverCalled = false; const a = agent(gh, { resolveConflicts: async () => { resolverCalled = true; return [true, "x"]; } }), r = results();
-  await a.processPr(dep, r);
-  expect(gh.calls.filter((c: any) => c[0] === "comment").map((c: any) => c[1])).toEqual(["@dependabot rebase"]);
-  expect(resolverCalled).toBe(false); expect(r.skipped[0].reason).toBe("dependabot_rebase_requested");
-  const again = fakeGh(dep, { getIssueComments: async () => [{ body: "@dependabot rebase", created_at: iso(Date.now() - 60_000) }] });
-  await agent(again).processPr(dep, results());
-  expect(again.calls.some((c: any) => c[0] === "comment")).toBe(false);
-  const mine = pr({ mergeable: false }), g2 = fakeGh(mine), r2 = results();
-  await agent(g2).processPr(mine, r2);
-  expect(r2.conflicts_resolved).toHaveLength(1); expect(merged(g2)).toBe(false); // new SHA: review + CI next cycle
+test("conflicts: flagged for manual resolution, never resolved or pushed; stale label is cleared", async () => {
+  const mine = pr({ mergeable: false }), g = fakeGh(mine), r = results();
+  await agent(g).processPr(mine, r);
+  expect(r.skipped[0].reason).toBe("has_conflicts");
+  expect(g.calls).toContainEqual(["label", MANUAL_CONFLICT_LABEL]);
+  expect(g.calls.some((c: any) => c[0] === "comment" && c[1].includes("Conflitos de Merge Detectados"))).toBe(true);
+  expect(merged(g)).toBe(false);
   const clean = pr({ labels: [{ name: MANUAL_CONFLICT_LABEL }] }), g3 = fakeGh(clean);
   await agent(g3, { requireReview: false }).processPr(clean, results());
   expect(g3.calls).toContainEqual(["unlabel", MANUAL_CONFLICT_LABEL]);

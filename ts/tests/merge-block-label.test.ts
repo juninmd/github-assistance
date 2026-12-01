@@ -25,7 +25,7 @@ const mk = (gh: any) => {
   writeFileSync(pol, JSON.stringify({ defaults: { mode: "merge", merge: true, require_evidence: true } }));
   return new PRAssistantAgent({ githubClient: gh, allowlist: new RepositoryAllowlist("/nonexistent.json"), telegram: { sendMessage: async () => true, sendPrNotification: async () => {} } as any,
     autonomyPolicyPath: pol, aiClient: null, opencodeReviewActive: false, requireReview: false,
-    localChecks: async () => [true, "stub"], resolveConflicts: async () => [false, "stub"] });
+    localChecks: async () => [true, "stub"] });
 };
 const results = () => ({ merged: [], conflicts_resolved: [], pipeline_failures: [], skipped: [], blocked: [] }) as any;
 const merged = (gh: any) => gh.calls.some((c: any) => c[0] === "merge");

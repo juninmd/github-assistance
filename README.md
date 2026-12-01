@@ -23,7 +23,7 @@ Some of them run former agents as internal **stages**.
 | Agent | Scope | Stages | Autonomy |
 |---|---|---|---|
 | `secret-guard` | Gitleaks on the whole portfolio + no-cron policy; removes a real secret from git history **only after the owner approves** (Telegram button or `/aprovar` on the approval issue) | `scan`, `remove` | suggest |
-| `pr-assistant` | Owns every PR: AGENTS.md gate, review on a clone (real branch diff + repo), SAST, inline conflicts, checks and squash merge via the safe-merge policy | | merge |
+| `pr-assistant` | Owns every PR: AGENTS.md gate, review on a clone (real branch diff + repo), SAST, manual conflict flag, checks and squash merge via the safe-merge policy | | merge |
 | `flow-watch` | Reports failing pipelines and stale PRs on Telegram; opens nothing | `ci`, `sla` | observe |
 | `dependency-manager` | CVEs first, then safe patch/minor updates, in one grouped, tested PR | | fix |
 | `repo-standards` | `AGENTS.md` / `.agents/` in every active repo (missing AGENTS.md first, capped per run, one open PR per repo) and README upkeep | `agents-md`, `readme` | fix |
@@ -44,7 +44,7 @@ fallback; the commit goes into PR bodies and review footers), free opencode mode
 
 ## Quick start
 
-Requires [Bun](https://bun.sh) 1.4+ (Node.js is only needed on the host that runs `build_check`/`conflict-resolver` against `npm` repos).
+Requires [Bun](https://bun.sh) 1.4+ (Node.js is only needed on the host that runs `build_check` against `npm` repos).
 
 ```bash
 cd ts && bun install         # install dependencies
@@ -90,10 +90,10 @@ Everything is read from environment variables (see `.env.example` and
 | `TELEGRAM_APPROVER_IDS` | Telegram user ids allowed to approve a secret-guard history rewrite (default: the private chat only) |
 | `AGENT_CONTRACT_REFRESH`, `REPO_STANDARDS_MAX_PRS` | Runtime refresh of skills + global AGENTS.md (on in the image); standardization PRs per run |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Notifications |
-| `CONFLICT_OPENCODE_ENABLED`, `PIPELINE_FIX_ENABLED` | Opt-in opencode conflict / CI fixing |
+| `PIPELINE_FIX_ENABLED` | Opt-in opencode CI fixing |
 | `CHECKS_WAIT_ENABLED`, `CHECKS_WAIT_MAX_MINUTES` | PR Assistant waits for all checks of the head SHA to finish before reviewing; no checks (or billing-blocked Actions) never wait, stuck ones stop blocking after the timeout |
 | `REVIEW_WAIVE_AFTER_MINUTES`, `REVIEW_WAIVE_MAX_LINES`, `REVIEW_WAIVE_MAX_PER_RUN` | When a model outage may let a PR merge without model review |
-| `MERGE_LOCAL_CHECKS_ENABLED`, `PR_ASSISTANT_RESOLVE_CONFLICTS`, `GITHUB_BOT_LOGIN` | Substitute CI for billing/no-CI PRs, inline conflicts, bot identity |
+| `MERGE_LOCAL_CHECKS_ENABLED`, `GITHUB_BOT_LOGIN` | Substitute CI for billing/no-CI PRs, bot identity |
 | `AUTOMATION_MODE`, `SIMULATION_MODE` | `observe` vs `autonomous`; dry-run all writes |
 
 Repository scope is controlled by `config/repositories.json` (allowlist) and

@@ -36,11 +36,11 @@ function skippedSection(skipped: Item[]): string[] {
   return lines;
 }
 export async function buildAndSendSummary(results: Record<string, Item[]>, tg: Pick<TelegramNotifier, "sendMessage">, owner: string): Promise<void> {
-  const merged = results.merged ?? [], blocked = results.blocked ?? [], conflicts = results.conflicts_resolved ?? [], failures = results.pipeline_failures ?? [], skipped = results.skipped ?? [];
-  const total = merged.length + blocked.length + conflicts.length + failures.length + skipped.length;
+  const merged = results.merged ?? [], blocked = results.blocked ?? [], failures = results.pipeline_failures ?? [], skipped = results.skipped ?? [];
+  const total = merged.length + blocked.length + failures.length + skipped.length;
   if (!total) return;
   const lines = ["📦 <b>PR ASSISTANT SUMMARY</b>", `👤 <b>Owner:</b> <code>${esc(owner)}</code>`, "──────────────────────",
-    ...section(merged, "✅", "Merged", 10), ...blockedSection(blocked), ...section(conflicts, "🔧", "Conflitos Resolvidos", 5), ...section(failures, "❌", "Falhas de Pipeline", 5, ["state"]),
+    ...section(merged, "✅", "Merged", 10), ...blockedSection(blocked), ...section(failures, "❌", "Falhas de Pipeline", 5, ["state"]),
     ...skippedSection(skipped), "\n──────────────────────", `📊 <b>Total Processado:</b> <code>${total}</code>`];
   await tg.sendMessage(lines.join("\n"), "HTML");
 }

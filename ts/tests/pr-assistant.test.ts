@@ -3,7 +3,7 @@ import { PRAssistantAgent, isTrustedAuthor } from "../src/agents/pr_assistant/ag
 import { RepositoryAllowlist } from "../src/config/allowlist.ts";
 import { applyGate } from "../src/agents/pr_assistant/review-gate.ts";
 import { buildAndSendSummary } from "../src/agents/pr_assistant/telegram-summary.ts";
-import { notifyMerged, parseResolutionMsg } from "../src/agents/pr_assistant/notifications.ts";
+import { notifyMerged } from "../src/agents/pr_assistant/notifications.ts";
 import { buildMarker, readAttemptState, buildPrompt, previousAttemptFailures, summarizeOpencodeOutput } from "../src/agents/pr_assistant/pipeline-fixer.ts";
 import { runReview } from "../src/agents/pr_assistant/review-flow.ts";
 import { ReviewRunner } from "../src/agents/pr_assistant/review-runner.ts";
@@ -19,7 +19,7 @@ function fakeGh(p: any, over: any = {}) {
   const calls: any[] = [];
   const gh: any = {
     calls, pathExists: async () => true, getIssueComments: async () => [], getCombinedStatus: async () => ({ statuses: [] }), getCheckRuns: async () => [{ name: "ci", status: "completed", conclusion: "success" }],
-    getPull: async () => p, commentOnPr: async (_p: any, b: string) => { calls.push(["comment", b]); }, addLabelToPr: async () => {}, getLabels: async () => [], createLabel: async () => {},
+    getPull: async () => p, commentOnPr: async (_p: any, b: string) => { calls.push(["comment", b]); }, addLabelToPr: async (_p: any, l: string) => { calls.push(["label", l]); }, getLabels: async () => [], createLabel: async () => {},
     updatePrBranch: async () => [true, "", "abc"], mergePr: async (_p: any, m: string, sha: string) => { calls.push(["merge", m, sha]); return [true, "ok"]; },
     acceptReviewSuggestions: async () => [true, "", 0], addAssigneeToPr: async () => [true, "ok"], requestReviewerOnPr: async () => [true, "ok"], getFiles: async () => [],
     createStatus: async (...a: any[]) => { calls.push(["status", a[2].state]); }, setDraft: async (_p: any, d: boolean) => { calls.push(["draft", d]); }, removeLabel: async () => { calls.push(["unlabel"]); },
@@ -33,7 +33,7 @@ const mk = (gh: any, t: any, o: any = {}) => {
   writeFileSync(pol, JSON.stringify({ defaults: { mode: "merge", merge: true, require_evidence: true } }));
   return new PRAssistantAgent({ githubClient: gh, allowlist: new RepositoryAllowlist("/nonexistent.json"), telegram: t,
     autonomyPolicyPath: pol, aiClient: null, opencodeReviewActive: false, requireReview: false,
-    localChecks: async () => [true, "stub"], resolveConflicts: async () => [false, "stub: cannot resolve"], ...o });
+    localChecks: async () => [true, "stub"], ...o });
 };
 
 test("trusted authors", () => {
@@ -62,12 +62,13 @@ test("failing CI warns once and skips; no merge", async () => {
   expect(r.skipped.at(-1).reason).toBe("pipeline_failure");
   expect(gh.calls.some((c: any) => c[0] === "merge")).toBe(false);
 });
-test("conflicts skip with notification; simulation never merges", async () => {
+test("conflicts skip with a manual notice; simulation never merges", async () => {
   const p = pr({ mergeable: false }), gh = fakeGh(p), t = tg(), a = mk(gh, t);
   const r = { merged: [], conflicts_resolved: [], pipeline_failures: [], skipped: [], blocked: [] } as any;
   await a.processPr(p, r);
-  expect(r.skipped.at(-1).reason).toBe("has_conflicts"); // resolver failed -> labelled for a human, never merged
-  expect(gh.calls.some((c: any) => c[0] === "comment" && c[1].includes("Nao foi possivel resolver"))).toBe(true);
+  expect(r.skipped.at(-1).reason).toBe("has_conflicts"); // manual: flagged, never resolved, never merged
+  expect(gh.calls.some((c: any) => c[0] === "comment" && c[1].includes("Conflitos de Merge Detectados"))).toBe(true);
+  expect(gh.calls.some((c: any) => c[0] === "label" && c[1] === "needs-manual-conflict-resolution")).toBe(true);
   expect(gh.calls.some((c: any) => c[0] === "merge")).toBe(false);
   const gh2 = fakeGh(pr()), a2 = mk(gh2, tg(), { simulationMode: true }), r2 = { merged: [], conflicts_resolved: [], pipeline_failures: [], skipped: [], blocked: [] } as any;
   await a2.processPr(pr(), r2);
@@ -89,7 +90,7 @@ test("run aggregates and sends summary", async () => {
 test("review gate: block → draft+failure; approve → success+ready", async () => {
   const gh = fakeGh(pr()), log = () => {};
   await applyGate(pr(), gh, mkVerdict({ verdict: "REQUEST_CHANGES", summary: "x", findings: [mkFinding({ severity: "error", issue: "bad" })] }), true, log);
-  expect(gh.calls.map((c: any) => c[0])).toEqual(["draft", "status"]);
+  expect(gh.calls.map((c: any) => c[0])).toEqual(["draft", "label", "status"]);
   const gh2 = fakeGh(pr({ draft: true }));
   await applyGate(pr({ draft: true }), gh2, mkVerdict({ verdict: "APPROVE", summary: "ok" }), true, log);
   expect(gh2.calls.map((c: any) => c[0])).toEqual(["status", "draft", "unlabel"]);
@@ -102,7 +103,6 @@ test("summary, notifications, markers", async () => {
   await buildAndSendSummary({ merged: [], skipped: [] }, t, "me"); expect(t.sent).toHaveLength(0);
   await buildAndSendSummary({ merged: [{ repository: "o/r", pr: 1, title: "x" }], skipped: [{ repository: "o/r", pr: 2, reason: "r" }] }, t, "me");
   expect(t.sent[0]).toContain("Merged"); expect(t.sent[0]).toContain("Total Processado:</b> <code>2");
-  expect(parseResolutionMsg("sum\n**Files:** a\n**Model/Provider:** m")).toEqual(["sum", "a", "m"]);
   const gh = fakeGh(pr());
   await notifyMerged(gh, pr(), [{ body: "<!-- pr-merged -->" }]); expect(gh.calls).toHaveLength(0);
   await notifyMerged(gh, pr(), []); expect(gh.calls).toHaveLength(1);
