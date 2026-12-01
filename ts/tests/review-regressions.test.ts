@@ -26,6 +26,7 @@ test("a deleted file still referenced by CI is an error; a docs reference only w
   expect(deletedPaths({ "apk.env": SECTION })).toEqual(["apk.env"]);
   const found = await deletedReferences(dir, { "apk.env": SECTION });
   expect(found.find((f) => f.file.endsWith("apk.yml"))).toMatchObject({ severity: "error", line: 1 });
+  expect(found.find((f) => f.file.endsWith("apk.yml"))!.issue).toContain("linha 1");
   expect(found.find((f) => f.file === "README.md")).toMatchObject({ severity: "warn" });
   expect(found.length).toBe(2);
 });
