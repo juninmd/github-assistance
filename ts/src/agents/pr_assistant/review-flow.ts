@@ -1,7 +1,7 @@
 /**
- * Advisory PR code review: free opencode first, cluster cloud/auto fallback. Clones the PR head, obtains a JSON verdict, and on
- * blocking findings asks the model for a patch, has it independently reviewed, then pushes. Every failure degrades to a
- * diff-only LiteLLM call or no review; it never throws into the run and never touches the merge path.
+ * Advisory PR code review: free opencode first, cluster cloud/auto fallback. Clones the PR head, obtains a JSON verdict from the
+ * real branch diff plus the repo, and on blocking findings asks the model for a patch, has it independently reviewed, then pushes.
+ * Every failure degrades to no review or a waiver; it never throws into the run and never touches the merge path.
  */
 import { rmSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -107,7 +107,7 @@ export type Reviewed = { verdict: rv.ReviewVerdict; sections: Record<string, str
 export async function reviewWithModels(gh: GithubClient, dir: string, pr: PR, candidates: string[], context = ""): Promise<Reviewed | null> {
   const full = await ws.localDiff(dir, pr.base.ref, 1e7);
   const sections = await prOnly(gh, pr, pkg.splitByFile(full));
-  if (flags.enabled("REVIEW_DIFF_ONLY", true)) return reviewDiffOnly(dir, pr, candidates, sections, full, context);
+  if (flags.enabled("REVIEW_DIFF_ONLY", false)) return reviewDiffOnly(dir, pr, candidates, sections, full, context);
   const plan = planFor(sections, full);
   const deleted = deletedFilesBlock(plan.skipped);
   const limit = pkg.maxPackages(), all = Object.keys(sections);
