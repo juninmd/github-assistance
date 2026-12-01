@@ -146,7 +146,9 @@ A model's claim never blocks or approves a PR on its own word. Each review runs:
    `REQUEST_CHANGES`, even if the model said `APPROVE`; a `REQUEST_CHANGES`
    whose blocking claims were all discarded becomes `APPROVE`; otherwise the
    model's verdict stands. The review never changes code: findings are
-   advisory or block the merge. The comment may carry an optional mermaid
+   advisory or block the merge. A deterministic check also runs `git grep` for
+   files the PR deletes and the repository still references (error for code/CI,
+   warn for docs), so a model that missed a broken consumer cannot approve it. The comment may carry an optional mermaid
    diagram of the changed flow and up to three non-blocking `improvements`;
    "Apply suggestion" blocks contain code only (prose or a mixed answer is
    dropped, or the fenced code alone is used).
