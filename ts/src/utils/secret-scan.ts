@@ -21,7 +21,7 @@ export const SECRET_PATTERNS: [string, RegExp][] = [
 
 export function knownSecrets(env: Record<string, string | undefined> = process.env): string[] {
   return Object.entries(env)
-    .filter(([n]) => DEFAULT_ENV_DENY.includes(n) || WILDCARD.test(n))
+    .filter(([n]) => DEFAULT_ENV_DENY.includes(n.toUpperCase()) || WILDCARD.test(n.toUpperCase()))
     .map(([, v]) => v ?? "")
     .filter((v) => v.length >= 20 && !v.startsWith("http"));
 }

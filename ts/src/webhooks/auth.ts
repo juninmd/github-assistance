@@ -27,9 +27,9 @@ export class GitHubAppAuth {
     return `${head}.${body}.${b64u(sig)}`;
   }
 
-  async installationToken(): Promise<string> {
+  async installationToken(force = false): Promise<string> {
     const now = Date.now() / 1000;
-    if (this.cached && now < this.expiresAt - 300) return this.cached;
+    if (!force && this.cached && now < this.expiresAt - 300) return this.cached;
     const res = await fetch(`${API}/app/installations/${this.installationId}/access_tokens`, {
       method: "POST",
       headers: { Authorization: `Bearer ${this.jwt()}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },

@@ -47,14 +47,14 @@ export class IntelligenceStandardizerAgent extends BaseAgent {
   /** An open standardization PR means the work is already waiting for review: never open a second one. */
   private async hasOpenPr(name: string): Promise<boolean> {
     try { return (await this.githubClient.getPulls(name, { state: "open" })).some((p) => (p.title ?? "").includes(TITLE_PREFIX)); }
-    catch { return false; }
+    catch { return true; } // unknown: skip rather than risk a duplicate PR
   }
 
   async analyzeIntelligence(repo: any): Promise<Record<string, boolean>> {
     const out: Record<string, boolean> = {};
     for (const [key, path] of Object.entries(CHECKS)) {
       try { out[key] = !(await this.githubClient.pathExists(repo.full_name, path)); }
-      catch (e: any) { this.log(`Error checking ${path} in ${repo.full_name}: ${e?.message ?? e}`, "WARNING"); out[key] = true; }
+      catch (e: any) { this.log(`Error checking ${path} in ${repo.full_name}: ${e?.message ?? e}`, "WARNING"); out[key] = false; } // transient error: do not treat as missing
     }
     return out;
   }

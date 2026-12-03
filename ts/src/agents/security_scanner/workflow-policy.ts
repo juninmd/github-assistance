@@ -8,7 +8,8 @@ import { join } from "node:path";
 export const WORKFLOW_DIR = ".github/workflows";
 /** The one sanctioned scheduled workflow: the portfolio orchestrator entry point. */
 export const APPROVED_SCHEDULED_WORKFLOWS = new Set(["daily-project-creator.yml"]);
-const CRON_LINE = /^\s*-?\s*cron\s*:\s*(.+?)\s*$/i;
+// Block style (`- cron: x`) and flow style (`schedule: [{ cron: "x" }]`, `"cron": "x"`).
+const CRON_LINE = /(?:^|[\s\-{\[,])["']?cron["']?\s*:\s*(.+?)\s*$/i;
 export type CronViolation = { file: string; line: number; cron: string };
 
 function cleanExpr(raw: string): string {
@@ -18,13 +19,16 @@ function cleanExpr(raw: string): string {
     const close = e.indexOf(q, 1);
     if (close !== -1) return e.slice(1, close).trim();
     e = e.slice(1);
-  } else if (e.includes("#")) e = e.split("#", 1)[0].trim();
+  } else {
+    if (e.includes("#")) e = e.split("#", 1)[0].trim();
+    e = e.replace(/[\s}\],]+$/, "");
+  }
   return e;
 }
 
 export function scanWorkflowText(text: string, file = ""): CronViolation[] {
   const out: CronViolation[] = [];
-  text.split(/\r?\n/).forEach((line, i) => { const m = CRON_LINE.exec(line); if (m) out.push({ file, line: i + 1, cron: cleanExpr(m[1]) }); });
+  text.split(/\r?\n/).forEach((line, i) => { if (line.trimStart().startsWith("#")) return; const m = CRON_LINE.exec(line); if (m) out.push({ file, line: i + 1, cron: cleanExpr(m[1]) }); });
   return out;
 }
 

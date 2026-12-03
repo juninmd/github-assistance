@@ -14,10 +14,12 @@ export const DEFAULT_MODELS: Record<string, string> = {
 
 type Env = Record<string, string | undefined>;
 
-export function parseBool(v: string | undefined, d: boolean): boolean {
+/** `onInvalid` is the value for unrecognised text ("ture"); defaults to `d`. */
+export function parseBool(v: string | undefined, d: boolean, onInvalid: boolean = d): boolean {
   if (v == null) return d;
   const n = v.trim().toLowerCase();
-  return TRUE.has(n) ? true : FALSE.has(n) ? false : d;
+  if (n === "") return d;
+  return TRUE.has(n) ? true : FALSE.has(n) ? false : onInvalid;
 }
 export function parsePositiveInt(v: string | undefined, d: number, name: string): number {
   if (v == null) return d;
@@ -25,7 +27,7 @@ export function parsePositiveInt(v: string | undefined, d: number, name: string)
   if (!Number.isInteger(n) || n <= 0 || v.trim() === "") throw new Error(`${name} must be a positive integer`);
   return n;
 }
-const optInt = (v: string | undefined, name: string) => (v == null ? null : parsePositiveInt(v, 1, name));
+const optInt = (v: string | undefined, name: string) => (v == null || v.trim() === "" ? null : parsePositiveInt(v, 1, name));
 
 export type Settings = {
   githubToken: string; githubOwner: string;
@@ -60,7 +62,7 @@ export async function settingsFromEnv(env: Env = process.env): Promise<Settings>
   applyFeaturesFile(undefined, env);
   const appId = optInt(env.GITHUB_APP_ID, "GITHUB_APP_ID");
   const instId = optInt(env.GITHUB_INSTALLATION_ID, "GITHUB_INSTALLATION_ID");
-  const keyPath = env.GITHUB_APP_PRIVATE_KEY_PATH ?? null;
+  const keyPath = env.GITHUB_APP_PRIVATE_KEY_PATH?.trim() || null;
   // App identity wins over any PAT so comments/reviews never appear as the owner.
   const token = (await initBotAuth(env, appId, instId, keyPath)) ?? (env.GITHUB_TOKEN || env.GH_PAT);
   if (!botAuthActive()) {
@@ -93,7 +95,7 @@ export async function settingsFromEnv(env: Env = process.env): Promise<Settings>
     workerEnabled: parseBool(env.WORKER_ENABLED, true), queuePollIntervalSeconds: pi("QUEUE_POLL_INTERVAL_SECONDS", 15),
     queueLeaseSeconds: pi("QUEUE_LEASE_SECONDS", 300), queueMaxAttempts: pi("QUEUE_MAX_ATTEMPTS", 3),
     queueBackoffSeconds: pi("QUEUE_BACKOFF_SECONDS", 60), maxConcurrentWorkers: pi("MAX_CONCURRENT_WORKERS", 1),
-    simulationMode: parseBool(env.SIMULATION_MODE, false),
+    simulationMode: parseBool(env.SIMULATION_MODE, false, true), // a typo must not turn a dry run into live writes
     autonomyPolicyPath: env.AUTONOMY_POLICY_PATH ?? "config/autonomy.json", prioritiesPath: env.PRIORITIES_PATH ?? "config/priorities.json",
   };
 }

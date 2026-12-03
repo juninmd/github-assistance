@@ -19,9 +19,10 @@ export async function createAgentPull(gh: GithubClient, repo: string, p: { title
     pr = await gh.createPull(repo, p);
   }
   for (const label of o.labels) {
-    const [ok, msg] = (await gh.addLabelToPr(pr, label)) as [boolean, string];
+    let ok = false, msg = "";
+    try { [ok, msg] = (await gh.addLabelToPr(pr, label)) as [boolean, string]; } catch (e: any) { msg = String(e?.message ?? e); }
     if (ok) continue;
-    // Fail closed: a builder PR without its guard label could be marked ready and merged by the bot.
+    // Fail closed (also when the call throws): a builder PR without its guard label could be marked ready and merged by the bot.
     await gh.closePr(pr);
     throw new Error(`label '${label}' could not be added to ${repo}#${pr.number} (${msg}); PR closed`);
   }

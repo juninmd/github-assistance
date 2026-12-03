@@ -33,12 +33,17 @@ export class QueueWorker {
 
   private async process(job: Job, now: number) {
     let outcome: Outcome;
+    const lease = this.o.leaseSeconds ?? 300;
+    // Heartbeat: long agent runs must not lose the lease and get executed twice by another worker.
+    const beat = setInterval(() => {
+      try { this.store.renew(job.id, job.lease_token as string, this.clock(), lease); } catch { /* retried next beat */ }
+    }, Math.max(1, Math.floor(lease / 3)) * 1000);
     try {
       outcome = (await this.handle(job)) ?? {};
     } catch (e: any) {
       log.error("job handler failed", { job: job.id, error: String(e?.message ?? e) });
       outcome = { status: "failed", error: String(e?.message ?? e) };
-    }
+    } finally { clearInterval(beat); }
     let status = outcome.status ?? "failed";
     if (!["succeeded", "failed", "blocked"].includes(status)) {
       log.warning("handler returned unknown status; treating as failed", { job: job.id, status });

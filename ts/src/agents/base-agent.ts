@@ -8,7 +8,7 @@ import * as utils from "./core/utils.ts";
 import { runOpencodeTask } from "./opencode/local.ts";
 import { OpencodeRunner } from "./opencode/runner.ts";
 import type { AI } from "./registry.ts";
-import { DEFAULT_PR_OPTIONS, type PrOptions } from "./core/pr-options.ts";
+import { createAgentPull, DEFAULT_PR_OPTIONS, type PrOptions } from "./core/pr-options.ts";
 
 export type BaseDeps = {
   githubClient: GithubClient; allowlist: RepositoryAllowlist; telegram?: TelegramNotifier;
@@ -54,7 +54,7 @@ export abstract class BaseAgent {
   }
   async openPullRequest(repository: string, branch: string, title: string, output: string, model = "opencode"): Promise<string> {
     const repo = await this.githubClient.getRepo(repository);
-    const pr = await this.githubClient.createPull(repository, { title: `[agent/${this.name}] ${title}`, body: utils.buildPrBody(this.name, title, output, model), head: branch, base: repo.default_branch });
+    const pr = await createAgentPull(this.githubClient, repository, { title: `[agent/${this.name}] ${title}`, body: utils.buildPrBody(this.name, title, output, model), head: branch, base: repo.default_branch }, this.prOptions, this.log);
     await utils.assignOwner(this.githubClient, pr, this.targetOwner, this.log);
     await utils.requestReviewOwner(this.githubClient, pr, this.targetOwner, this.log);
     return pr.html_url;

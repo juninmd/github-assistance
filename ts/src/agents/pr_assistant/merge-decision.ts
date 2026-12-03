@@ -24,8 +24,10 @@ export async function evaluateCommentsWithLlm(ai: { generate(p: string): Promise
   // The owner's own objection is a deterministic veto, newest owner comment wins (no model needed, no outage can drop it).
   // A later command (`/merge`, `/unhold`...) supersedes an earlier objection.
   const mine = owner ? comments.filter((c) => c.user && isOwnerHuman(c, owner)) : [];
-  const newest = mine[mine.length - 1];
-  if (newest && !isCommand(String(newest.body)) && OWNER_OBJECTION_RE.test(String(newest.body))) return { decision: "blocked", reason: `owner_objection: ${String(newest.body).slice(0, 120)}` };
+  const isObjection = (c: R) => !isCommand(String(c.body)) && OWNER_OBJECTION_RE.test(String(c.body));
+  const lastObjection = mine.map(isObjection).lastIndexOf(true);
+  // Only a later owner command lifts the veto; a chatty "ok, valeu" does not.
+  if (lastObjection >= 0 && !mine.slice(lastObjection + 1).some((c) => isCommand(String(c.body)))) return { decision: "blocked", reason: `owner_objection: ${String(mine[lastObjection].body).slice(0, 120)}` };
   let human = comments.filter((c) => c.user && c.body && !isTrusted(c.user.login) && REVIEWER_ASSOCIATIONS.has(c.author_association) && !isBotGenerated(String(c.body)));
   human = human.slice(-10); // window after filtering so outsider floods can't push reviewer objections out
   if (!human.length) return { decision: "merge", reason: "no_human_review" };

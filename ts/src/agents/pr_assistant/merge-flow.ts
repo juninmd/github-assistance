@@ -29,8 +29,10 @@ export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, co
   if (ms === null || ms === undefined || ms === "unknown") { a.recordBlocked(results, pr, repo, "mergeable_state_unknown"); return; }
   let newSha = "";
   // update-branch 422s on an up-to-date branch, so only call it when GitHub says behind.
+  const heldEarly = mergeBlockLabel(pr);
+  if (heldEarly) { a.recordBlocked(results, pr, repo, `merge_block_label: ${heldEarly}`, approvedSha); return; }
   if (ms === "behind") {
-    const [ok, msg, sha] = await gh.updatePrBranch(pr);
+    const [ok, msg, sha] = await gh.updatePrBranch(pr, approvedSha); // pin: a push after review must not be swallowed
     if (!ok) { a.recordBlocked(results, pr, repo, `update_branch_failed: ${msg}`); return; }
     newSha = sha;
   }

@@ -15,14 +15,15 @@ export const resetModelsCache = () => { modelsCache = null; forced = null; };
 const shuffle = <T>(xs: T[]) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 export async function getFreeOpencodeModels(timeoutSeconds = 20): Promise<string[]> {
+  let models: string[];
   if (modelsCache === null) {
     const r = await run([Bun.which("opencode") ?? "opencode", "models"], { timeoutMs: timeoutSeconds * 1000 });
     if (r.code === 0 && r.stdout) {
       const free = r.stdout.split("\n").map((m) => m.trim()).filter((m) => m && (m.endsWith("-free") || m === DEFAULT_FALLBACK_MODEL));
       modelsCache = free.length ? free : [DEFAULT_FALLBACK_MODEL];
-    } else modelsCache = [DEFAULT_FALLBACK_MODEL];
-  }
-  const models = [...modelsCache];
+      models = [...modelsCache];
+    } else models = [DEFAULT_FALLBACK_MODEL]; // transient failure: do not cache, retry on the next call
+  } else models = [...modelsCache];
   if (models.includes(PREFERRED_FREE_MODEL)) return [PREFERRED_FREE_MODEL, ...shuffle(models.filter((m) => m !== PREFERRED_FREE_MODEL))];
   return shuffle(models);
 }
@@ -35,10 +36,10 @@ export const nextModel = (free: string[], previous: string, attempt: number): st
 };
 
 /** env OPENCODE_MODEL > forced > preferred free (attempt 0) > another free (attempt 1) > cloud/auto. */
-export async function selectFreeOpencodeModel(attempt = 0): Promise<string> {
+export async function selectFreeOpencodeModel(attempt = 0, previous?: string): Promise<string> {
   if (process.env.OPENCODE_MODEL) return process.env.OPENCODE_MODEL;
   if (forced) return forced;
   const models = await getFreeOpencodeModels();
-  const first = models[0] ?? DEFAULT_FALLBACK_MODEL;
+  const first = previous ?? models[0] ?? DEFAULT_FALLBACK_MODEL;
   return nextModel(models, first, attempt);
 }

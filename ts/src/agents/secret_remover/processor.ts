@@ -21,7 +21,7 @@ export class FindingProcessor {
   constructor(private ai: AIClient, private telegram: TelegramNotifier, private gh: GithubClient, private log: Log, private gate: ApprovalGate | null = null,
     private removeFn: typeof gitUtils.removeSecretFromHistory = gitUtils.removeSecretFromHistory) {}
 
-  /** Falls back to IGNORE on any AI error to avoid destructive mistakes. */
+  /** On AI error returns NEEDS_REVIEW: never allowlisted and never rewritten, retried on the next run. */
   async analyze(finding: Record<string, any>): Promise<{ action: string; reason: string }> {
     return this.ai.classifySecretFinding(finding, String(finding.redacted_context ?? ""));
   }
@@ -50,6 +50,7 @@ export class FindingProcessor {
         const decision = await this.analyze(f);
         f._action = decision.action; f._reason = decision.reason ?? "";
         if (decision.action === "REMOVE_FROM_HISTORY") { toRemove.push({ f, originalLine }); continue; }
+        if (decision.action !== "IGNORE") { this.log(`Finding ${f.file ?? "?"} needs manual review: ${decision.reason}`, "WARNING"); actions.push({ finding: f, status: "NEEDS_REVIEW" }); continue; }
         ignored++; ignoredFindings.push(f); actions.push({ finding: f, status: "IGNORED" });
         await notify(f, decision.action, originalLine);
       }

@@ -31,7 +31,7 @@ export function loadFeaturesFile(path?: string): Record<string, string> {
 export function applyFeaturesFile(path?: string, env: Record<string, string | undefined> = process.env): string[] {
   const applied: string[] = [];
   for (const [name, value] of Object.entries(loadFeaturesFile(path))) {
-    if (!(name in env)) { env[name] = value; applied.push(name); }
+    if (!(name in env) || !env[name]?.trim()) { env[name] = value; applied.push(name); }
   }
   return applied;
 }

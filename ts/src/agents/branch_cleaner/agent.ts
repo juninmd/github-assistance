@@ -25,9 +25,13 @@ export class BranchCleanerAgent extends BaseAgent {
         const def = repo.default_branch; // NEVER DELETE THIS
         this.log(`Default branch for ${name} is '${def}'`);
         let deletedHere = 0;
+        // Deleting the head or base of an open PR would close it (and stacked PRs cannot be reopened).
+        const inUse = new Set<string>();
+        for (const p of await this.githubClient.getPulls(name, { state: "open" })) { inUse.add(p.head?.ref); inUse.add(p.base?.ref); }
         for (const b of await this.githubClient.getBranches(name)) {
           if (b.name === def) continue;
           if (b.protected) { this.log(`Skipping protected branch: ${b.name}`); continue; }
+          if (inUse.has(b.name)) { this.log(`Skipping branch ${b.name}: open PR uses it`); continue; }
           try {
             const cmp = await this.githubClient.compare(name, def, b.name);
             if (cmp.ahead_by === 0) {

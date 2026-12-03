@@ -70,8 +70,10 @@ export class SeniorDeveloperAgent extends BaseAgent {
 
   private async analyzeAndTask(repo: string, results: Record<string, any>) {
     for (const [analyze, create, key, flag] of ANALYSIS_METHODS) {
-      const analysis = await this.analyzer[analyze](repo);
-      if (analysis[flag]) results[key].push({ repository: repo, opencode: await this.taskCreator[create](repo, analysis) });
+      try {
+        const analysis = await this.analyzer[analyze](repo);
+        if (analysis[flag] === true) results[key].push({ repository: repo, opencode: await this.taskCreator[create](repo, analysis) });
+      } catch (e: any) { this.log(`${analyze} failed for ${repo}: ${e?.message ?? e}`, "WARNING"); } // one bad analyzer must not skip the rest
     }
   }
 }

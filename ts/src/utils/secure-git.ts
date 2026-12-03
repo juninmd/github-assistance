@@ -23,7 +23,7 @@ const REDACTIONS: [RegExp, string][] = [
   [/\b(?:sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35})/g, "REDACTED"],
   [/\b\d{8,10}:[A-Za-z0-9_-]{35}\b/g, "REDACTED"],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "REDACTED"],
-  [/\b((?:api[_-]?key|token|secret|password|passwd)\s*[=:]\s*)["']?[^\s"',;]{8,}/gi, "$1REDACTED"],
+  [/((?:api[_-]?key|apikey|token|secret|password|passwd)["']?\s*[=:]\s*)["']?[^\s"',;]{8,}/gi, "$1REDACTED"],
 ];
 export function redactSecrets(text?: string | null): string {
   let out = text ?? "";
@@ -39,7 +39,8 @@ export function scrubEnv(env: Record<string, string | undefined> = process.env, 
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(env)) {
     if (v === undefined) continue;
-    if (keep.has(k) || !(deny.has(k) || WILDCARD.test(k))) out[k] = v;
+    const K = k.toUpperCase();
+    if (keep.has(k) || keep.has(K) || !(deny.has(k) || deny.has(K) || WILDCARD.test(K))) out[k] = v;
   }
   return out;
 }
