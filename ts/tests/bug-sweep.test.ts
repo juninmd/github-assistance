@@ -101,3 +101,13 @@ describe("telegram + cron policy", () => {
     expect(v).toEqual([{ file: "w.yml", line: 1, cron: "0 3 * * *" }]);
   });
 });
+
+describe("autonomy without config file", () => {
+  test("owner's repos may merge, other owners stay observe-only", async () => {
+    const { AutonomyPolicy } = await import("../src/config/autonomy.ts");
+    const p = new AutonomyPolicy("/missing.json", "juninmd");
+    expect(p.allowMerge("juninmd/app")).toBe(true);
+    expect(p.allowMerge("JuninMD/App")).toBe(true);
+    expect(p.allowMerge("other/app")).toBe(false);
+  });
+});
