@@ -59,8 +59,8 @@ Centralized, non-bypassable decision logic. `MergePolicy.evaluate()` returns
 
 Per-repository policy (optional `config/autonomy.json`; without it, repos of `GITHUB_OWNER` merge and others are observe-only): `mode` in
 `observe | suggest | fix | merge`, `max_attempts`, `require_evidence`,
-`required_checks`, `allowed_paths`, `merge`. Unknown repos default to
-`observe`. Autonomous merge requires both `AUTOMATION_MODE=autonomous` and
+`required_checks`, `allowed_paths`, `merge`. Unknown repos of other owners default to
+`observe`; the owner's own repos default to `merge`. Autonomous merge requires both `AUTOMATION_MODE=autonomous` and
 repo policy `mode=merge, merge=true`.
 
 **Evaluator**: `evaluate_comments_with_llm` (structured) never approves by
