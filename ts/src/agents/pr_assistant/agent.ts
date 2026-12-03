@@ -59,7 +59,7 @@ export class PRAssistantAgent extends BaseAgent {
     this.requireReview = o.requireReview ?? flagEnabled("MERGE_REQUIRE_REVIEW", true);
     this.reviewerList = reviewerLogins(this.targetOwner, null, botAuthActive());
     this.localChecks = o.localChecks ?? runLocalChecks;
-    this.autonomy = new AutonomyPolicy(o.autonomyPolicyPath ?? process.env.AUTONOMY_POLICY_PATH ?? "config/autonomy.json");
+    this.autonomy = new AutonomyPolicy(o.autonomyPolicyPath ?? process.env.AUTONOMY_POLICY_PATH ?? "");
     if (o.aiClient !== undefined) this.aiClient = o.aiClient;
     else if (this.commentAiEnabled) this.aiClient = makeAi(o.ai ?? { provider: "ollama", model: DEFAULT_OLLAMA_MODEL }).client;
     const active = o.opencodeReviewActive ?? opencodeReviewEnabled();

@@ -1,4 +1,4 @@
-/** Per-repository autonomy policy: observe/suggest/fix/merge. Repos of the configured owner merge by default; others need an entry in the optional config/autonomy.json. */
+/** Per-repository autonomy policy: observe/suggest/fix/merge. Repos of the configured owner merge by default; others need an entry in the optional overrides file (AUTONOMY_POLICY_PATH). */
 import { readFileSync } from "node:fs";
 
 export const MODES = ["observe", "suggest", "fix", "merge"] as const;
@@ -16,7 +16,7 @@ export const allowsWrite = (p: RepoAutonomy) => p.mode === "fix" || p.mode === "
 export class AutonomyPolicy {
   private repos = new Map<string, RepoAutonomy>();
   private def: RepoAutonomy = { mode: "observe", max_attempts: 3, require_evidence: true, required_checks: [], allowed_paths: [], merge: false };
-  constructor(public path = "config/autonomy.json", private owner: string = process.env.GITHUB_OWNER || "juninmd") { this.load(); }
+  constructor(public path = "", private owner: string = process.env.GITHUB_OWNER || "juninmd") { this.load(); }
 
   load(): void {
     let d: any = {};

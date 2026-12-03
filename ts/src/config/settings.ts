@@ -96,6 +96,6 @@ export async function settingsFromEnv(env: Env = process.env): Promise<Settings>
     queueLeaseSeconds: pi("QUEUE_LEASE_SECONDS", 300), queueMaxAttempts: pi("QUEUE_MAX_ATTEMPTS", 3),
     queueBackoffSeconds: pi("QUEUE_BACKOFF_SECONDS", 60), maxConcurrentWorkers: pi("MAX_CONCURRENT_WORKERS", 1),
     simulationMode: parseBool(env.SIMULATION_MODE, false, true), // a typo must not turn a dry run into live writes
-    autonomyPolicyPath: env.AUTONOMY_POLICY_PATH ?? "config/autonomy.json", prioritiesPath: env.PRIORITIES_PATH ?? "config/priorities.json",
+    autonomyPolicyPath: env.AUTONOMY_POLICY_PATH ?? "", prioritiesPath: env.PRIORITIES_PATH ?? "config/priorities.json",
   };
 }
