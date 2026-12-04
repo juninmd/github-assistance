@@ -20,7 +20,8 @@ export const slugify = (title: string) => title.toLowerCase().replace(/[^a-z0-9]
 
 class GitError extends Error { constructor(public stderr: string, m: string) { super(m); } }
 async function git(args: string[], cwd: string): Promise<RunResult> {
-  const r = await run(args, { cwd, timeoutMs: GIT_TIMEOUT_MS });
+  // Scrubbed env: agent-written hooks in the clone must not read the token.
+  const r = await run(args, { cwd, env: scrubEnv(), timeoutMs: GIT_TIMEOUT_MS });
   if (r.timedOut) throw Object.assign(new Error("timeout"), { timedOut: true });
   if (r.code !== 0) throw new GitError(redact(r.stderr), `git failed: ${redact(r.stderr).slice(0, 200)}`);
   return r;
@@ -69,8 +70,8 @@ export async function runOpencodeTask(o: { githubClient: GithubClient; repositor
       log(`Push blocked for ${repository}: secret found: ${detail}`, "ERROR");
       return result("push_blocked_secret", repository, { findings: detail });
     }
-    await git(["git", "commit", "-m", semanticMessage("chore", "opencode", title)], dir);
-    await git(["git", ...authConfigArgs(token), "push", "origin", branch], dir);
+    await git(["git", "-c", "core.hooksPath=/dev/null", "commit", "-m", semanticMessage("chore", "opencode", title)], dir);
+    await git(["git", "-c", "core.hooksPath=/dev/null", ...authConfigArgs(token), "push", "origin", branch], dir);
   } catch (e: any) {
     if (e?.timedOut) return result("failed", repository, { error: "opencode/git timed out" });
     if (e instanceof GitError) return result("failed", repository, { error: `git failed: ${redact(e.stderr).slice(0, 200)}` });
