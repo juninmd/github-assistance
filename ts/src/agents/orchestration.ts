@@ -6,7 +6,8 @@ export class AgentOrchestrator {
   priorities = new Map<string, AgentPriority>();
   register(name: string, priority = AgentPriority.MEDIUM, dependsOn: string[] = []) { this.deps.set(name, dependsOn); this.priorities.set(name, priority); }
   private depsOf = (a: string) => this.deps.get(a) ?? [];
-  private canRun = (a: string, done: Set<string>) => this.depsOf(a).every((d) => done.has(d));
+  /** Deps outside the requested set are not awaited: they are not part of this run, so they cannot block it. */
+  private canRun = (a: string, done: Set<string>, requested: Set<string>) => this.depsOf(a).every((d) => done.has(d) || !requested.has(d));
   private prio = (a: string) => this.priorities.get(a) ?? AgentPriority.MEDIUM;
 
   validate(agents: string[]): void {
@@ -14,15 +15,11 @@ export class AgentOrchestrator {
     if (missing.size) throw new Error(`missing dependencies: ${[...missing].sort().join(", ")} are not registered`);
     this.order(agents);
   }
-  /** True when every unmet dependency of the remaining agents is outside the set (not a cycle). */
-  private externalOnly(remaining: Set<string>) { return [...remaining].every((a) => !this.depsOf(a).some((d) => remaining.has(d))); }
-
   order(agents: string[]): string[] {
-    const done = new Set<string>(), out: string[] = [], remaining = new Set(agents);
+    const done = new Set<string>(), out: string[] = [], remaining = new Set(agents), requested = new Set(agents);
     while (remaining.size) {
-      const ready = [...remaining].filter((a) => this.canRun(a, done)).sort((a, b) => this.prio(a) - this.prio(b));
+      const ready = [...remaining].filter((a) => this.canRun(a, done, requested)).sort((a, b) => this.prio(a) - this.prio(b));
       if (!ready.length) {
-        if (this.externalOnly(remaining)) { out.push(...[...remaining].sort()); break; }
         throw new Error(`circular dependency detected among: ${JSON.stringify([...remaining].sort())}`);
       }
       out.push(ready[0]); done.add(ready[0]); remaining.delete(ready[0]);
@@ -37,11 +34,10 @@ export class AgentOrchestrator {
 
   parallelBatches(agents: string[]): string[][] {
     this.validate(agents);
-    const done = new Set<string>(), batches: string[][] = [], remaining = new Set(agents);
+    const done = new Set<string>(), batches: string[][] = [], remaining = new Set(agents), requested = new Set(agents);
     while (remaining.size) {
-      const ready = agents.filter((a) => remaining.has(a) && this.canRun(a, done));
+      const ready = agents.filter((a) => remaining.has(a) && this.canRun(a, done, requested));
       if (!ready.length) {
-        if (this.externalOnly(remaining)) { batches.push([...remaining].sort()); break; }
         throw new Error(`circular dependency detected among: ${JSON.stringify([...remaining].sort())}`);
       }
       batches.push(ready);
