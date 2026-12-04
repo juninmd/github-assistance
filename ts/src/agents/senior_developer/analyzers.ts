@@ -30,7 +30,10 @@ export class SeniorDeveloperAnalyzer {
       const wf = await gh.listContents(repo, ".github/workflows");
       if (wf === null) improvements.push("Set up GitHub Actions for CI/CD");
       else if (!wf.length) improvements.push("No GitHub Actions workflows found");
-    } catch { improvements.push("Set up GitHub Actions for CI/CD"); }
+    } catch (e: any) {
+      if (e?.status === 404) improvements.push("Set up GitHub Actions for CI/CD");
+      else this.agent.log(`Unexpected error checking workflows for ${repo}: ${e?.message ?? e}`, "WARNING");
+    }
     try {
       const root = await gh.listContents(repo, "");
       if (root === null) improvements.push("Empty repository or no files found - add project structure and tests");
