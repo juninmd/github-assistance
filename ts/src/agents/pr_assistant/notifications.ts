@@ -18,7 +18,7 @@ const prLine = (pr: PR) => `🔀 <b>PR:</b> <a href="${pr.html_url}">#${pr.numbe
 const branches = (pr: PR) => `🌿 <b>Branch:</b> <code>${esc(pr.head?.ref ?? "unknown")}</code> ➔ <code>${esc(pr.base?.ref ?? "unknown")}</code>`;
 
 export async function notifyConflicts(gh: GithubClient, tg: Tg, pr: PR, comments?: any[] | null) {
-  if ((await hasMarker(gh, pr, "⚠️ **Conflitos de Merge Detectados**", comments)) !== false) return;
+  if ((await hasMarker(gh, pr, "⚠️ **Conflitos de Merge Detectados**", comments)) === true) return; // a read failure still posts
   await toGithub(gh, pr, appendOrigin("⚠️ **Conflitos de Merge Detectados**\n\nEste PR tem conflitos de merge. Resolva manualmente antes do merge."));
   await toTelegram(tg, `🚨 <b>CONFLITO DE MERGE DETECTADO</b> 🚨\n⚠️ <i>Atenção necessária</i>\n${SEP}\n📁 <b>Repositório:</b> <code>${esc(pr.base.repo.full_name)}</code>\n${branches(pr)}\n${prLine(pr)}\n` +
     `👤 <b>Autor:</b> <code>${esc(pr.user?.login ?? "unknown")}</code>\n${SEP}\n❌ Conflitos de merge exigem resolução manual.`);
