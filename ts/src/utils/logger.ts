@@ -14,7 +14,7 @@ export function getCorrelationId(): string {
   return storage.getStore()?.cid ?? currentCid;
 }
 
-const LEVELS: Record<string, number> = { DEBUG: 10, INFO: 20, WARNING: 30, ERROR: 40, CRITICAL: 50 };
+const LEVELS: Record<string, number> = { DEBUG: 10, INFO: 20, WARNING: 30, WARN: 30, ERROR: 40, CRITICAL: 50 };
 
 export class StructuredLogger {
   private min: number;
