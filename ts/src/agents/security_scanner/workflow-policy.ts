@@ -8,8 +8,8 @@ import { join } from "node:path";
 export const WORKFLOW_DIR = ".github/workflows";
 /** The one sanctioned scheduled workflow: the portfolio orchestrator entry point. */
 export const APPROVED_SCHEDULED_WORKFLOWS = new Set(["daily-project-creator.yml"]);
-// Block style (`- cron: x`) and flow style (`schedule: [{ cron: "x" }]`, `"cron": "x"`).
-const CRON_LINE = /(?:^|[\s\-{\[,])["']?cron["']?\s*:\s*(.+?)\s*$/i;
+// `cron` must be a mapping key: line start (optionally after `- `) or inside a flow mapping; never mid-scalar.
+const CRON_LINE = /(?:^\s*(?:-\s+)?|[{\[,]\s*)["']?cron["']?\s*:\s*(.+?)\s*$/i;
 export type CronViolation = { file: string; line: number; cron: string };
 
 function cleanExpr(raw: string): string {
