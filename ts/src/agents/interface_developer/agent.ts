@@ -36,6 +36,7 @@ export class InterfaceDeveloperAgent extends BaseAgent {
         if (!a.has_ui_work) { this.log(`No UI work needed for ${repo}`); continue; }
         if ((await this.githubClient.getOpenIssues(repo, 100)).some((i) => i.title === ISSUE_TITLE)) { this.log(`UI issue already open for ${repo}, skipping`); continue; }
         const issue = await this.createUiImprovementIssue(repo, a);
+        if (!issue) { results.failed.push({ repository: repo, error: "issue creation failed" }); continue; }
         const entry: Record<string, any> = { repository: repo, issue_url: issue?.issue_url ?? null, improvements: a.improvements };
         if (issue && a.improvements.length) {
           const oc = await this.runOpencodeOnRepo(repo, `Implement the following UI/UX improvements in this repository:\n${a.improvements.map((i: string) => `- ${i}`).join("\n")}\n\nFocus on changes that can be done without breaking existing functionality. Update DESIGN.md if it doesn't exist, add README badges if missing, and apply any straightforward styling improvements.`, "ui: implement UI/UX improvements");
