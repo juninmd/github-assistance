@@ -62,6 +62,7 @@ test("composite: stages run in order, toggles skip, a failed stage marks the run
   const b: any = new FlowWatchAgent(base()); const ran2 = fakeStages(b, {});
   const r2 = await b.run();
   expect(ran2).toEqual(["ci"]); expect(r2.skipped_stages).toEqual({ sla: "PR_SLA_ENABLED=false" }); expect(r2.error).toBeUndefined();
+  delete process.env.PR_SLA_ENABLED; // alias passthrough needs the stage enabled (disabled alias: fix-R2-composite-alias-bypasses-stage-toggle.test.ts)
   const only: any = new FlowWatchAgent(base({}, { stage: "sla" })); fakeStages(only, { sla: { stale_pull_requests: [] } });
   expect(await only.run()).toEqual({ stale_pull_requests: [] }); // the former agent's exact result shape
   expect(() => new FlowWatchAgent(base({}, { stage: "ghost" }))).toThrow("unknown stage");
