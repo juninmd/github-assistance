@@ -48,7 +48,7 @@ export class SeniorDeveloperAgent extends BaseAgent {
       `🧹 Tech Debt: <code>${n("tech_debt_tasks")}</code>  🆕 Modern.: <code>${n("modernization_tasks")}</code>  ⚡ Perf.: <code>${n("performance_tasks")}</code>`];
     if (failed) lines.push(`❌ <b>Falhas:</b> <code>${failed}</code>`);
     const prs: [string, string][] = [];
-    for (const k of TASK_KEYS) for (const it of r[k] ?? []) if (it.opencode?.pr_url) prs.push([it.repository ?? "?", it.opencode.pr_url]);
+    for (const k of TASK_KEYS) for (const it of r[k] ?? []) if (it.opencode?.task_url) prs.push([it.repository ?? "?", it.opencode.task_url]);
     if (prs.length) { lines.push("──────────────────────", "🔗 <b>PRs abertas:</b>"); for (const [repo, url] of prs.slice(0, 8)) lines.push(`  └ <a href="${url}">${TelegramNotifier.escapeHtml(repo)}</a>`); }
     await this.telegram.sendMessage(lines.join("\n"), "HTML");
   }
