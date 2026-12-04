@@ -32,13 +32,16 @@ export function collectSuggestions(comments: any[], bots: Set<string>): Map<stri
 
 export function applySuggestions(content: string, suggestions: Sugg[]): { text: string; authors: string[] } {
   let lines = content.split(/\r?\n/);
+  const trailingNewline = content.endsWith("\n");
   if (lines[lines.length - 1] === "") lines.pop();
   const authors = new Set<string>();
   for (const s of [...suggestions].sort((a, b) => b.start_idx - a.start_idx)) {
     lines = [...lines.slice(0, s.start_idx), ...s.suggestion.split("\n"), ...lines.slice(s.end_idx)];
     authors.add(s.author);
   }
-  return { text: lines.join("\n"), authors: [...authors] };
+  // restore the final LF that the split/pop removed, so the diff has no "No newline" marker
+  const text = lines.join("\n") + (trailingNewline && lines.length ? "\n" : "");
+  return { text, authors: [...authors] };
 }
 
 export async function acceptReviewSuggestions(gh: GithubClient, pr: PR, botUsernames: string[]): Promise<[boolean, string, number]> {
