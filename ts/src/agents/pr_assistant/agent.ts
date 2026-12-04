@@ -35,7 +35,7 @@ export const ALLOWED_AUTHORS = ["juninmd", "Copilot", "gemini-code-assist", "gem
 export const BOT_REVIEWS = ["gemini-code-assist"];
 /** Exact login match: a human account named like a bot (`dependabot` vs `dependabot[bot]`) must not inherit its trust. */
 export const isTrustedAuthor = (login: string, allowed = ALLOWED_AUTHORS) => allowed.map((a) => a.toLowerCase()).includes((login ?? "").trim().toLowerCase());
-const envInt = (name: string, def: number, min = 0) => { const n = parseInt(process.env[name] || "", 10); return Number.isNaN(n) ? def : Math.max(min, n || def); };
+const envInt = (name: string, def: number, min = 0) => { const n = parseInt(process.env[name] || "", 10); return Number.isNaN(n) ? def : Math.max(min, n); };
 
 export type Results = { merged: any[]; pipeline_failures: any[]; skipped: any[]; blocked: any[]; timestamp?: string };
 const emptyResults = (): Results => ({ merged: [], pipeline_failures: [], skipped: [], blocked: [] });
