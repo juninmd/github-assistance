@@ -23,7 +23,7 @@ export class DependencyManagerAgent extends BaseAgent {
     return results;
   }
 
-  private async processRepository(name: string, results: { processed: any[]; skipped: any[] }) {
+  private async processRepository(name: string, results: { processed: any[]; skipped: any[]; failed: any[] }) {
     const repo = await this.githubClient.getRepo(name);
     const ecos = await this.detect(repo);
     if (!ecos.length) { this.log(`No dependencies detected in ${name}`); results.skipped.push({ repository: name, reason: "no_dependencies" }); return; }
@@ -34,7 +34,10 @@ export class DependencyManagerAgent extends BaseAgent {
     }
     this.log(`${name}: updating dependencies (${names.join(", ")})`);
     const r = await this.createOpencodeTask(name, DependencyManagerAgent.buildInstructions(ecos), `Update dependencies for ${repo.name}`, repo.default_branch);
-    results.processed.push({ repository: name, ecosystems: names, pr_url: r.task_url, status: r.status });
+    // Only an opened PR counts as processed; other opencode outcomes must not look like PRs in the summary.
+    if (r.status === "task_created") results.processed.push({ repository: name, ecosystems: names, pr_url: r.task_url, status: r.status });
+    else if (r.status === "no_changes" || r.status === "pr_already_open") results.skipped.push({ repository: name, reason: r.status });
+    else results.failed.push({ repository: name, error: r.error ?? r.status });
   }
 
   private async detect(repo: any): Promise<Ecosystem[]> {
