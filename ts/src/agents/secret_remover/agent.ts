@@ -17,7 +17,9 @@ export class SecretRemoverAgent extends BaseAgent {
   private approved = new Set<string>();
   constructor(o: AgentOpts) {
     super("secret_remover", { ...o, enforceRepositoryAllowlist: false });
-    const ai = { ...o.ai, provider: process.env.SECRET_REMOVER_AI_PROVIDER ?? o.ai?.provider, model: process.env.SECRET_REMOVER_AI_MODEL ?? o.ai?.model };
+    // A blank env value (e.g. from an empty ConfigMap key) means "not set", not an empty provider or model.
+    const env = (k: string) => process.env[k]?.trim() || undefined;
+    const ai = { ...o.ai, provider: env("SECRET_REMOVER_AI_PROVIDER") ?? o.ai?.provider, model: env("SECRET_REMOVER_AI_MODEL") ?? o.ai?.model };
     this.scanResults = o.scanResults ?? null;
     const approvers = (process.env.TELEGRAM_APPROVER_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     this.telegramApprovals = o.telegramApprovals ?? new TelegramApprovals(this.telegram.botToken, this.telegram.chatId, approvers, this.log);
