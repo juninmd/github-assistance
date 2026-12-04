@@ -24,7 +24,8 @@ export type LaneResult = { ok: boolean; reason: string };
 export async function laneCheck(gh: GithubClient, pr: PR): Promise<LaneResult> {
   let files: R[];
   try { files = await gh.getFiles(pr.base.repo.full_name, pr.number); } catch (e) { return { ok: false, reason: `dependency_lane_unavailable: ${e}` }; }
-  const odd = files.map((f) => f.filename as string).filter((f) => !isDependencyFile(f));
+  const paths = files.flatMap((f) => [f.filename as string, f.previous_filename as string | undefined].filter((p): p is string => !!p));
+  const odd = paths.filter((f) => !isDependencyFile(f));
   if (odd.length) return { ok: false, reason: `dependency_lane_unexpected_files: ${odd.slice(0, 5).join(", ")}` };
   const leaks = await scanAddedLines(gh, pr, files);
   if (leaks.length) return { ok: false, reason: `dependency_lane_credential_found: ${leaks.slice(0, 3).map((h) => `${h.file}:${h.line}`).join("; ")}` };
