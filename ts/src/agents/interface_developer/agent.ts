@@ -82,7 +82,7 @@ export class InterfaceDeveloperAgent extends BaseAgent {
     const ai = this.getAi();
     if (ai) {
       const prompt = `Repository: ${repository}\nUI/UX improvement opportunities found:\n${text}\n\nWrite a professional GitHub issue body that suggests these UI/UX improvements following modern web design best practices (vibrant colors, glassmorphism, responsive etc). Start with a '## Objective' section stating in 1-2 sentences exactly what should change and why, so it can be implemented without further clarification.`;
-      try { body = (await ai.generate(prompt)).trim(); } catch (e: any) { this.log(`AI generation failed: ${e?.message ?? e}`, "WARNING"); }
+      try { const text = (await ai.generate(prompt)).trim(); if (text) body = text; } catch (e: any) { this.log(`AI generation failed: ${e?.message ?? e}`, "WARNING"); }
     }
     body += "\n\n" + buildOriginMetadata(this.name, this.aiModel);
     try {
