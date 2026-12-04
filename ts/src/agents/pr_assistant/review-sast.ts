@@ -23,7 +23,8 @@ export function addedText(diff: string): AddedText {
     const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
     if (h) { cur = parseInt(h[1]!, 10); continue; }
     if (raw.startsWith("+++ b/")) { lines = new Map(); out.set(raw.slice(6), lines); continue; }
-    if (!cur || !lines || raw.startsWith("+++") || raw.startsWith("---") || raw.startsWith("diff --git") || raw.startsWith("index ") || raw.startsWith("\\")) continue;
+    // A bare "+++" guard would skip added lines like "+++i;" and stop cur from advancing.
+    if (!cur || !lines || raw === "+++ /dev/null" || raw.startsWith("---") || raw.startsWith("diff --git") || raw.startsWith("index ") || raw.startsWith("\\")) continue;
     if (raw.startsWith("+")) lines.set(cur++, raw.slice(1)); else if (!raw.startsWith("-")) cur++;
   }
   return out;
