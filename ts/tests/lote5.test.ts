@@ -25,7 +25,7 @@ describe("product_manager", () => {
   const mk = (commits: any[], issues: any[], aiResp = "{}") => {
     const gh: any = { getUserRepos: async () => [repoOf("me/r")], getRepo: async () => ({ ...repoOf("me/r"), description: "d", language: "TS" }), getPathCommits: async () => commits, getOpenIssues: async () => issues, getPulls: async () => [] };
     const a = new ProductManagerAgent({ ...base(gh), enforceRepositoryAllowlist: false, aiClient: { generate: async () => aiResp } } as any);
-    (a as any).enforceRepositoryAllowlist = false; a.loadTaskInstructions = () => "i"; a.runOpencodeOnRepo = async () => ({ pr_url: "u" });
+    (a as any).enforceRepositoryAllowlist = false; a.loadTaskInstructions = () => "i"; a.runOpencodeOnRepo = async () => ({ status: "success", pr_url: "u" });
     return a;
   };
   test("skips fresh roadmap", async () => {

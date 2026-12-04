@@ -54,6 +54,7 @@ export class ProductManagerAgent extends BaseAgent {
     const instructions = this.roadmapGen.generateInstructions(repository, analysis);
     const extra = { analysis_summary: analysis.summary ?? "", priority_count: (analysis.priorities ?? []).length };
     const oc = await this.runOpencodeOnRepo(repository, instructions, `Update Product Roadmap for ${info.name}`);
+    if (oc.status !== "success" || !oc.pr_url) throw new Error(`roadmap not delivered (${oc.status ?? "no_pr"})`);
     return { repository, pr_url: oc.pr_url, ...extra };
   }
 }
