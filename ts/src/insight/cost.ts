@@ -20,12 +20,15 @@ export function recordTrace(t: Trace): void {
     skills_available: t.skills_available.length, tokens_in: t.tokens_in, tokens_out: t.tokens_out, cost: t.cost, calls: 1 });
 }
 
+// Non-object JSON lines (null, numbers, strings, arrays) are not usage rows; skipping them keeps `in` and property reads safe.
+const isObject = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
+
 function rows(path: string, sinceHours?: number): any[] {
   const cutoff = sinceHours ? Date.now() / 1000 - sinceHours * 3600 : 0;
   let lines: string[];
   try { lines = readFileSync(path, "utf8").split("\n"); } catch { return []; }
   const out: any[] = [];
-  for (const l of lines) { try { const r = JSON.parse(l); if ((r.ts ?? 0) >= cutoff) out.push(r); } catch { /* skip */ } }
+  for (const l of lines) { try { const r = JSON.parse(l); if (isObject(r) && (r.ts ?? 0) >= cutoff) out.push(r); } catch { /* skip */ } }
   return out;
 }
 
