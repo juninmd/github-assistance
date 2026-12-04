@@ -31,8 +31,8 @@ export function nameProblem(name: string, existing: string[], allowFinance: bool
 }
 
 function competitiveBlock(spec: R): string {
-  const rivals = (spec.competitors ?? []).filter((c: any) => c && typeof c === "object").map((c: R) => `- [${c.name}](${c.url}): strengths — ${c.strengths}; gaps — ${c.gaps}`).join("\n");
-  const borrowed = (spec.external_features ?? []).map((f: string) => `- ${f}`).join("\n");
+  const rivals = (Array.isArray(spec.competitors) ? spec.competitors : []).filter((c: any) => c && typeof c === "object").map((c: R) => `- [${c.name}](${c.url}): strengths — ${c.strengths}; gaps — ${c.gaps}`).join("\n");
+  const borrowed = (Array.isArray(spec.external_features) ? spec.external_features : []).map((f: string) => `- ${f}`).join("\n");
   if (!rivals && !borrowed) return "";
   return `### Competitive landscape\n${rivals || "n/a"}\n\n### Features borrowed from the market\n${borrowed || "n/a"}\n\nTagline: ${spec.tagline ?? ""}\n\n`;
 }
