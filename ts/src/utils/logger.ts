@@ -1,6 +1,7 @@
 /** Structured logger with correlation id (same line format as the Python version). */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
+import { redactSecrets } from "./secure-git.ts";
 
 const storage = new AsyncLocalStorage<{ cid: string }>();
 let currentCid = "";
@@ -28,7 +29,7 @@ export class StructuredLogger {
     if (cid) parts.push(`[cid:${cid}]`);
     parts.push(msg);
     if (extra && Object.keys(extra).length) {
-      parts.push("| " + Object.entries(extra).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(" "));
+      parts.push("| " + Object.entries(extra).map(([k, v]) => `${k}=${redactSecrets(JSON.stringify(v))}`).join(" "));
     }
     const line = parts.join(" ");
     if (level === "ERROR" || level === "CRITICAL") console.error(line);
