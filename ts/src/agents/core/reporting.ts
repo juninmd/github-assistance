@@ -14,7 +14,8 @@ export function saveResults(agentName: string, results: Record<string, any>, dir
 }
 
 const SEP = "─".repeat(22);
-export const formatDuration = (s: number) => (s < 60 ? `${s.toFixed(0)}s` : `${Math.floor(s / 60)}m${String(Math.floor(s % 60)).padStart(2, "0")}s`);
+// Round first: otherwise 59.5-59.99s prints "60s" instead of "1m00s".
+export const formatDuration = (s: number) => { const r = Math.round(s); return r < 60 ? `${r}s` : `${Math.floor(r / 60)}m${String(r % 60).padStart(2, "0")}s`; };
 type Esc = (t?: string | null) => string;
 const first = (v: unknown, n: number) => String(v).split("\n")[0].slice(0, n);
 
