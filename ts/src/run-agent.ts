@@ -6,6 +6,7 @@ import { createAgent } from "./agents/registry.ts";
 import { runAll as batchRunAll } from "./agents/batch-runner.ts";
 import { runResultFromAgentDict } from "./results.ts";
 import { getLogger, newCorrelationId } from "./utils/logger.ts";
+import { runWithUsage } from "./ai/usage.ts";
 
 const log = getLogger("run-agent");
 
@@ -22,8 +23,10 @@ export async function runAgent(name: string, settings: Settings, o: { provider?:
   const metrics = new AgentMetrics(name), t0 = performance.now();
   let results: Record<string, any> = {};
   try {
-    const agent = await createAgent(name, settings, o);
-    results = (await agent.run()) ?? {};
+    await runWithUsage(metrics.usage, async () => {
+      const agent = await createAgent(name, settings, o);
+      results = (await agent.run()) ?? {};
+    });
     metrics.incrementProcessed(Array.isArray(results) ? results.length : Object.keys(results).length || 1);
     log.info(`Agent ${name} completed in ${((performance.now() - t0) / 1000).toFixed(1)}s`);
   } catch (e: any) {
