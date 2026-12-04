@@ -62,9 +62,10 @@ export class SecurityScannerAgent extends BaseAgent {
     const key = `${repo}:${sha}`, hit = this.authorCache.get(key);
     if (hit) return hit;
     let login = "unknown";
-    try { login = (await this.githubClient.get(`/repos/${repo}/commits/${sha}`)).author?.login || "unknown"; }
-    catch (e: any) { this.log(`Error fetching commit author for ${sha}: ${e?.message ?? e}`, "WARNING"); }
-    this.authorCache.set(key, login);
+    try {
+      login = (await this.githubClient.get(`/repos/${repo}/commits/${sha}`)).author?.login || "unknown";
+      this.authorCache.set(key, login); // cache successes only, so a transient error is retried
+    } catch (e: any) { this.log(`Error fetching commit author for ${sha}: ${e?.message ?? e}`, "WARNING"); }
     return login;
   }
 
