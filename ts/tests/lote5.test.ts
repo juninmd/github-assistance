@@ -59,7 +59,7 @@ describe("senior_developer", () => {
     };
     const a = new SeniorDeveloperAgent({ ...base(gh), aiClient: { generate: async () => "x" } } as any);
     (a as any).enforceRepositoryAllowlist = false;
-    const tasks: string[] = []; a.loadTaskInstructions = () => "i"; a.createOpencodeTask = async (_r: string, _i: string, t: string) => { tasks.push(t); return { pr_url: "http://pr" }; };
+    const tasks: string[] = []; a.loadTaskInstructions = () => "i"; a.createOpencodeTask = async (_r: string, _i: string, t: string) => { tasks.push(t); return { status: "task_created", pr_url: "http://pr" }; };
     expect((await a.analyzer.analyzeSecurity("me/r")).issues).toEqual(["Missing .gitignore file"]);
     expect((await a.analyzer.analyzeCicd("me/r")).improvements).toContain("Set up GitHub Actions for CI/CD");
     const td = await a.analyzer.analyzeTechDebt("me/r"); expect(td.details).toContain("Large file detected: `src/big.ts`"); expect(td.details).toContain("High number of utility files (6)");
