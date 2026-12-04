@@ -1,8 +1,17 @@
 /** Job prioritization by repo/label/title patterns (config/priorities.json). */
 import { readFileSync } from "node:fs";
+import { getLogger } from "../utils/logger.ts";
 
 type Rule = [RegExp, number];
-const rules = (xs: any): Rule[] => (Array.isArray(xs) ? xs : []).map((r) => [new RegExp(r.pattern ?? ""), Number(r.priority ?? 0)]);
+const log = getLogger("priorities");
+// One bad pattern must not abort the whole policy load: skip it and warn.
+const compile = (pattern: string): RegExp | null => {
+  try { return new RegExp(pattern); } catch (e) { log.warning(`skipping invalid priority pattern ${JSON.stringify(pattern)}: ${(e as Error).message}`); return null; }
+};
+const rules = (xs: any): Rule[] => (Array.isArray(xs) ? xs : []).flatMap((r): Rule[] => {
+  const re = compile(r.pattern ?? "");
+  return re ? [[re, Number(r.priority ?? 0)]] : [];
+});
 
 export class Priorities {
   private repos: Rule[] = []; private labels: Rule[] = []; private titles: Rule[] = [];
