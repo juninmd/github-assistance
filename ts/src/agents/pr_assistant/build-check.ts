@@ -6,6 +6,7 @@
 import { existsSync, readFileSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { run } from "../../utils/proc.ts";
+import { scrubEnv } from "../../utils/secure-git.ts";
 import { pythonBin } from "./git.ts";
 
 // Output markers meaning "the environment cannot run this", not "the fix is bad".
@@ -37,8 +38,11 @@ async function untracked(cloneDir: string): Promise<Set<string>> {
   return new Set(r.stdout.split(/\r?\n/).filter(Boolean));
 }
 
-/** Run the project's build/test gate. */
-export async function runProjectChecks(cloneDir: string, baseEnv: Record<string, string | undefined> = process.env): Promise<[boolean, string]> {
+/** Env for PR code: no bot tokens, no model keys (LiteLLM is kept by scrubEnv for opencode only). */
+export function gateEnv(): Record<string, string> { const env = scrubEnv(); delete env.LITELLM_API_KEY; return env; }
+
+/** Run the project's build/test gate; the caller chooses the env (use gateEnv() for PR code). */
+export async function runProjectChecks(cloneDir: string, baseEnv: Record<string, string | undefined>): Promise<[boolean, string]> {
   if (validationMode() === "off") return [true, "build gate off"];
   const cmds = detectCommands(cloneDir);
   if (!cmds.length) return [true, "build gate skipped (no runnable check)"];

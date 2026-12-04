@@ -10,7 +10,7 @@ import { run } from "../../utils/proc.ts";
 import { scanClone } from "../../utils/secret-scan.ts";
 import { authConfigArgs, githubCloneUrl, scrubEnv } from "../../utils/secure-git.ts";
 import { semanticMessage } from "../core/commit-message.ts";
-import { runProjectChecks } from "./build-check.ts";
+import { gateEnv, runProjectChecks } from "./build-check.ts";
 import { churnReason } from "./fix-churn.ts";
 import { deletionReason } from "./fix-deletions.ts";
 import { literalReason } from "./fix-literals.ts";
@@ -184,7 +184,7 @@ export async function fixPipelineAutonomously(gh: GithubClient, pr: PR, errorLog
       const changedNow = await changedFiles(d);
       const [valid, checks] = await validateChanges(d, changedNow, pr);
       if (!valid) return [false, checks];
-      const [built, build] = await runProjectChecks(d);
+      const [built, build] = await runProjectChecks(d, gateEnv());
       if (!built) return [false, build];
       const [reviewed, review] = await verifyPendingFix(gh, d, pr);
       if (!reviewed) return [false, review];
