@@ -1,10 +1,12 @@
 /** Agent metrics: processed/failed counts, duration, LLM usage delta; appends to the cost ledger. */
-import { usage } from "../../ai/usage.ts";
+import { LLMUsage } from "../../ai/usage.ts";
 import { recordRun } from "../../insight/cost.ts";
 
 export class AgentMetrics {
   start = new Date();
-  private usageStart = usage.snapshot();
+  /** This agent's own LLM usage (fed by runWithUsage), not the process-wide singleton. */
+  readonly usage = new LLMUsage(0);
+  private usageStart = this.usage.snapshot();
   metrics: Record<string, any>;
   constructor(public agentName: string) {
     this.metrics = { agent_name: agentName, execution_start: this.start.toISOString(), items_processed: 0, items_failed: 0, github_api_calls: 0, errors: [], warnings: [] };
@@ -17,7 +19,7 @@ export class AgentMetrics {
   finalize() {
     const end = new Date(), m = this.metrics;
     const total = m.items_processed + m.items_failed;
-    Object.assign(m, usage.delta(this.usageStart), {
+    Object.assign(m, this.usage.delta(this.usageStart), {
       execution_end: end.toISOString(), duration_seconds: (end.getTime() - this.start.getTime()) / 1000,
       success_rate: Math.round((total ? (m.items_processed / total) * 100 : 100) * 100) / 100,
       total_items: total, error_count: m.errors.length, warning_count: m.warnings.length,

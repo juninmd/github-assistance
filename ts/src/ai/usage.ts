@@ -1,6 +1,7 @@
 /** LLM usage accounting + response cache (LRU, optionally sqlite-backed via AI_CACHE_PATH). */
 import { createHash } from "node:crypto";
 import { Database } from "bun:sqlite";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 export const CHARS_PER_TOKEN = 4;
 export class TokenBudgetExceeded extends Error {}
@@ -68,6 +69,10 @@ export class LLMUsage {
   }
 }
 
+/** Per-run counter: calls made inside runWithUsage() are also recorded here, so concurrent agents do not mix counts. */
+const usageScope = new AsyncLocalStorage<LLMUsage>();
+export const runWithUsage = <T>(u: LLMUsage, fn: () => T): T => usageScope.run(u, fn);
+
 export const usage = new LLMUsage(parseInt(process.env.AI_CACHE_MAX_ENTRIES ?? "256", 10) || 256, process.env.AI_CACHE_PATH || null);
 const CACHEABLE = new Set(["generate", "generate_pr_comment"]);
 
@@ -79,14 +84,24 @@ export async function instrument(method: string, client: { constructor: { name: 
   if (CACHEABLE.has(method) && cacheEnabled()) {
     key = createHash("sha256").update(`${client.constructor.name}|${client.model ?? ""}|${method}|${textIn}`).digest("hex");
     const hit = u.get(key);
-    if (hit !== null) { u.record(method, tin, estimateTokens(hit), 0, { hit: true }); return hit; }
+    if (hit !== null) {
+      u.record(method, tin, estimateTokens(hit), 0, { hit: true });
+      const hs = usageScope.getStore();
+      if (hs && hs !== u) hs.record(method, tin, estimateTokens(hit), 0, { hit: true });
+      return hit;
+    }
   }
   const budget = tokenBudget();
   if (budget && u.tokensIn + u.tokensOut + tin > budget) throw new TokenBudgetExceeded(`AI_TOKEN_BUDGET=${budget} exhausted`);
+  const scoped = usageScope.getStore();
+  const rec = (tout: number, seconds: number, o?: { hit?: boolean; error?: boolean }) => {
+    u.record(method, tin, tout, seconds, o);
+    if (scoped && scoped !== u) scoped.record(method, tin, tout, seconds, o);
+  };
   const t0 = performance.now();
   let out: string;
-  try { out = await fn(); } catch (e) { u.record(method, tin, 0, (performance.now() - t0) / 1000, { error: true }); throw e; }
-  u.record(method, tin, estimateTokens(out ?? ""), (performance.now() - t0) / 1000);
+  try { out = await fn(); } catch (e) { rec(0, (performance.now() - t0) / 1000, { error: true }); throw e; }
+  rec(estimateTokens(out ?? ""), (performance.now() - t0) / 1000);
   if (key && out?.trim()) u.put(key, out);
   return out;
 }
