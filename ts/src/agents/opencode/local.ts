@@ -32,7 +32,11 @@ export async function runOpencodeTask(o: { githubClient: GithubClient; repositor
   const { githubClient, repository, instructions, title, baseBranch, log } = o, agentName = o.agentName ?? "github-assistance";
   const token = process.env.GITHUB_TOKEN || process.env.GH_PAT || "";
   if (!token) return result("failed", repository, { error: "missing GITHUB_TOKEN" });
-  const branch = `opencode/${slugify(title)}`;
+  const branch = `opencode/${slugify(title)}-${new Date().toISOString().replace(/\D/g, "").slice(0, 12)}`;
+  // Branch names are unique per run, so dedupe on the open PR title instead (one pending PR per task).
+  try {
+    if ((await githubClient.getPulls(repository, { state: "open" })).some((p) => p.title === title)) { log(`PR "${title}" already open in ${repository}, skipping`, "INFO"); return result("pr_already_open", repository); }
+  } catch (e: any) { log(`open-PR check failed for ${repository}: ${e?.message ?? e}`, "WARNING"); return result("failed", repository, { error: "open-PR check failed" }); }
   await ensureContract(log);
   const tmp = mkdtempSync(join(tmpdir(), "oc-"));
   let usedModel = "";
@@ -44,11 +48,11 @@ export async function runOpencodeTask(o: { githubClient: GithubClient; repositor
     await git(["git", "checkout", "-b", branch], dir);
     const env = scrubEnv();
     env.NODE_OPTIONS ??= "--max-old-space-size=2048"; env.NODE_ENV ??= "production";
-    const maxAttempts = parseInt(process.env.OPENCODE_RUN_MAX_ATTEMPTS ?? "2", 10) || 2;
+    const maxAttempts = parseInt(process.env.OPENCODE_RUN_MAX_ATTEMPTS ?? "3", 10) || 3;
     let oc: RunResult | null = null;
-    usedModel = await selectFreeOpencodeModel(0);
+    const firstModel = await selectFreeOpencodeModel(0);
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      usedModel = await selectFreeOpencodeModel(attempt);
+      usedModel = attempt === 0 ? firstModel : await selectFreeOpencodeModel(attempt, firstModel);
       log(`Running opencode (${attempt + 1}/${maxAttempts}; model: ${usedModel})`, "INFO");
       oc = await run([opencodeCmd(), "run", "--model", usedModel, instructions], { cwd: dir, env, timeoutMs: OPENCODE_TIMEOUT_MS });
       if (oc.timedOut) throw Object.assign(new Error("timeout"), { timedOut: true });

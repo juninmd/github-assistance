@@ -30,7 +30,7 @@ export async function initBotAuth(env: Env, appId: number | null, instId: number
   env.GITHUB_TOKEN = t; // child code reads env; PAT must never win
   delete env.GH_PAT;
   timer = setInterval(() => {
-    a.installationToken().then((n) => { live = n; env.GITHUB_TOKEN = n; }).catch(() => { /* keep last token; retried next tick */ });
+    a.installationToken(true).then((n) => { live = n; env.GITHUB_TOKEN = n; }).catch(() => { /* keep last token; retried next tick */ });
   }, REFRESH_MS);
   timer.unref?.();
   return t;

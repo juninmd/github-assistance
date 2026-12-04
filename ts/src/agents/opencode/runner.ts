@@ -8,7 +8,7 @@ import { assignOwner, buildPrBody, requestReviewOwner, setupGitConfig } from "..
 import { PREFERRED_FREE_MODEL, nextModel } from "./models.ts";
 import { run, type RunResult } from "../../utils/proc.ts";
 import { redactText, scanClone } from "../../utils/secret-scan.ts";
-import { authConfigArgs, githubCloneUrl, scrubEnv } from "../../utils/secure-git.ts";
+import { authConfigArgs, githubCloneUrl, redactCmd, redactSecrets, scrubEnv } from "../../utils/secure-git.ts";
 import type { RepositoryAllowlist } from "../../config/allowlist.ts";
 import type { GithubClient } from "../../github/client.ts";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
@@ -32,7 +32,7 @@ export class OpencodeRunner {
   async getFreeOpencodeModels(): Promise<string[]> {
     if (OpencodeRunner.modelsCache === null) {
       const r = await run(["opencode", "models"], { timeoutMs: this.modelsTimeout * 1000 });
-      if (r.code !== 0) { this.log(`opencode models failed (rc=${r.code}): ${r.stderr}`, "WARNING"); OpencodeRunner.modelsCache = [FALLBACK]; }
+      if (r.code !== 0) { this.log(`opencode models failed (rc=${r.code}): ${r.stderr}`, "WARNING"); return [FALLBACK]; }
       else {
         const free = r.stdout.split("\n").map((m) => m.trim()).filter((m) => m && (m.endsWith("-free") || m === FALLBACK));
         OpencodeRunner.modelsCache = free.length ? free : [FALLBACK];
@@ -56,7 +56,7 @@ export class OpencodeRunner {
   async safeRun(cmd: string[], timeoutSeconds: number, cwd?: string): Promise<[RunResult | null, string | null]> {
     const env = scrubEnv(); env.NODE_OPTIONS ??= "--max-old-space-size=2048"; env.NODE_ENV ??= "production";
     const r = await run(cmd, { cwd, env, timeoutMs: timeoutSeconds * 1000 });
-    if (r.timedOut) return [null, `Command timed out after ${timeoutSeconds}s: ${cmd.join(" ")}`];
+    if (r.timedOut) return [null, redactCmd([`Command timed out after ${timeoutSeconds}s:`, ...cmd])];
     if (r.code === 127 && /ENOENT|not found|No such file/i.test(r.stderr)) return [null, `Command not found: ${cmd[0]}`];
     return [r, null];
   }
@@ -78,7 +78,7 @@ export class OpencodeRunner {
     let runResult: RunResult | null = null, usedModel = model;
     try {
       const [clone, cloneErr] = await this.safeRun(["git", ...authConfigArgs(), "clone", "--depth=1", githubCloneUrl(repository), tmp], this.cloneTimeout);
-      const cloneFail = cloneErr ?? (clone && clone.code !== 0 ? clone.stderr : null);
+      const cloneFail = cloneErr ?? (clone && clone.code !== 0 ? redactSecrets(clone.stderr) : null);
       if (cloneFail !== null) { this.log(`[${title}] git clone failed: ${cloneFail}`, "ERROR"); await this.audit("❌", "clone_failed", repository, title, cloneFail.slice(0, 300)); return { status: "clone_failed", error: cloneFail.slice(0, 300) }; }
       await setupGitConfig(tmp);
       await run(["git", "checkout", "-b", branch], { cwd: tmp });
@@ -98,6 +98,8 @@ export class OpencodeRunner {
       }
       if (!runResult) { await this.audit("❌", lastStatus, repository, title, lastError.slice(0, 300)); return { status: lastStatus, stderr: lastError.slice(0, 300), model: usedModel }; }
       await run(["git", "add", "-A"], { cwd: tmp });
+      const staged = await run(["git", "status", "--porcelain"], { cwd: tmp });
+      if (staged.code === 0 && !staged.stdout.trim()) { this.log(`[${title}] opencode made no changes.`); await this.audit("ℹ️", "no_changes", repository, title); return { status: "no_changes" }; }
       const findings = await scanClone(tmp);
       if (findings.length) {
         const detail = findings.slice(0, 8).map((h) => `${h.file}:${h.line} -> ${h.rule_id}`).join("; ");
@@ -106,9 +108,13 @@ export class OpencodeRunner {
         return { status: "push_blocked_secret", findings: detail };
       }
       const commit = await run(["git", "commit", "-m", semanticMessage("feat", agentName, title, `Applied by github-assistance agent \`${agentName}\` via opencode (${usedModel}).`)], { cwd: tmp });
-      if ((commit.stdout + commit.stderr).includes("nothing to commit")) { this.log(`[${title}] opencode made no changes.`); await this.audit("ℹ️", "no_changes", repository, title); return { status: "no_changes" }; }
+      if (commit.code !== 0) {
+        const err = redactSecrets(commit.stderr || commit.stdout).slice(0, 300);
+        this.log(`[${title}] git commit failed: ${err}`, "ERROR"); await this.audit("❌", "commit_failed", repository, title, err);
+        return { status: "commit_failed", error: err };
+      }
       const [push, pushErr] = await this.safeRun(["git", ...authConfigArgs(), "push", "origin", branch], this.pushTimeout, tmp);
-      const pushFail = pushErr ?? (push && push.code !== 0 ? push.stderr : null);
+      const pushFail = pushErr ?? (push && push.code !== 0 ? redactSecrets(push.stderr) : null);
       if (pushFail !== null) { this.log(`[${title}] git push failed: ${pushFail}`, "ERROR"); await this.audit("❌", "push_failed", repository, title, pushFail.slice(0, 300)); return { status: "push_failed", error: pushFail.slice(0, 300) }; }
     } finally { rmSync(tmp, { recursive: true, force: true }); }
     const prUrl = await this.openPullRequest(repository, branch, title, (runResult as RunResult | null)?.stdout ?? "", agentName, usedModel, prOptions);

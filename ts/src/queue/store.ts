@@ -73,10 +73,19 @@ export class JobStore {
   }
 
   recoverStale(now = nowS()): number {
+    // An expired lease burns an attempt, so a job that hangs or crashes its worker ends up blocked instead of looping forever.
     return connection(this.path).query(
-      `UPDATE jobs SET status='pending', lease_token=NULL, lease_expires_at=NULL, updated_at=?
+      `UPDATE jobs SET status=CASE WHEN attempts+1 >= max_attempts THEN 'blocked' ELSE 'pending' END, attempts=attempts+1,
+       last_error='lease expired', lease_token=NULL, lease_expires_at=NULL, updated_at=?
        WHERE status='running' AND (lease_expires_at IS NULL OR lease_expires_at < ?)`,
     ).run(now, now).changes;
+  }
+
+  /** Extend a running job's lease; false when the lease no longer belongs to the caller. */
+  renew(id: string, leaseToken: string, now = nowS(), leaseSeconds = 300): boolean {
+    return connection(this.path).query(
+      "UPDATE jobs SET lease_expires_at=?, updated_at=? WHERE id=? AND status='running' AND lease_token=?",
+    ).run(now + leaseSeconds, now, id, leaseToken).changes > 0;
   }
 
   complete(id: string, status: string, o: CompleteOpts = {}) { return completeJob(this.path, id, status, { now: nowS(), ...o }); }

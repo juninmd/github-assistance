@@ -17,7 +17,7 @@ const TEST_DIR = /(^|\/)(tests?|fixtures?|spec|examples?|mocks?)\//;
 export const isForbiddenFile = (p: string) => FORBIDDEN_FILE.test(p) && !TEST_DIR.test(p);
 /** True when at least one check was refused for billing reasons. */
 export const isBillingBlocked = (status: R) => !!status.billing_checks?.length;
-export const addedLinesOf = (patch: string) => patch.split(/\r?\n/).filter((l) => l.startsWith("+") && !l.startsWith("+++")).map((l) => l.slice(1)).join("\n");
+export const addedLinesOf = (patch: string) => patch.split(/\r?\n/).filter((l) => l.startsWith("+") && !/^\+\+\+ (b\/|\/dev\/null)/.test(l)).map((l) => l.slice(1)).join("\n");
 
 /**
  * Text a PR adds to one file. GitHub omits `patch` for large or binary diffs: the whole file at the head SHA is scanned

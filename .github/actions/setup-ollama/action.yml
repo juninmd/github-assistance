@@ -33,11 +33,12 @@ runs:
     - name: Start Ollama and pull model
       shell: bash
       env:
-        OLLAMA_MODELS_DIR: ${{ inputs.models-dir }}
+        OLLAMA_MODELS: ${{ inputs.models-dir }}
         OLLAMA_MODEL: ${{ inputs.model }}
         OLLAMA_STARTUP_DELAY_SECONDS: ${{ inputs.startup-delay-seconds }}
       run: |
         ollama serve &
         sleep "$OLLAMA_STARTUP_DELAY_SECONDS"
+        for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:11434/api/version >/dev/null && break; sleep 1; done
         ollama pull "$OLLAMA_MODEL"
         ollama list

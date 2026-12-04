@@ -19,7 +19,7 @@ export class SeniorDeveloperAnalyzer {
       if (c === null) throw new Error("missing");
       if (!c.includes(".env")) issues.push("Missing .env in .gitignore");
       if (!c.toLowerCase().includes("secrets")) issues.push("Consider adding common secret patterns to .gitignore");
-    } catch { issues.push("Missing .gitignore file"); }
+    } catch (e: any) { if (e?.message === "missing") issues.push("Missing .gitignore file"); else return { needs_attention: false }; }
     return { needs_attention: issues.length > 0, issues };
   }
 

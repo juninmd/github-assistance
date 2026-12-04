@@ -31,6 +31,10 @@ export class TelegramNotifier {
         if (res.ok) return true;
         const body = await res.text();
         if (parseMode && res.status === 400 && body.includes("can't parse entities")) return this.post(text, "", replyMarkup);
+        if (res.status === 429) { // honour Telegram's own back-off before the retry
+          let wait = 0; try { wait = Number(JSON.parse(body)?.parameters?.retry_after) || 0; } catch { /* plain body */ }
+          if (wait > 0) await Bun.sleep(Math.min(wait, 30) * 1000);
+        }
         if ([429, 500, 502, 503, 504].includes(res.status)) throw new HttpError(res.status, "telegram");
         log.warning(`Telegram HTTP ${res.status}: send failed`);
         return false;
@@ -47,6 +51,17 @@ export class TelegramNotifier {
     await this.sendMessage(text, "HTML", { inline_keyboard: [[{ text: "🔗 Ver PR no GitHub", url: pr.html_url }]] });
   }
 
+  /** Move `cut` back so it never lands inside an HTML tag, an entity (&amp;) or a surrogate pair. */
+  static safeCut(s: string, cut: number): number {
+    const lt = s.lastIndexOf("<", cut - 1);
+    if (lt !== -1 && s.lastIndexOf(">", cut - 1) < lt) cut = lt;
+    const amp = s.lastIndexOf("&", cut - 1);
+    if (amp !== -1 && cut - amp <= 10 && s.indexOf(";", amp) >= cut) cut = amp;
+    const c = s.charCodeAt(cut - 1);
+    if (c >= 0xd800 && c <= 0xdbff) cut--;
+    return cut > 0 ? cut : Math.max(1, cut);
+  }
+
   split(text: string): string[] {
     const max = TelegramNotifier.MAX_LENGTH;
     if (text.length <= max) return [text];
@@ -56,6 +71,7 @@ export class TelegramNotifier {
       if (rest.length <= max - 50) { parts.push(rest); break; }
       let cut = rest.lastIndexOf("\n", max - 50);
       if (cut === -1) cut = max - 50;
+      cut = TelegramNotifier.safeCut(rest, cut);
       parts.push(rest.slice(0, cut).trimEnd());
       rest = rest.slice(cut).trimStart();
     }

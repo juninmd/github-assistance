@@ -26,6 +26,7 @@ export class GithubClient {
 
   async request(method: string, path: string, body?: unknown, o: { raw?: boolean; accept?: string; retries?: number } = {}): Promise<any> {
     const url = path.startsWith("http") ? path : this.baseUrl + path;
+    const idempotent = ["GET", "HEAD", "PUT", "DELETE"].includes(method.toUpperCase());
     for (let attempt = 0; ; attempt++) {
       await this.rateLimiter?.acquire(url);
       let res: Response;
@@ -35,9 +36,14 @@ export class GithubClient {
           headers: { Authorization: `token ${liveBotToken() ?? this.token}`, Accept: o.accept ?? "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
           body: body !== undefined ? JSON.stringify(body) : undefined,
         });
-      } catch (e) { if (attempt < (o.retries ?? 3)) { await Bun.sleep(1000 * 2 ** attempt); continue; } throw e; }
+      } catch (e) { if (idempotent && attempt < (o.retries ?? 3)) { await Bun.sleep(1000 * 2 ** attempt); continue; } throw e; }
       await this.rateLimiter?.observe(res.headers);
-      if ([500, 502, 503].includes(res.status) && attempt < (o.retries ?? 3)) { await Bun.sleep(1000 * 2 ** attempt); continue; }
+      // A POST may already have been applied when a 5xx comes back: only idempotent methods retry on it.
+      if (idempotent && [500, 502, 503].includes(res.status) && attempt < (o.retries ?? 3)) { await Bun.sleep(1000 * 2 ** attempt); continue; }
+      const retryAfter = Number(res.headers.get("retry-after"));
+      if ((res.status === 429 || (res.status === 403 && retryAfter > 0)) && attempt < (o.retries ?? 3)) {
+        await Bun.sleep(Math.min(Math.max(retryAfter || 2 ** attempt, 1), 60) * 1000 + Math.floor(Math.random() * 1000)); continue;
+      }
       if (!res.ok) {
         const text = await res.text();
         let data: any = null;
@@ -96,6 +102,10 @@ export class GithubClient {
     try {
       const d = await this.get(`/repos/${repo}/contents/${path}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`);
       if (Array.isArray(d)) return null;
+      if (d.encoding !== "base64" || (d.size > 0 && !d.content)) { // >1 MB: the contents API omits the body, read the blob instead
+        const b = await this.get(`/repos/${repo}/git/blobs/${d.sha}`);
+        return { path: d.path, sha: d.sha, content: Buffer.from(b.content ?? "", b.encoding === "base64" ? "base64" : "utf8").toString("utf8") };
+      }
       return { path: d.path, sha: d.sha, content: Buffer.from(d.content ?? "", "base64").toString("utf8") };
     } catch (e) { if (e instanceof GithubError && e.status === 404) return null; throw e; }
   }
@@ -187,8 +197,7 @@ export interface GithubClient {
   deleteBranch(repo: string, branch: string): Promise<void>;
 }
 GithubClient.prototype.getWorkflowRuns = async function (repo, o = {}) {
-  const d = await this.get(`/repos/${repo}/actions/runs?per_page=${Math.min(o.limit ?? 30, 100)}${o.status ? `&status=${o.status}` : ""}`);
-  return (d.workflow_runs ?? []).slice(0, o.limit ?? 30);
+  return this.paginate(`/repos/${repo}/actions/runs${o.status ? `?status=${o.status}` : ""}`, { limit: o.limit ?? 30, key: "workflow_runs" });
 };
 GithubClient.prototype.getBranches = function (repo) { return this.paginate(`/repos/${repo}/branches`); };
 GithubClient.prototype.compare = function (repo, base, head) { return this.get(`/repos/${repo}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`); };
@@ -224,7 +233,14 @@ GithubClient.prototype.pathExists = async function (repo, path) {
 };
 /** Open issues excluding pull requests (the REST issues endpoint mixes them). */
 GithubClient.prototype.getOpenIssues = async function (repo, limit = 50) {
-  return (await this.paginate(`/repos/${repo}/issues?state=open`, { limit })).filter((i: any) => !i.pull_request).slice(0, limit);
+  const out: any[] = [];
+  let next: string | null = `/repos/${repo}/issues?state=open&per_page=100`;
+  while (next && out.length < limit) { // PRs share this endpoint: filter per page, then apply the limit
+    const res: Response = await this.request("GET", next, undefined, { raw: true });
+    out.push(...((await res.json()) as any[]).filter((i) => !i.pull_request));
+    next = /<([^>]+)>;\s*rel="next"/.exec(res.headers.get("link") ?? "")?.[1] ?? null;
+  }
+  return out.slice(0, limit);
 };
 GithubClient.prototype.getPathCommits = function (repo, path, limit = 1) { return this.paginate(`/repos/${repo}/commits?path=${encodeURIComponent(path)}`, { limit }); };
 
@@ -239,7 +255,10 @@ GithubClient.prototype.listContents = async function (repo, path = "") {
 };
 /** Recursive git tree entries ({path, type, size}). */
 GithubClient.prototype.getTree = async function (repo, ref) {
-  return (await this.get(`/repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`)).tree ?? [];
+  const d = await this.get(`/repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
+  const tree: any[] & { truncated?: boolean } = d.tree ?? [];
+  if (d.truncated) tree.truncated = true;
+  return tree;
 };
 
 export interface GithubClient { getReadme(repo: string): Promise<{ path: string; content: string } | null>; }
@@ -266,7 +285,17 @@ export interface GithubClient {
   getLabels(repo: string): Promise<any[]>;
   createLabel(repo: string, o: { name: string; color: string; description?: string }): Promise<any>;
 }
-GithubClient.prototype.getCombinedStatus = async function (repo, sha) { return this.get(`/repos/${repo}/commits/${sha}/status`); };
+GithubClient.prototype.getCombinedStatus = async function (repo, sha) {
+  // The combined-status endpoint pages its statuses; a failure beyond page 1 must not be hidden.
+  const first = await this.get(`/repos/${repo}/commits/${sha}/status?per_page=100&page=1`);
+  const total = Number(first.total_count ?? 0);
+  for (let page = 2; (first.statuses?.length ?? 0) < total && page <= 10; page++) {
+    const more = await this.get(`/repos/${repo}/commits/${sha}/status?per_page=100&page=${page}`);
+    if (!more.statuses?.length) break;
+    first.statuses.push(...more.statuses);
+  }
+  return first;
+};
 GithubClient.prototype.getCheckRuns = function (repo, sha) { return this.paginate(`/repos/${repo}/commits/${sha}/check-runs`, { key: "check_runs" }); };
 GithubClient.prototype.getLabels = function (repo) { return this.paginate(`/repos/${repo}/labels`); };
 GithubClient.prototype.createLabel = function (repo, o) { return this.post(`/repos/${repo}/labels`, o); };

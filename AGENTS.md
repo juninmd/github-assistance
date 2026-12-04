@@ -43,7 +43,7 @@ Run from the repo root (also a CI step):
 - `ts/src/config/`, `ts/src/insight/`, `ts/src/notifications/`, `ts/src/ai/`, `ts/src/utils/`, `ts/src/cli/`
 - `ts/static/`: dashboard as plain HTML, CSS and ES modules, no build; served at `/dashboard/`
 - `ts/scripts/`: benchmarks, policy checks, dry-runs. `ts/tests/`: `bun test` suites
-- `config/`: `repositories.json` (allowlist of repos agents may change), `autonomy.json` (per-repo autonomy)
+- `config/`: `repositories.json` (allowlist of repos agents may change), `opencode.json`
 
 ## Agents
 Priority: Critical (security) > High (PR/CI) > Medium > Low. Each agent has a `*_ENABLED` toggle (see `.env.example`). Composite agents run older agents as stages (`stages` in the catalog). A stage toggle skips only that stage.
@@ -101,7 +101,7 @@ Pending homologation:
 ## Merge gate and CI billing failures
 - **AGENTS.md required:** a repo without `AGENTS.md` at the root never gets a bot merge (`agents_md_missing`; an API error gives `agents_md_check_failed`, which fails closed). This holds even for dependabot or an owner `/merge`. Implemented in `ts/src/agents/pr_assistant/agents-md-gate.ts`. `repo-standards` opens the PR that creates the file
 - Billing failures ("recent account payments have failed", "spending limit needs to be increased") mean the job never ran, so the cause is the account, not the code. By owner decision they do not block merge: `checkPipelineStatus` (`pr_assistant/pipeline.ts`) counts them as passed and lists them in `billing_checks`. Any other real failure on the same SHA still blocks
-- Autonomous merge needs `AUTOMATION_MODE=autonomous` **and** the repo policy `mode=merge, merge=true` in `config/autonomy.json`. Missing, pending or cancelled evidence never merges. The merge is pinned to `expectedSha` (`merge-policy.ts`)
+- Autonomous merge needs `AUTOMATION_MODE=autonomous` **and** a repo that is the owner's own (`GITHUB_OWNER`, default `juninmd`) or has `mode=merge, merge=true` in the optional file set by `AUTONOMY_POLICY_PATH`. Missing, pending or cancelled evidence never merges. The merge is pinned to `expectedSha` (`merge-policy.ts`)
 
 ## opencode (opt-in, default off)
 - Pipeline fix: `PIPELINE_FIX_ENABLED=true`

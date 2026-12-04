@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { RepositoryAllowlist } from "../config/allowlist.ts";
-import { DEFAULT_MODELS, type Settings } from "../config/settings.ts";
+import { DEFAULT_MODELS, parseBool, type Settings } from "../config/settings.ts";
 import { GithubClient } from "../github/client.ts";
 import { TelegramNotifier } from "../notifications/telegram.ts";
 import { agentNames, AGENTS_BY_NAME, resolveAgentName } from "./catalog.ts";
@@ -19,7 +19,7 @@ export const registeredNames = () => [...AGENTS_BY_NAME.keys()];
 export function createBaseDeps(s: Settings) {
   return {
     githubClient: new GithubClient(s.githubToken),
-    allowlist: new RepositoryAllowlist(s.repositoryAllowlistPath, process.env.REPOSITORY_ALLOWLIST_ENFORCE === "true"),
+    allowlist: new RepositoryAllowlist(s.repositoryAllowlistPath, parseBool(process.env.REPOSITORY_ALLOWLIST_ENFORCE, false, true)),
     telegram: new TelegramNotifier(s.telegramBotToken, s.telegramChatId),
   };
 }

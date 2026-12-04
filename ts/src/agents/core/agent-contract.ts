@@ -40,7 +40,8 @@ function install(src: string, home: string): void {
   rmSync(fresh, { recursive: true, force: true }); rmSync(old, { recursive: true, force: true });
   cpSync(join(src, ".agents", "skills"), fresh, { recursive: true });
   if (existsSync(skills)) renameSync(skills, old);
-  renameSync(fresh, skills);
+  try { renameSync(fresh, skills); }
+  catch (e) { if (existsSync(old)) renameSync(old, skills); throw e; } // never leave opencode without skills
   rmSync(old, { recursive: true, force: true });
   cpSync(join(src, ".agents", "AGENTS.md"), join(cfg, "AGENTS.md.new"));
   renameSync(join(cfg, "AGENTS.md.new"), join(cfg, "AGENTS.md")); // atomic: a starting opencode never reads a half-written file

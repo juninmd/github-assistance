@@ -10,8 +10,9 @@ export const LABEL_COLORS: Record<string, string> = { [LABEL_APPROVED]: "0e8a16"
 const APPROVE_WORDS = new Set(["APPROVE", "APPROVED", "LGTM", "PASS", "COMMENT", "COMMENTED"]);
 const CHANGES_WORDS = new Set(["REQUEST_CHANGES", "CHANGES_REQUESTED", "REJECT", "REJECTED", "BLOCK"]);
 /** The code-review skill reports Blocker/Major/Minor/Nit; Blocker and unresolved Major block, so both map to `error`. */
-const SEVERITY: Record<string, string> = { error: "error", blocker: "error", critical: "error", major: "error", warn: "warn", warning: "warn", minor: "warn", nit: "nit", info: "nit" };
-export const normalizeSeverity = (s: unknown) => SEVERITY[String(s ?? "").trim().toLowerCase()] ?? "nit";
+const SEVERITY: Record<string, string> = { error: "error", blocker: "error", critical: "error", major: "error", high: "error", warn: "warn", warning: "warn", medium: "warn", minor: "warn", low: "nit", nit: "nit", info: "nit" };
+/** Unknown labels fail closed to `warn`: demoting a real bug to nit could flip the verdict to APPROVE. */
+export const normalizeSeverity = (s: unknown) => SEVERITY[String(s ?? "").trim().toLowerCase()] ?? "warn";
 const ICON: Record<string, string> = { error: "🔴", warn: "🟠", warning: "🟠", nit: "🟡", info: "🔵" };
 const ORDER: Record<string, number> = { nit: 0, info: 0, warn: 1, warning: 1, error: 2, critical: 2 };
 

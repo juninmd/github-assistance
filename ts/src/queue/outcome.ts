@@ -7,7 +7,11 @@ export function nextStatus(
   status: string, attempts: number, maxAttempts: number, reprocessPending: number | boolean,
 ): [string, boolean] {
   if (reprocessPending && FINAL.includes(status)) return ["pending", true];
-  if (status === "failed") return [attempts + 1 < maxAttempts ? "pending" : "blocked", false];
+  if (status === "failed") {
+    if (attempts + 1 < maxAttempts) return ["pending", false];
+    // Out of retries, but a newer event arrived meanwhile: that payload still deserves a fresh run.
+    return reprocessPending ? ["pending", true] : ["blocked", false];
+  }
   return [status, false];
 }
 
@@ -55,7 +59,7 @@ export function completeJob(path: string, jobId: string, status: string, o: Comp
 
 export function reprocessJob(path: string, kind: string, key: string, now = Date.now() / 1000): boolean {
   const r = connection(path).query(
-    "UPDATE jobs SET status='pending', attempts=0, reprocess_pending=0, next_run_at=?, lease_token=NULL, updated_at=? WHERE kind=? AND key=?",
+    "UPDATE jobs SET status='pending', attempts=0, reprocess_pending=0, next_run_at=?, lease_token=NULL, updated_at=? WHERE kind=? AND key=? AND status!='running'",
   ).run(now, now, kind, key);
   return r.changes > 0;
 }
