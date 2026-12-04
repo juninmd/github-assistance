@@ -45,11 +45,13 @@ export function loadTaskInstructions(agentName: string, templateName = "task-ins
 }
 export function getInstructionsSection(instructions: string, header: string): string {
   if (!instructions) return "";
-  const out: string[] = []; let inSection = false, level = 0;
+  const out: string[] = []; let inSection = false, level = 0, fence = false;
   for (const line of instructions.split("\n")) {
     const s = line.trim();
-    if (s.startsWith("#") && s.toLowerCase().includes(header.toLowerCase()) && !inSection) { inSection = true; level = line.split(/\s+/)[0].length; continue; }
-    if (inSection) { if (s.startsWith("#") && line.split(/\s+/)[0].length <= level) break; out.push(line); }
+    if (s.startsWith("```")) fence = !fence; // a '#' inside a code block is not a heading
+    const heading = !fence && s.startsWith("#");
+    if (heading && s.toLowerCase().includes(header.toLowerCase()) && !inSection) { inSection = true; level = line.split(/\s+/)[0].length; continue; }
+    if (inSection) { if (heading && line.split(/\s+/)[0].length <= level) break; out.push(line); }
   }
   return out.join("\n").trim();
 }
