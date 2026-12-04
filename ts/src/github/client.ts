@@ -14,6 +14,9 @@ export class GithubError extends Error {
 export type PR = Record<string, any>;
 export type Result = [boolean, string];
 
+// Encode each segment so '#', '?' and spaces in file names stay in the path; '/' separators are kept.
+const encodePath = (p: string) => p.split("/").map(encodeURIComponent).join("/");
+
 export class GithubClient {
   token: string;
   rateLimiter: GitHubRateLimiter | null;
@@ -100,7 +103,7 @@ export class GithubClient {
 
   async getContents(repo: string, path: string, ref?: string): Promise<{ path: string; sha: string; content: string } | null> {
     try {
-      const d = await this.get(`/repos/${repo}/contents/${path}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`);
+      const d = await this.get(`/repos/${repo}/contents/${encodePath(path)}${ref ? `?ref=${encodeURIComponent(ref)}` : ""}`);
       if (Array.isArray(d)) return null;
       if (d.encoding !== "base64" || (d.size > 0 && !d.content)) { // >1 MB: the contents API omits the body, read the blob instead
         const b = await this.get(`/repos/${repo}/git/blobs/${d.sha}`);
@@ -229,7 +232,7 @@ export interface GithubClient {
 }
 /** True for a file or directory; false on 404 (other errors propagate). */
 GithubClient.prototype.pathExists = async function (repo, path) {
-  try { await this.get(`/repos/${repo}/contents/${path}`); return true; } catch (e) { if (e instanceof GithubError && e.status === 404) return false; throw e; }
+  try { await this.get(`/repos/${repo}/contents/${encodePath(path)}`); return true; } catch (e) { if (e instanceof GithubError && e.status === 404) return false; throw e; }
 };
 /** Open issues excluding pull requests (the REST issues endpoint mixes them). */
 GithubClient.prototype.getOpenIssues = async function (repo, limit = 50) {
@@ -250,7 +253,7 @@ export interface GithubClient {
 }
 /** Directory listing (`path` "" = repo root); null when missing or the path is a file. */
 GithubClient.prototype.listContents = async function (repo, path = "") {
-  try { const d = await this.get(`/repos/${repo}/contents/${path}`); return Array.isArray(d) ? d : null; }
+  try { const d = await this.get(`/repos/${repo}/contents/${encodePath(path)}`); return Array.isArray(d) ? d : null; }
   catch (e) { if (e instanceof GithubError && e.status === 404) return null; throw e; }
 };
 /** Recursive git tree entries ({path, type, size}). */
