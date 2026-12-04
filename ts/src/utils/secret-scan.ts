@@ -75,7 +75,8 @@ function scanRegex(root: string, known?: string[], env?: Record<string, string |
   walk(root, root, files);
   for (const f of files.sort()) {
     try {
-      if (statSync(f).size > MAX_FILE_BYTES) continue;
+      // Fail closed: an unscanned oversized file must not look clean to the push guard.
+      if (statSync(f).size > MAX_FILE_BYTES) { out.push({ file: relative(root, f).replace(/\\/g, "/"), rule_id: "file-too-large-unscanned", line: 0 }); continue; }
       for (const h of scanText(readFileSync(f, "utf8"), { known: resolved })) out.push({ file: relative(root, f).replace(/\\/g, "/"), ...h });
     } catch { /* unreadable */ }
   }
