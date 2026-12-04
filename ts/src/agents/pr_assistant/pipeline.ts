@@ -21,14 +21,13 @@ const isAdvisoryCheck = (n?: string) => ADVISORY_RE.test(n ?? "");
 
 class Buckets {
   failed: R[] = []; pending: string[] = []; cancelled: R[] = []; success: string[] = []; coverage: R[] = []; billing: string[] = []; advisory: string[] = []; total = 0;
-  successCheck(name: string) { this.success.push(name); this.total++; }
+  successCheck(name: string) { this.success.push(name); }
   fail(name: string, description: string, url: string) {
-    this.total++;
     if (isBillingFailure(description)) { this.billing.push(name); this.success.push(name); return; }
     if (isAdvisoryCheck(name)) { this.advisory.push(name); this.success.push(name); return; }
     this.failed.push({ context: name, description, url });
   }
-  cancel(name: string, description: string) { this.cancelled.push({ context: name, description, url: "" }); this.total++; }
+  cancel(name: string, description: string) { this.cancelled.push({ context: name, description, url: "" }); }
 }
 
 export function extractCoverage(text?: string | null): number | null {
