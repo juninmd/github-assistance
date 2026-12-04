@@ -4,7 +4,30 @@ import { sourceFromFiles, suggestionBlock, type Source } from "./review-suggesti
 import type { Finding } from "./review-verdict.ts";
 
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
-const FILE = /^\+\+\+ b\/(.+)$/;
+const FILE = /^\+\+\+ (.+)$/;
+const C_ESCAPES: Record<string, string> = { t: "\t", n: "\n", r: "\r", '"': '"', "\\": "\\" };
+
+/** Undo git's C-quoting ("b/caf\303\251.ts" -> b/café.ts); unquoted paths pass through unchanged. */
+export function unquoteGitPath(p: string): string {
+  if (p.length < 2 || !p.startsWith('"') || !p.endsWith('"')) return p;
+  const body = p.slice(1, -1), bytes: number[] = [];
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i]!;
+    if (c !== "\\") { bytes.push(...Buffer.from(c, "utf8")); continue; }
+    const oct = /^[0-7]{3}/.exec(body.slice(i + 1));
+    if (oct) { bytes.push(parseInt(oct[0], 8)); i += 3; continue; }
+    const esc = body[++i] ?? "";
+    bytes.push(...Buffer.from(C_ESCAPES[esc] ?? esc, "utf8"));
+  }
+  return Buffer.from(bytes).toString("utf8");
+}
+/** New-side path from a `+++ b/<path>` header (quoted or not); null for `+++ /dev/null` and other lines. */
+export function diffNewPath(raw: string): string | null {
+  const m = FILE.exec(raw);
+  if (!m) return null;
+  const p = unquoteGitPath(m[1]!);
+  return p.startsWith("b/") ? p.slice(2) : null;
+}
 
 export function parsePatch(patch: string): Set<number> {
   const lines = new Set<number>();
@@ -22,9 +45,9 @@ export function parseDiff(diff: string): Map<string, Set<number>> {
   let path = ""; let chunk: string[] = [];
   const flush = () => { if (path) { const s = result.get(path) ?? new Set(); for (const n of parsePatch(chunk.join("\n"))) s.add(n); result.set(path, s); } };
   for (const raw of (diff || "").split(/\r?\n/)) {
-    const m = FILE.exec(raw);
+    const p = diffNewPath(raw);
     if (raw.startsWith("diff --git ")) { flush(); path = ""; chunk = []; }
-    else if (m) path = m[1]!;
+    else if (p !== null) path = p;
     else chunk.push(raw);
   }
   flush();
