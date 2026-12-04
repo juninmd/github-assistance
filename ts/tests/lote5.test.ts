@@ -11,7 +11,7 @@ const repoOf = (n: string) => ({ owner: { login: "me" }, full_name: n, name: n.s
 describe("intelligence_standardizer", () => {
   test("skips standardized, runs opencode for missing", async () => {
     const files: Record<string, string[]> = { "me/ok": ["AGENTS.md", ".agents", ".github/workflows/standard.yml", "CONTRIBUTING.md", "LICENSE"], "me/bad": [] };
-    const gh: any = { getUserRepos: async () => [repoOf("me/ok"), repoOf("me/bad")], pathExists: async (r: string, p: string) => files[r].includes(p) };
+    const gh: any = { getUserRepos: async () => [repoOf("me/ok"), repoOf("me/bad")], pathExists: async (r: string, p: string) => files[r].includes(p), getPulls: async () => [] };
     const created: string[] = [];
     const a = new IntelligenceStandardizerAgent(base(gh));
     a.loadTaskInstructions = () => "instr"; a.runOpencodeOnRepo = async (r: string) => { created.push(r); return { pr_url: "u" }; };
@@ -23,7 +23,7 @@ describe("intelligence_standardizer", () => {
 
 describe("product_manager", () => {
   const mk = (commits: any[], issues: any[], aiResp = "{}") => {
-    const gh: any = { getUserRepos: async () => [repoOf("me/r")], getRepo: async () => ({ ...repoOf("me/r"), description: "d", language: "TS" }), getPathCommits: async () => commits, getOpenIssues: async () => issues };
+    const gh: any = { getUserRepos: async () => [repoOf("me/r")], getRepo: async () => ({ ...repoOf("me/r"), description: "d", language: "TS" }), getPathCommits: async () => commits, getOpenIssues: async () => issues, getPulls: async () => [] };
     const a = new ProductManagerAgent({ ...base(gh), enforceRepositoryAllowlist: false, aiClient: { generate: async () => aiResp } } as any);
     (a as any).enforceRepositoryAllowlist = false; a.loadTaskInstructions = () => "i"; a.runOpencodeOnRepo = async () => ({ pr_url: "u" });
     return a;

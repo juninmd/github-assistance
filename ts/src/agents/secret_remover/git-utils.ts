@@ -56,7 +56,7 @@ export async function removeSecretFromHistory(repo: string, finding: Record<stri
     // filter-repo strips the remote; the stored URL is token-free so re-adding cannot embed a credential.
     await git(["remote", "add", "origin", remote], cloneDir, 10_000);
     await git([...authConfigArgs(token), "push", "--force", "--all"], cloneDir, 120_000);
-    await run(["git", ...authConfigArgs(token), "push", "--force", "--tags"], { cwd: cloneDir, timeoutMs: 120_000 });
+    await git([...authConfigArgs(token), "push", "--force", "--tags"], cloneDir, 120_000);
     log(`Secret removed from history: ${repo}/${file}`);
     return true;
   } catch { log(`Error removing secret from ${repo}/${file}: git command failed`, "ERROR"); return false; }

@@ -34,7 +34,7 @@ describe("branch_cleaner", () => {
       getUserRepos: async () => [{ owner: { login: "me" }, full_name: "me/r" }], getRepo: async () => ({ default_branch: "main" }),
       getBranches: async () => [{ name: "main" }, { name: "prot", protected: true }, { name: "merged" }, { name: "wip" }],
       compare: async (_r: string, _b: string, h: string) => ({ ahead_by: h === "merged" ? 0 : 3 }),
-      deleteBranch: async (_r: string, b: string) => { del.push(b); },
+      deleteBranch: async (_r: string, b: string) => { del.push(b); }, getPulls: async () => [],
     };
     const r = await new BranchCleanerAgent(base(gh)).run();
     expect(del).toEqual(["merged"]); expect(r.deleted_branches).toEqual(["me/r#merged"]);
@@ -43,7 +43,7 @@ describe("branch_cleaner", () => {
     const gh: any = {
       getUserRepos: async () => [{ owner: { login: "me" }, full_name: "me/r" }], getRepo: async () => ({ default_branch: "main" }),
       getBranches: async () => [{ name: "b" }], compare: async () => ({ ahead_by: 0 }),
-      deleteBranch: async () => { throw new GithubError(500, "boom"); },
+      deleteBranch: async () => { throw new GithubError(500, "boom"); }, getPulls: async () => [],
     };
     expect((await new BranchCleanerAgent(base(gh)).run()).failed_branches).toEqual(["me/r#b"]);
   });

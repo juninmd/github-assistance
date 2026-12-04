@@ -97,7 +97,7 @@ Everything is read from environment variables (see `.env.example` and
 | `AUTOMATION_MODE`, `SIMULATION_MODE` | `observe` vs `autonomous`; dry-run all writes |
 
 Repository scope is controlled by `config/repositories.json` (allowlist) and
-per-repo autonomy (`observe | suggest | fix | merge`) by `config/autonomy.json`.
+per-repo autonomy (`observe | suggest | fix | merge`) by an optional file (`AUTONOMY_POLICY_PATH`); repos of `GITHUB_OWNER` merge by default.
 
 ## Durable automation core
 
@@ -142,7 +142,7 @@ ts/src/ai/        Gemini / OpenAI / Ollama / LiteLLM clients
 ts/src/config/    settings, allowlist, autonomy and priorities
 ts/static/        dashboard (no build step)
 ts/scripts/       maintenance and dry-run utilities
-config/           repositories.json, autonomy.json, opencode.json
+config/           repositories.json, opencode.json
 docs/             ARCHITECTURE.md, PROJECT_HEALTH.md
 ```
 

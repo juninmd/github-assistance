@@ -56,9 +56,9 @@ export abstract class AIClient {
     try {
       const d = extractJsonObject(await this.generate(prompt));
       const action = String(d?.action ?? "").trim();
-      if (!d || !["REMOVE_FROM_HISTORY", "IGNORE"].includes(action)) return { action: "IGNORE", reason: "Could not parse AI response" };
+      if (!d || !["REMOVE_FROM_HISTORY", "IGNORE"].includes(action)) return { action: "NEEDS_REVIEW", reason: "Could not parse AI response" };
       return { action, reason: String(d.reason ?? "").trim() || "No reason provided by AI" };
-    } catch (e: any) { return { action: "IGNORE", reason: `AI analysis failed: ${e?.message ?? e}` }; }
+    } catch (e: any) { return { action: "NEEDS_REVIEW", reason: `AI analysis failed: ${e?.message ?? e}` }; }
   }
 
   async analyzePrClosure(persona: string, mission: string, comments: string): Promise<[boolean, string]> {

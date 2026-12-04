@@ -5,6 +5,8 @@ import { join, relative, resolve, sep } from "node:path";
 import { run } from "../../utils/proc.ts";
 import { authConfigArgs, githubCloneUrl } from "../../utils/secure-git.ts";
 import { detectCronWorkflows } from "./workflow-policy.ts";
+/** Binary used for scans: PATH `gitleaks`, or the auto-installed copy. */
+let gitleaksBin = "gitleaks";
 
 type Log = (m: string, level?: string) => void;
 
@@ -19,7 +21,7 @@ export async function ensureGitleaksInstalled(log: Log): Promise<boolean> {
   try {
     const script = "cd /tmp && wget -q https://github.com/gitleaks/gitleaks/releases/download/v8.18.1/gitleaks_8.18.1_linux_x64.tar.gz && tar xzf gitleaks_8.18.1_linux_x64.tar.gz && chmod +x gitleaks && cp gitleaks /tmp/gitleaks_bin";
     const r = await run(["sh", "-c", script], { timeoutMs: 60_000 });
-    if (r.code === 0) { log("Gitleaks downloaded to /tmp/gitleaks_bin"); return true; }
+    if (r.code === 0) { gitleaksBin = "/tmp/gitleaks_bin"; log("Gitleaks downloaded to /tmp/gitleaks_bin"); return true; }
     log(`Failed to install gitleaks: ${r.stderr}`, "ERROR"); return false;
   } catch (e: any) { log(`Error installing gitleaks: ${e?.name} - ${e?.message ?? e}`, "ERROR"); return false; }
 }
@@ -58,7 +60,7 @@ export async function scanRepository(repo: string, defaultBranch: string, log: L
     } catch (e: any) { log(`Cron workflow check failed for ${repo}: ${e?.message ?? e}`, "WARNING"); }
     const report = join(tmp, "gitleaks-report.json");
     log(`Running gitleaks scan on ${repo}...`);
-    const g = await run(["gitleaks", "detect", "--source", cloneDir, "--report-path", report, "--report-format", "json"], { timeoutMs: 300_000 });
+    const g = await run([gitleaksBin, "detect", "--source", cloneDir, "--report-path", report, "--report-format", "json"], { timeoutMs: 300_000 });
     if (g.timedOut) { result.error = "Scan timeout exceeded"; return result; }
     if (g.code !== 0 && g.code !== 1) { result.error = `Gitleaks scan failed with exit code ${g.code}`; return result; }
     if (existsSync(report)) {

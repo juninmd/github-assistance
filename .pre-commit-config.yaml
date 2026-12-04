@@ -23,7 +23,7 @@ repos:
     hooks:
       - id: no-cron-workflows
         name: No prohibited cron-scheduled GitHub Actions
-        entry: python scripts/check_no_cron_workflows.py
+        entry: bun run ts/scripts/check-no-cron.ts --repo-dir .
         language: system
         files: ^\.github/workflows/.*\.ya?ml$
         pass_filenames: false

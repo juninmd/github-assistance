@@ -1,3 +1,4 @@
+import { redactSecrets } from "../../utils/secure-git.ts";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
 const esc = TelegramNotifier.escapeHtml;
 
@@ -7,7 +8,7 @@ const HEADLINE: Record<string, string> = {
   REMOVE_FAILED: "❌ <b>Falha ao remover a secret do histórico</b>",
 };
 export function buildFindingMessage(repo: string, finding: Record<string, any>, originalLine: string, action: string): string {
-  const preview = originalLine ? esc(originalLine.slice(0, 200)) : "<i>não disponível</i>";
+  const preview = originalLine ? esc(redactSecrets(originalLine.replaceAll(String(finding.secret ?? finding.Secret ?? "\u0000"), "REDACTED")).slice(0, 200)) : "<i>não disponível</i>";
   return `${HEADLINE[action] ?? "✅ <b>Secret Falso Positivo (Ignorado)</b>"}\n\n` +
     `📦 Repositório: <code>${esc(repo)}</code>\n📄 Arquivo: <code>${esc(finding.file ?? "unknown")}</code> (Linha ${finding.line ?? 0})\n` +
     `🤖 Motivo: <i>${esc(finding._reason ?? "No reason provided")}</i>\n\n📝 <b>Conteúdo original (redactado):</b>\n<code>${preview}</code>`;

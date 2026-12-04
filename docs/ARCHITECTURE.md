@@ -57,10 +57,10 @@ Centralized, non-bypassable decision logic. `MergePolicy.evaluate()` returns
 
 ## 3. Autonomy model (`ts/src/config/autonomy.ts`)
 
-Per-repository policy (`config/autonomy.json`): `mode` in
+Per-repository policy (an optional file set by `AUTONOMY_POLICY_PATH` overrides per repo; without it, repos of `GITHUB_OWNER` merge and others are observe-only): `mode` in
 `observe | suggest | fix | merge`, `max_attempts`, `require_evidence`,
-`required_checks`, `allowed_paths`, `merge`. Unknown repos default to
-`observe`. Autonomous merge requires both `AUTOMATION_MODE=autonomous` and
+`required_checks`, `allowed_paths`, `merge`. Unknown repos of other owners default to
+`observe`; the owner's own repos default to `merge`. Autonomous merge requires both `AUTOMATION_MODE=autonomous` and
 repo policy `mode=merge, merge=true`.
 
 **Evaluator**: `evaluate_comments_with_llm` (structured) never approves by
@@ -209,7 +209,7 @@ called for conflicts.
 | `WEBHOOK_PURGE_INTERVAL_SECONDS` | `21600` | purge cadence; first run 30s after start |
 | `DASHBOARD_ENABLED` | `true` | serve the control-room UI at `/dashboard/` |
 | `SIMULATION_MODE` | `false` | dry-run all writes |
-| `AUTONOMY_POLICY_PATH` | `config/autonomy.json` | per-repo autonomy |
+| `AUTONOMY_POLICY_PATH` | _(unset)_ | optional per-repo autonomy overrides |
 | `PRIORITIES_PATH` | `config/priorities.json` | job prioritization |
 ## Configuration layers
 

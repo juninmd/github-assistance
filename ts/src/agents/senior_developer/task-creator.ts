@@ -14,7 +14,7 @@ export const ANALYSIS_METHODS: [AnalyzerKey, CreatorKey, string, string][] = [
   ["analyzeModernization", "createModernizationTask", "modernization_tasks", "needs_modernization"],
   ["analyzePerformance", "createPerformanceTask", "performance_tasks", "needs_optimization"],
 ];
-const bullets = (xs: string[]) => xs.map((x) => `- ${x}`).join("\n");
+const bullets = (xs: unknown) => (Array.isArray(xs) ? xs : []).map((x) => `- ${x}`).join("\n");
 
 export class SeniorDeveloperTaskCreator {
   constructor(private agent: BaseAgent) {}
@@ -26,7 +26,7 @@ export class SeniorDeveloperTaskCreator {
   createPerformanceTask(r: string, a: R) { return this.make(r, "task-instructions-performance.md", { details: a.details ?? "Identify and fix performance bottlenecks." }, `Performance Tuning for ${r}`); }
   createSecurityTask(r: string, a: R) { return this.make(r, "task-instructions-security.md", { issues: bullets(a.issues ?? []) }, `Security Hardening for ${r}`); }
   createCicdTask(r: string, a: R) { return this.make(r, "task-instructions-cicd.md", { improvements: bullets(a.improvements ?? []) }, `CI/CD Pipeline for ${r}`); }
-  createFeatureImplementationTask(r: string, a: R) { return this.make(r, "task-instructions-features.md", { features: (a.features ?? []).map((f: R) => `- ${f.title} (#${f.number})`).join("\n") }, `Feature Implementation for ${r}`); }
+  createFeatureImplementationTask(r: string, a: R) { return this.make(r, "task-instructions-features.md", { features: (Array.isArray(a.features) ? a.features : []).map((f: R) => `- ${f.title} (#${f.number})`).join("\n") }, `Feature Implementation for ${r}`); }
   createAuditRemediationTask(r: string, a: R) { return this.make(r, "task-instructions-audit.md", { findings: bullets(a.findings ?? []), criticality: a.criticality ?? "medium" }, `Audit Remediation for ${r} (${a.criticality ?? "medium"})`); }
   createFeatureEnhancementTask(r: string, a: R) { return this.make(r, "task-instructions-feature-enhancement.md", { suggestion: a.suggestion ?? "New Feature", details: a.details ?? "Impactful feature improvement." }, `Feature Enhancement: ${a.suggestion ?? "New Feature"}`); }
 }

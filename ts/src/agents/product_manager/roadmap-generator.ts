@@ -9,11 +9,12 @@ export class RoadmapGenerator {
   async isRoadmapUpToDate(repo: any): Promise<boolean> {
     try {
       const [latest] = await this.agent.githubClient.getPathCommits(repo.full_name, "ROADMAP.md", 1);
-      if (!latest) return false;
-      return Date.now() - Date.parse(latest.commit.author.date) < 7 * 86400_000;
+      if (latest && Date.now() - Date.parse(latest.commit.author.date) < 7 * 86400_000) return true;
+      // An unmerged roadmap PR also counts: otherwise every daily run opens another one.
+      return (await this.agent.githubClient.getPulls(repo.full_name, { state: "open" })).some((p) => (p.title ?? "").includes("Update Product Roadmap"));
     } catch (e: any) {
-      if (e?.status === undefined) this.agent.log(`Error checking ROADMAP.md freshness: ${e?.message ?? e}`, "WARNING");
-      return false;
+      this.agent.log(`Error checking ROADMAP.md freshness: ${e?.message ?? e}`, "WARNING");
+      return true; // unknown: skip this run instead of spending an LLM run and risking a duplicate PR
     }
   }
 
@@ -24,7 +25,7 @@ export class RoadmapGenerator {
     const ai = await this.analyzeIssuesWithAi(issues, repo.description ?? "");
     return {
       summary: ai.ai_summary || `Repository has ${issues.length} open issues`,
-      priorities: ai.priorities || [{ category: "Bugs", count: bugs.length, urgency: "high" }, { category: "Features", count: features.length, urgency: "medium" }, { category: "Technical Debt", count: debt.length, urgency: "low" }],
+      priorities: Array.isArray(ai.priorities) && ai.priorities.length ? ai.priorities : [{ category: "Bugs", count: bugs.length, urgency: "high" }, { category: "Features", count: features.length, urgency: "medium" }, { category: "Technical Debt", count: debt.length, urgency: "low" }],
       total_issues: issues.length, repository_description: repo.description || "No description", primary_language: repo.language || "Unknown",
     } as Record<string, any>;
   }
@@ -41,7 +42,7 @@ export class RoadmapGenerator {
   }
 
   generateInstructions(repository: string, a: Record<string, any>): string {
-    const priorities = (a.priorities ?? []).map((p: any) => `- ${p.category}: ${p.count} items (urgency: ${p.urgency})`).join("\n");
+    const priorities = (Array.isArray(a.priorities) ? a.priorities : []).map((p: any) => `- ${p.category}: ${p.count} items (urgency: ${p.urgency})`).join("\n");
     return this.agent.loadTaskInstructions("task-instructions.md", { repository, repository_description: a.repository_description ?? "No description", primary_language: a.primary_language ?? "Unknown", total_issues: a.total_issues ?? 0, priorities });
   }
 }

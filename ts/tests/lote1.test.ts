@@ -67,8 +67,8 @@ test("usage: sqlite cache persists across instances", () => {
 
 test("classifySecretFinding and analyzePrClosure parse model JSON, fail safe", async () => {
   expect(await new Fake('{"action":"REMOVE_FROM_HISTORY","reason":"real"}').classifySecretFinding({ file: "a" })).toEqual({ action: "REMOVE_FROM_HISTORY", reason: "real" });
-  expect((await new Fake("garbage").classifySecretFinding({})).action).toBe("IGNORE");
-  expect((await new Fake('{"action":"NUKE"}').classifySecretFinding({})).action).toBe("IGNORE");
+  expect((await new Fake("garbage").classifySecretFinding({})).action).toBe("NEEDS_REVIEW");
+  expect((await new Fake('{"action":"NUKE"}').classifySecretFinding({})).action).toBe("NEEDS_REVIEW");
   expect(await new Fake('{"should_close": true, "reason": "r"}').analyzePrClosure("p", "m", "c")).toEqual([true, "r"]);
   expect(await new Fake("nope").analyzePrClosure("p", "m", "c")).toEqual([false, ""]);
 });

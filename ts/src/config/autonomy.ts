@@ -1,4 +1,4 @@
-/** Per-repository autonomy policy: observe/suggest/fix/merge (config/autonomy.json). */
+/** Per-repository autonomy policy: observe/suggest/fix/merge. Repos of the configured owner merge by default; others need an entry in the optional overrides file (AUTONOMY_POLICY_PATH). */
 import { readFileSync } from "node:fs";
 
 export const MODES = ["observe", "suggest", "fix", "merge"] as const;
@@ -16,7 +16,7 @@ export const allowsWrite = (p: RepoAutonomy) => p.mode === "fix" || p.mode === "
 export class AutonomyPolicy {
   private repos = new Map<string, RepoAutonomy>();
   private def: RepoAutonomy = { mode: "observe", max_attempts: 3, require_evidence: true, required_checks: [], allowed_paths: [], merge: false };
-  constructor(public path = "config/autonomy.json") { this.load(); }
+  constructor(public path = "", private owner: string = process.env.GITHUB_OWNER || "juninmd") { this.load(); }
 
   load(): void {
     let d: any = {};
@@ -36,7 +36,14 @@ export class AutonomyPolicy {
       });
     }
   }
-  forRepository(repo: string): RepoAutonomy { return this.repos.get(String(repo).toLowerCase().trim()) ?? this.def; }
+  forRepository(repo: string): RepoAutonomy {
+    const key = String(repo).toLowerCase().trim();
+    const explicit = this.repos.get(key);
+    if (explicit) return explicit;
+    // Own repos (owner = the bot's user) may auto-merge; anyone else's stay on the file defaults (observe).
+    if (this.owner && key.split("/")[0] === this.owner.toLowerCase()) return { ...this.def, mode: "merge", merge: true };
+    return this.def;
+  }
   allowMerge(repo: string) { return allowsMerge(this.forRepository(repo)); }
   toDict() {
     return { defaults: this.def, repositories: Object.fromEntries([...this.repos].sort(([a], [b]) => a.localeCompare(b))) };
