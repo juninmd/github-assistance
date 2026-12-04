@@ -38,7 +38,9 @@ export const loadInstructions = (agentName: string, log?: Log) => readOr(join(ag
 export function loadTaskInstructions(agentName: string, templateName = "task-instructions.md", variables?: Record<string, unknown>, log?: Log): string {
   let t = readOr(join(agentDir(agentName), templateName), log, "ERROR", "Task instructions template");
   if (t === null) return "";
-  for (const [k, v] of Object.entries(variables ?? {})) t = t.split(`{{${k}}}`).join(String(v));
+  // Single pass: inserted values are never scanned for placeholders again.
+  const vars = variables ?? {};
+  t = t.replace(/\{\{(\w+)\}\}/g, (match, k: string) => (Object.hasOwn(vars, k) ? String(vars[k]) : match));
   return t + EXECUTION_POLICY_BLOCK;
 }
 export function getInstructionsSection(instructions: string, header: string): string {
