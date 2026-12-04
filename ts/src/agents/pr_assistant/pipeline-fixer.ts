@@ -35,12 +35,12 @@ async function setupCloneEnvironment(tmp: string, headClone: string): Promise<st
   await runGit(["git", "config", "user.name", who.name], dir);
   return dir;
 }
-const envInt = (name: string, def: number, min: number) => { const n = parseInt(process.env[name] || "", 10); return Number.isNaN(n) ? def : Math.max(min, n || def); };
+const envInt = (name: string, def: number, min: number, zeroOk = false) => { const n = parseInt(process.env[name] || "", 10); return Number.isNaN(n) ? def : Math.max(min, zeroOk ? n : n || def); };
 export const fixTimeout = () => envInt("PIPELINE_FIX_TIMEOUT", DEFAULT_FIX_TIMEOUT, 60);
 export const freeTimeout = () => envInt("PIPELINE_FIX_FREE_TIMEOUT", DEFAULT_FREE_TIMEOUT, 30);
 /** Free opencode models (shuffled), followed by the cloud/auto fallback. */
 export async function fixModels(): Promise<string[]> {
-  const models = (await getFreeOpencodeModels()).slice(0, envInt("PIPELINE_FIX_MAX_FREE_MODELS", 2, 0));
+  const models = (await getFreeOpencodeModels()).slice(0, envInt("PIPELINE_FIX_MAX_FREE_MODELS", 2, 0, true));
   const cloud = cloudModel();
   if (!models.includes(cloud)) models.push(cloud);
   return models;
@@ -93,7 +93,7 @@ export async function changedFiles(dir: string): Promise<string[]> {
   // Untracked deps/env files are pruned before staging, so they must not veto the fix; tracked ones still do.
   const untracked = (await gitLines(dir, ["ls-files", "--others", "--exclude-standard"])).filter((f) => !isForbiddenPath(f));
   const all = [...new Set([...(await gitLines(dir, ["diff", "--name-only"])), ...untracked])];
-  return all.filter((f) => f !== "opencode.json");
+  return all;
 }
 async function discardChanges(dir: string) {
   await run(["git", "reset", "--hard", "HEAD"], { cwd: dir, timeoutMs: 60_000 });
@@ -139,6 +139,8 @@ export async function runOpencodeFix(dir: string, prompt: string, accept?: Accep
 }
 /** Lightweight sanity checks on the opencode edit before pushing. */
 export async function validateChanges(dir: string, changed: string[], pr?: PR | null): Promise<[boolean, string]> {
+  // opencode.json configures the agent tooling (plugins, providers): a fix must not change it, and the gates must see it to reject it.
+  if (changed.includes("opencode.json")) return [false, "Automated fix must not change opencode.json (agent tooling config)"];
   if (pr) {
     const author = pr.user?.login ?? "";
     if (author.endsWith("[bot]") || author.toLowerCase().includes("dependabot")) {

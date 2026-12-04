@@ -23,7 +23,7 @@ export const addedLinesOf = (patch: string) => patch.split(/\r?\n/).filter((l) =
  * Text a PR adds to one file. GitHub omits `patch` for large or binary diffs: the whole file at the head SHA is scanned
  * instead; a text file that cannot be read is a finding (never silently skipped), a binary file is skipped.
  */
-async function addedText(gh: GithubClient, pr: PR, f: R): Promise<string | null> {
+export async function addedText(gh: GithubClient, pr: PR, f: R): Promise<string | null> {
   if (f.status === "removed") return "";
   if (typeof f.patch === "string") return addedLinesOf(f.patch);
   let file: { content: string } | null = null;
