@@ -24,7 +24,7 @@ export async function notifyConflicts(gh: GithubClient, tg: Tg, pr: PR, comments
     `👤 <b>Autor:</b> <code>${esc(pr.user?.login ?? "unknown")}</code>\n${SEP}\n❌ Conflitos de merge exigem resolução manual.`);
 }
 export async function notifyMergeFailed(gh: GithubClient, tg: Tg, pr: PR, error: string, comments?: any[] | null) {
-  if ((await hasMarker(gh, pr, "<!-- merge-failed -->", comments)) !== false) return;
+  if ((await hasMarker(gh, pr, "<!-- merge-failed -->", comments)) === true) return; // a read failure still reports
   await toGithub(gh, pr, appendOrigin("<!-- merge-failed -->\n❌ **Merge falhou**\n\nTentei realizar o merge deste PR mas ocorreu um erro:\n\n```\n" + error +
     "\n```\n\nPor favor, verifique as permissões do repositório ou se há proteções de branch que impedem o merge automático."));
   await toTelegram(tg, `💥 <b>FALHA AO REALIZAR MERGE</b> 💥\n${SEP}\n📁 <b>Repositório:</b> <code>${esc(pr.base.repo.full_name)}</code>\n${branches(pr)}\n${prLine(pr)}\n${SEP}\n🛑 <b>Erro reportado:</b>\n<pre>${esc(error.slice(0, 400))}</pre>`);
