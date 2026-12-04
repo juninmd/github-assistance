@@ -54,6 +54,7 @@ export async function acceptReviewSuggestions(gh: GithubClient, pr: PR, botUsern
     if (!bySuggestion.size) return [true, "No suggestions found to apply", 0];
     const repo = pr.head.repo.full_name;
     let applied = 0;
+    const failed: string[] = [];
     for (const [path, suggestions] of bySuggestion) {
       try {
         const f = await gh.getContents(repo, path, pr.head.ref);
@@ -62,8 +63,9 @@ export async function acceptReviewSuggestions(gh: GithubClient, pr: PR, botUsern
         const co = authors.map((a) => `Co-authored-by: ${a} <${a}@users.noreply.github.com>`).join("\n");
         await gh.updateFile(repo, path, `Apply suggestion from ${authors.join(", ")}\n\n${co}\n`, text, f.sha, pr.head.ref);
         applied += suggestions.length;
-      } catch (e: any) { console.log(`Error applying suggestion(s) to ${path}: ${e?.message ?? e}`); }
+      } catch (e: any) { failed.push(path); console.log(`Error applying suggestion(s) to ${path}: ${e?.message ?? e}`); }
     }
+    if (failed.length) return [false, `${failed.length} file(s) failed: ${failed.join(", ")}`, applied];
     return applied > 0 ? [true, `Applied ${applied} suggestion(s)`, applied] : [true, "No suggestions found to apply", 0];
   } catch (e: any) { return [false, `Error processing review suggestions: ${e?.message ?? e}`, 0]; }
 }
