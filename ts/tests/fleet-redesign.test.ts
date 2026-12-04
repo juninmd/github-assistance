@@ -167,7 +167,7 @@ test("standardizer: every active repo, missing AGENTS.md first, capped per run, 
   const gh: any = { getUserRepos: async (o: any) => { expect(o.limit).toBeNull(); return [repo("a"), repo("arch", { archived: true }), repo("fork", { fork: true }), repo("b"), repo("c"), repo("d")]; },
     pathExists: async (r: string, p: string) => (files[r] ?? []).includes(p), getPulls: async (r: string) => (r === "me/b" ? [{ title: "[agent/x] Standardize b Quality & Intelligence" }] : []) };
   const a: any = new IntelligenceStandardizerAgent(base(gh)); const opened: string[] = [];
-  a.loadTaskInstructions = () => "i"; a.runOpencodeOnRepo = async (r: string) => { opened.push(r); return { pr_url: "u" }; };
+  a.loadTaskInstructions = () => "i"; a.runOpencodeOnRepo = async (r: string) => { opened.push(r); return { status: "success", pr_url: "u" }; };
   const r = await a.run();
   expect(opened).toEqual(["me/c"]);
   const reason = Object.fromEntries(r.skipped.map((x: any) => [x.repository, x.reason]));
