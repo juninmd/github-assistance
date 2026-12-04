@@ -10,7 +10,7 @@ function cleanSubject(subject: string, room: number): string {
 }
 export function semanticMessage(kind: string, scope: string, subject: string, body = ""): string {
   if (!TYPES.includes(kind)) kind = "chore";
-  const slug = (scope ?? "").toLowerCase().replace(/[^a-z0-9._/-]+/g, "-").replace(/^-+|-+$/g, "");
+  const slug = (scope ?? "").toLowerCase().replace(/[^a-z0-9._/-]+/g, "-").replace(/^[^a-z0-9]+/, "").replace(/^-+|-+$/g, "");
   const prefix = slug ? `${kind}(${slug}): ` : `${kind}: `;
   const head = prefix + cleanSubject(subject, MAX_SUBJECT - prefix.length);
   return body.trim() ? `${head}\n\n${body.trim()}` : head;
