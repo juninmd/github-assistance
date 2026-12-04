@@ -62,6 +62,7 @@ export async function runOpencodeTask(o: { githubClient: GithubClient; repositor
     }
     if (!oc || oc.code !== 0) { log(`opencode failed for ${repository}: ${redact(oc?.stderr ?? "unknown").slice(0, 300)}`, "WARNING"); return result("opencode_failed", repository, { error: "opencode run failed" }); }
     const st = await run(["git", "status", "--porcelain"], { cwd: dir, timeoutMs: 60_000 });
+    if (st.code !== 0) return result("failed", repository, { error: "git status failed" });
     if (!st.stdout.trim()) { log(`opencode made no changes for ${repository}`, "INFO"); return result("no_changes", repository); }
     await git(["git", "add", "-A"], dir);
     const findings = await scanClone(dir);
