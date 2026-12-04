@@ -54,7 +54,7 @@ function resolveAi(env: Env, enableAi: boolean): [string, string] {
   }
   const def = DEFAULT_MODELS[provider] ?? "cloud/auto";
   let model = env.AI_MODEL;
-  if (model === undefined && provider === "ollama") model = env.OLLAMA_MODEL;
+  if (!model?.trim() && provider === "ollama") model = env.OLLAMA_MODEL;
   return [provider, (model || def).trim() || def];
 }
 
