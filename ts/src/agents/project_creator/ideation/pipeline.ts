@@ -69,7 +69,7 @@ export class IdeationPipeline {
   private async select(seed: Seed, history: string[], existing: string[], portfolio?: Portfolio | null): Promise<R | null> {
     const allowFinance = seed.domain.startsWith("finance");
     const raw = (await this.ask(divergePrompt(seed, history, this.n, portfolio)))?.candidates;
-    const pool = (Array.isArray(raw) ? raw : []).filter((c: any) => c && typeof c === "object" && c.repository_name && !nameProblem(c.repository_name, existing, allowFinance));
+    const pool = (Array.isArray(raw) ? raw : []).filter((c: any) => c && typeof c === "object" && typeof c.repository_name === "string" && c.repository_name && !nameProblem(c.repository_name, existing, allowFinance));
     if (!pool.length) { this.log("No viable candidates after name filtering", "WARNING"); return null; }
     const scores = (await this.ask(critiquePrompt(pool, history, portfolio)))?.scores ?? [];
     let best: R | null = null, bestTotal = 0;
@@ -97,7 +97,7 @@ export class IdeationPipeline {
     if (!spec) return null;
     const { features, roadmap_features: roadmap } = spec;
     const valid = Array.isArray(features) && features.length >= 4 && features.every((f: any) => f && typeof f === "object") && Array.isArray(roadmap) && roadmap.length >= 8 &&
-      String(spec.idea_description ?? "").length >= 80 && spec.repository_name && spec.tech_stack && !nameProblem(spec.repository_name, existing, seed.domain.startsWith("finance"));
+      String(spec.idea_description ?? "").length >= 80 && typeof spec.repository_name === "string" && spec.repository_name && spec.tech_stack && !nameProblem(spec.repository_name, existing, seed.domain.startsWith("finance"));
     if (!valid) { this.log("Spec failed quality gate", "WARNING"); return null; }
     spec.impl_prompt = renderPrompt(spec);
     return spec;
