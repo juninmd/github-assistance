@@ -14,8 +14,10 @@ export function jobHistory(s: Pick<Settings, "webhookDatabasePath">, prRef?: str
 }
 export async function explainPr(s: Settings, prRef: string, gh?: GithubClient): Promise<Record<string, any>> {
   const repo = prRef.split("#", 1)[0]!;
-  const number = parseInt(prRef.split("#").pop() ?? "", 10);
-  if (!prRef.includes("#") || Number.isNaN(number)) return { pr_ref: prRef, reasons: ["invalid_pr_ref"] };
+  const parts = prRef.split("#");
+  // parseInt would accept "12abc" or "1.5" as a number; require digits only, with exactly one '#'.
+  const number = parts.length === 2 && /^\d+$/.test(parts[1]!) ? Number(parts[1]) : NaN;
+  if (Number.isNaN(number)) return { pr_ref: prRef, reasons: ["invalid_pr_ref"] };
   const autonomy = new AutonomyPolicy(s.autonomyPolicyPath).forRepository(repo);
   const history = jobHistory(s, prRef);
   let pr: any, client: GithubClient;
