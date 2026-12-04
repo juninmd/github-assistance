@@ -33,7 +33,7 @@ export class ReadmeCuratorAgent extends BaseAgent {
     return results;
   }
 
-  private async processRepository(repo: any, results: { processed: any[]; skipped: any[] }) {
+  private async processRepository(repo: any, results: { processed: any[]; skipped: any[]; failed: any[] }) {
     const name = repo.full_name;
     if (repo.archived || repo.fork) { results.skipped.push({ repository: name, reason: "archived_or_fork" }); return; }
     this.log(`Checking README quality for ${name}`);
@@ -42,7 +42,7 @@ export class ReadmeCuratorAgent extends BaseAgent {
       const readme = await this.githubClient.getReadme(name);
       if (!readme) { needs = true; reason = "missing"; }
       else { [needs, reason] = this.needsImprovement(readme.content); if (!needs) [needs, reason] = await this.isStale(repo); }
-    } catch (e: any) { this.log(`Error checking README in ${name}: ${e?.message ?? e}`, "WARNING"); needs = false; reason = `error: ${e?.name ?? "Error"}`; }
+    } catch (e: any) { this.log(`Error checking README in ${name}: ${e?.message ?? e}`, "ERROR"); results.failed.push({ repository: name, error: String(e?.message ?? e) }); return; }
     if (!needs) { this.log(`README for ${name} is already high-quality.`); results.skipped.push({ repository: name, reason: "already_good" }); return; }
     this.log(`README in ${name} needs improvement because it is ${reason}`);
     const r = await this.createOpencodeTask(name, ReadmeCuratorAgent.instructions(name, reason), `Improve README.md for ${repo.name}`, repo.default_branch);
