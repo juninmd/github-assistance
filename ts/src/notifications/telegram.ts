@@ -45,7 +45,7 @@ export class TelegramNotifier {
   async sendPrNotification(pr: any): Promise<void> {
     const e = TelegramNotifier.escapeHtml;
     let body = pr.body || "Sem descrição.";
-    if (body.length > 300) body = body.slice(0, 297) + "...";
+    if (body.length > 300) body = body.slice(0, TelegramNotifier.safeCut(body, 297)) + "...";
     const text = `🐙 <b>GITHUB ASSISTANCE</b>\n──────────────────────\n🎊 <b>PULL REQUEST MERGEADO!</b>\n\n🏢 <b>Repositório:</b> <code>${e(pr.base.repo.full_name)}</code>\n` +
       `🆔 <b>PR:</b> <code>#${pr.number}</code>\n📌 <b>Título:</b> <b>${e(pr.title)}</b>\n👤 <b>Autor:</b> <code>${e(pr.user.login)}</code>\n\n📖 <b>Descrição:</b>\n<i>${e(body)}</i>\n──────────────────────`;
     await this.sendMessage(text, "HTML", { inline_keyboard: [[{ text: "🔗 Ver PR no GitHub", url: pr.html_url }]] });
