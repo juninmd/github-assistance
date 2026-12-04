@@ -14,5 +14,5 @@ export function reviewerLogins(owner: string, live: string | null = null, appAut
 }
 /** Commit identity for pushes made by the bot (conflict resolution, fixes). */
 export function gitIdentity(login = configuredBotLogin()): { name: string; email: string } {
-  return { name: process.env.GIT_AUTHOR_NAME ?? login, email: process.env.GIT_AUTHOR_EMAIL ?? `${login}@users.noreply.github.com` };
+  return { name: process.env.GIT_AUTHOR_NAME || login, email: process.env.GIT_AUTHOR_EMAIL || `${login}@users.noreply.github.com` };
 }
