@@ -12,7 +12,8 @@ export async function acquirePrLock(gh: GithubClient, pr: PR, now = Date.now()):
   let fresh = pr;
   try { fresh = await gh.getPull(pr.base.repo.full_name, pr.number); } catch { /* use the snapshot */ }
   if (hasBusy(fresh) && now - Date.parse(fresh.updated_at ?? "") < TTL_MS) return false;
-  try { const [ok] = await gh.addLabelToPr(pr, BUSY_LABEL); return ok !== false; } catch { return true; } // labels are best-effort; never block work on them
+  try { await gh.addLabelToPr(pr, BUSY_LABEL); } catch { /* best-effort: a failed label write never blocks work */ }
+  return true;
 }
 export async function releasePrLock(gh: GithubClient, pr: PR): Promise<void> {
   try { await gh.removeLabel(pr, BUSY_LABEL); } catch { /* best-effort */ }
