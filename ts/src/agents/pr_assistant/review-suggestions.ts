@@ -32,11 +32,13 @@ const CODE_START = /^(?:return|if|for|while|const|let|var|await|throw|yield|brea
 /** Labels that belong to code (Default:, Case:, ...), not prose. */
 const CODE_LABELS = new Set(["default", "case", "else", "try", "catch", "finally", "do", "for", "while", "if", "switch", "match", "select", "when", "guard", "label", "public", "private", "protected", "static", "final", "func", "def", "class", "interface", "type", "enum", "namespace", "module", "import", "export", "from", "async", "await", "yield", "return", "throw", "new", "delete", "typeof", "instanceof", "void", "this", "super", "true", "false", "null", "undefined", "none", "self", "cls", "pass", "raise", "except", "with", "as", "global", "nonlocal", "assert", "del", "in", "is", "not", "and", "or", "elif", "endif", "end", "begin", "rescue", "ensure", "unless", "until", "loop", "then", "fi", "done", "esac", "function", "var", "let", "const"]);
 /** "Use: return 1;" → "return 1;", but "Default: return x;" stays (Default is a code label). */
-function stripProseLabels(code: string): string {
+function stripProseLabels(code: string, original: string): string {
+  const origLabel = LABEL.exec(original)?.[2]?.trim().toLowerCase();
   return code.split("\n").map((l) => {
     const m = LABEL.exec(l); if (!m) return l;
     const label = m[2]!.trim().toLowerCase(), rest = m[3]!;
-    return !CODE_LABELS.has(label) && CODE_START.test(rest) ? m[1]! + rest : l;
+    // A key the commented line already has ("Authorization: ...") is a property, not a prose label.
+    return !CODE_LABELS.has(label) && label !== origLabel && CODE_START.test(rest) ? m[1]! + rest : l;
   }).join("\n");
 }
 /** True when every line is a comment or plain prose: pasting that over code would break the file. */
@@ -78,7 +80,7 @@ export function suggestionBlock(f: Finding, original: string | undefined): strin
   if (!suggestionsEnabled() || original === undefined || !quote || /\n/.test(String(f.evidence ?? "").trim())) return "";
   const line = squash(original);
   if (!line || !(line.includes(quote) || quote.includes(line))) return "";
-  let code = stripProseLabels(replacement(f));
+  let code = stripProseLabels(replacement(f), original);
   if (notCode(code, original)) code = versionFix(code, original);
   if (hasProseLine(code)) return "";
   if (!code.trim() || squash(code) === line || code.split("\n").length > MAX_LINES || /^(<{7}|>{7}|={7}|\|{7})( |$)/m.test(code) || notCode(code, original)) return "";
