@@ -2,7 +2,7 @@
 import type { GithubClient, PR } from "./client.ts";
 import { GithubError } from "./client.ts";
 
-const SUGGESTION_RE = /```suggestion[^\r\n]*\r?\n([\s\S]*?)\r?\n```/g;
+const SUGGESTION_RE = /```suggestion[^\r\n]*\r?\n(?:([\s\S]*?)\r?\n)?```/g;
 
 export const normalizeLogin = (l?: string | null) => { let n = (l ?? "").trim().toLowerCase(); if (n.endsWith("[bot]")) n = n.slice(0, -5); return n; };
 
@@ -17,7 +17,7 @@ export function parseSuggestions(comment: any): Sugg[] {
   const line = comment.line;
   if (!Number.isInteger(line) || line <= 0) return [];
   const [start_idx, end_idx] = suggestionIndices(line, comment.start_line);
-  return [...(comment.body ?? "").matchAll(SUGGESTION_RE)].map((m) => ({ start_idx, end_idx, suggestion: m[1], author: comment.user?.login }));
+  return [...(comment.body ?? "").matchAll(SUGGESTION_RE)].map((m) => ({ start_idx, end_idx, suggestion: m[1] ?? "", author: comment.user?.login }));
 }
 
 export function collectSuggestions(comments: any[], bots: Set<string>): Map<string, Sugg[]> {
