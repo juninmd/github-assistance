@@ -36,7 +36,8 @@ export class SeniorDeveloperAgent extends BaseAgent {
 
   /** Each run is bounded to the oldest-updated repositories first. */
   selectDaily(repos: string[]): string[] {
-    const limit = parseInt(process.env.SENIOR_DEVELOPER_DAILY_REPO_LIMIT ?? "5", 10);
+    const parsed = parseInt(process.env.SENIOR_DEVELOPER_DAILY_REPO_LIMIT ?? "", 10);
+    const limit = Number.isNaN(parsed) ? 5 : parsed;
     return limit > 0 ? repos.slice(0, limit) : [];
   }
 
