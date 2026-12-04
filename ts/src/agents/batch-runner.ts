@@ -4,10 +4,10 @@ import { createDefaultOrchestrator, type AgentOrchestrator } from "./orchestrati
 import { AGENTS_WITH_AI } from "./registry.ts";
 import type { Settings } from "../config/settings.ts";
 import { getLogger } from "../utils/logger.ts";
+import { isFailureResult as isFailure } from "./core/failure.ts";
 
 const log = getLogger("batch-runner");
 const MAX_PARALLEL = 10;
-const isFailure = (r: Record<string, any>) => !!r.error || ["failed", "blocked"].includes(r.status);
 const blockedDeps = (o: AgentOrchestrator, a: string, ok: Set<string>) => (o.deps.get(a) ?? []).filter((d) => !ok.has(d));
 
 export type RunOne = (name: string, s: Settings, o: { provider?: string; model?: string }) => Promise<Record<string, any>>;
