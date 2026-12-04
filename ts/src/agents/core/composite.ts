@@ -49,7 +49,12 @@ export abstract class CompositeAgent extends BaseAgent {
   }
 
   async run(): Promise<Result> {
-    if (this.onlyStage) return this.runStage(this.stages.find((s) => s.name === this.onlyStage)!);
+    if (this.onlyStage) {
+      const stage = this.stages.find((s) => s.name === this.onlyStage)!;
+      // Honour the stage toggle; the alias has no earlier results, so stage-dependency checks do not apply.
+      const off = truthy(stage.toggleEnv ? process.env[stage.toggleEnv] : undefined, true) ? null : `${stage.toggleEnv}=false`;
+      return off ? { skipped: off } : this.runStage(stage);
+    }
     const done: Record<string, Result> = {}, skipped: Record<string, string> = {};
     for (const stage of this.stages) {
       const reason = this.skipReason(stage, done);
