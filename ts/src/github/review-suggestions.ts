@@ -36,7 +36,7 @@ export function applySuggestions(content: string, suggestions: Sugg[]): { text: 
   if (lines[lines.length - 1] === "") lines.pop();
   const authors = new Set<string>();
   for (const s of [...suggestions].sort((a, b) => b.start_idx - a.start_idx)) {
-    lines = [...lines.slice(0, s.start_idx), ...s.suggestion.split("\n"), ...lines.slice(s.end_idx)];
+    lines = [...lines.slice(0, s.start_idx), ...(s.suggestion === "" ? [] : s.suggestion.split("\n")), ...lines.slice(s.end_idx)];
     authors.add(s.author);
   }
   // restore the final LF that the split/pop removed, so the diff has no "No newline" marker
