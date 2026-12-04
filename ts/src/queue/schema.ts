@@ -64,7 +64,8 @@ export function connection(path: string): Database {
   const inode = inodeOf(path);
   const hit = cache.get(path);
   if (hit) {
-    if (inode !== null && hit.inode === inode) return hit.db;
+    // ":memory:" has no inode; reopening it would drop every table and row.
+    if (path === ":memory:" || (inode !== null && hit.inode === inode)) return hit.db;
     hit.db.close();
     cache.delete(path);
   }
