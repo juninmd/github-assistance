@@ -38,7 +38,8 @@ export class DependencyManagerAgent extends BaseAgent {
   }
 
   private async detect(repo: any): Promise<Ecosystem[]> {
-    try { return detectEcosystems(rootFilenames(await this.githubClient.getTreePaths(repo.full_name, repo.default_branch))); }
+    // Root listing only: a recursive tree can be truncated and drop root manifests; only root files are needed.
+    try { return detectEcosystems(rootFilenames(((await this.githubClient.listContents(repo.full_name, "")) ?? []).map((c: any) => c.path))); }
     catch (e: any) { this.log(`Could not read tree for ${repo.full_name}: ${e?.message ?? e}`, "WARNING"); return []; }
   }
 

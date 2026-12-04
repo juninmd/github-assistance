@@ -23,7 +23,7 @@ describe("dependency_manager", () => {
       getUserRepos: async () => [{ owner: { login: "me" }, full_name: "me/a" }, { owner: { login: "me" }, full_name: "me/b" }],
       getRateLimit: async () => ({}), get: async () => ({ resources: { core: { remaining: 5000, limit: 5000, reset: 0 } } }),
       getRepo: async (n: string) => ({ full_name: n, name: n.split("/")[1], default_branch: "main" }),
-      getTreePaths: async (n: string) => (n.endsWith("a") ? ["pyproject.toml"] : ["README.md"]),
+      listContents: async (n: string) => (n.endsWith("a") ? [{ path: "pyproject.toml" }] : [{ path: "README.md" }]),
     };
     const a = new DependencyManagerAgent({ ...base(gh), enforceRepositoryAllowlist: false });
     (a as any).enforceRepositoryAllowlist = false;
