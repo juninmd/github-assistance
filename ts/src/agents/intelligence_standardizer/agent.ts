@@ -10,7 +10,7 @@ const CHECKS: Record<string, string> = {
 };
 
 const TITLE_PREFIX = "Standardize ";
-const maxPrs = () => Math.max(0, parseInt(process.env.REPO_STANDARDS_MAX_PRS ?? "", 10) || 5);
+export const maxPrs = () => { const n = parseInt(process.env.REPO_STANDARDS_MAX_PRS ?? "", 10); return Number.isFinite(n) ? Math.max(0, n) : 5; };
 
 export class IntelligenceStandardizerAgent extends BaseAgent {
   constructor(o: AgentOpts) { super("intelligence_standardizer", { ...o, enforceRepositoryAllowlist: true }); }
