@@ -9,6 +9,8 @@ const DECISION_RE = /\b(MERGE|REJECT)\b/gi;
 /** "não mergeia", "nao faça merge", "don't merge", "do not merge", "segura o merge", "aguarde para mergear", "wip". */
 export const OWNER_OBJECTION_RE = /\b(n[ãa]o\s+(mergei?[ae]r?|fa[çc]a\s+(o\s+)?merge|mescl\w*)|don'?t\s+merge|do\s+not\s+merge|segur[ae]\s+(o\s+|esse\s+|este\s+)?(merge|pr)|aguard[ae]\s+(para|pra)\s+merge\w*|wip)\b/i;
 const REVIEWER_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+// Only a re-approval lifts an objection; `/review` or `/hold` must not.
+const VETO_LIFT_RE = /^\s*\/(merge|unhold)\b/i;
 export type CommentDecision = { decision: "merge" | "wait" | "blocked"; reason: string };
 
 /** (decision, reason); decision is null unless the answer has exactly one valid keyword. */
@@ -27,7 +29,7 @@ export async function evaluateCommentsWithLlm(ai: { generate(p: string): Promise
   const isObjection = (c: R) => !isCommand(String(c.body)) && OWNER_OBJECTION_RE.test(String(c.body));
   const lastObjection = mine.map(isObjection).lastIndexOf(true);
   // Only a later owner command lifts the veto; a chatty "ok, valeu" does not.
-  if (lastObjection >= 0 && !mine.slice(lastObjection + 1).some((c) => isCommand(String(c.body)))) return { decision: "blocked", reason: `owner_objection: ${String(mine[lastObjection].body).slice(0, 120)}` };
+  if (lastObjection >= 0 && !mine.slice(lastObjection + 1).some((c) => VETO_LIFT_RE.test(String(c.body)))) return { decision: "blocked", reason: `owner_objection: ${String(mine[lastObjection].body).slice(0, 120)}` };
   let human = comments.filter((c) => c.user && c.body && !isTrusted(c.user.login) && REVIEWER_ASSOCIATIONS.has(c.author_association) && !isBotGenerated(String(c.body)));
   human = human.slice(-10); // window after filtering so outsider floods can't push reviewer objections out
   if (!human.length) return { decision: "merge", reason: "no_human_review" };
