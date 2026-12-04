@@ -46,6 +46,7 @@ export class ProjectCreatorAgent extends BaseAgent {
       this.allowlist.addRepository(full);
       const task = await this.createOpencodeTask(full, instructions, `Initial implementation for ${title}`, "master");
       const roadmapIssues = await this.createRoadmapBacklog(repo, idea.roadmap_features ?? []);
+      if (task.status !== "task_created") { await this.notifyFailed(`opencode task ${task.status}`); return { status: "failed", reason: task.status, repository: full, roadmap_issues: roadmapIssues }; }
       const url = `https://github.com/${full}`;
       await this.notifyCreated(full, projectIdea, url);
       return { status: "task_created", repository: full, idea: projectIdea, pr_url: task.task_url ?? null, repo_url: url, roadmap_issues: roadmapIssues };
