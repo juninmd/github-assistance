@@ -21,10 +21,10 @@ const AGENTS_PROMPT = "You are an AI assistant generating guidelines for an AGEN
 
 if (!["1", "true", "yes", "on"].includes((process.env.ENABLE_AI ?? "false").toLowerCase())) { console.log("Skipping AI documentation generation (ENABLE_AI is false)."); process.exit(0); }
 const token = process.env.GITHUB_TOKEN;
-if (!token) { console.log("Error: GITHUB_TOKEN is not set."); process.exit(0); }
+if (!token) { console.log("Error: GITHUB_TOKEN is not set."); process.exit(1); }
 const gh = new GithubClient(token), owner = (process.env.GITHUB_OWNER ?? "juninmd").trim().toLowerCase();
 const me = await gh.getAuthenticatedLogin();
-if (me.trim().toLowerCase() !== owner) { console.log(`Error: authenticated user '${me}' does not match GITHUB_OWNER '${owner}'.`); process.exit(0); }
+if (me.trim().toLowerCase() !== owner) { console.log(`Error: authenticated user '${me}' does not match GITHUB_OWNER '${owner}'.`); process.exit(1); }
 const repos: any[] = await gh.paginate("/user/repos?affiliation=owner");
 for (const repo of repos) {
   if ((repo.owner?.login ?? repo.full_name.split("/")[0]).toLowerCase() !== owner || repo.archived) continue;
