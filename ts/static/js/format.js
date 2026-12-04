@@ -15,9 +15,12 @@ export const dateTime = (seconds) => (seconds ? dateTimeFormat.format(new Date(s
 export function duration(seconds) {
   if (!seconds || seconds < 1) return "agora";
   if (seconds < 60) return `${Math.round(seconds)} s`;
-  if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} h ${Math.round((seconds % 3600) / 60)} min`;
-  return `${Math.floor(seconds / 86400)} d ${Math.round((seconds % 86400) / 3600)} h`;
+  // Round to whole minutes first, then split from that total so rounding carries upward.
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ${minutes % 60} min`;
+  return `${Math.floor(hours / 24)} d ${hours % 24} h`;
 }
 
 export function ago(seconds, now = Date.now() / 1000) {
