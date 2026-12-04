@@ -9,10 +9,11 @@ import type { GithubClient } from "../../github/client.ts";
 type Log = (m: string, level?: string) => void;
 const git = (args: string[], cwd: string, timeoutMs?: number) => runChecked(["git", ...args], { cwd, timeoutMs });
 
+const repoSlug = (repo: string) => repo.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
+
 export function buildSecurityBranch(repo: string, now = new Date()): string {
-  const slug = repo.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
   const ts = now.toISOString().replace(/[-:T]/g, "").slice(0, 14);
-  return `agent/security-hardening-for-${slug}-${ts}`;
+  return `agent/security-hardening-for-${repoSlug(repo)}-${ts}`;
 }
 
 export async function getRemoteUrl(cloneDir: string): Promise<string> {
@@ -32,6 +33,10 @@ export async function applyAllowlistLocally(gh: GithubClient, repo: string, find
   const content = buildAllowlistToml(existsSync(toml) ? readFileSync(toml, "utf8") : "", findings);
   const branch = buildSecurityBranch(repo), title = `Security hardening for ${repo}`;
   try {
+    // Gitleaks re-reports the same finding until the allowlist merges; one open PR is enough.
+    const prefix = `agent/security-hardening-for-${repoSlug(repo)}-`;
+    const open = (await gh.getPulls(repo, { state: "open" })).find((p) => p.title === `[agent/secret_remover] ${title}` || p.head?.ref?.startsWith(prefix));
+    if (open) { log(`Allowlist PR already open for ${repo}: ${open.html_url ?? open.number}`); return true; }
     writeFileSync(toml, content);
     await git(["checkout", "-b", branch], cloneDir);
     await git(["config", "user.email", "secret-remover@github-assistance"], cloneDir);
