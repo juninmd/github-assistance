@@ -94,7 +94,7 @@ export class OpencodeRunner {
         const [res, err] = await this.safeRun(["opencode", "run", "--model", current, instructions], this.runTimeout, tmp);
         if (err) { lastError = err; lastStatus = err.startsWith("Command timed out") ? "opencode_timeout" : "opencode_unavailable"; this.log(`[${title}] opencode execution error: ${err}`, "WARNING"); }
         else if (res && res.code === 0) { runResult = res; usedModel = current; break; }
-        else { lastError = (res?.stderr || res?.stdout || `opencode returned exit code ${res?.code}`).slice(0, 300); lastStatus = "opencode_failed"; this.log(`[${title}] opencode failed (rc=${res?.code}): ${lastError}`, "WARNING"); }
+        else { lastError = redactSecrets(res?.stderr || res?.stdout || `opencode returned exit code ${res?.code}`).slice(0, 300); lastStatus = "opencode_failed"; this.log(`[${title}] opencode failed (rc=${res?.code}): ${lastError}`, "WARNING"); }
       }
       if (!runResult) { await this.audit("❌", lastStatus, repository, title, lastError.slice(0, 300)); return { status: lastStatus, stderr: lastError.slice(0, 300), model: usedModel }; }
       await run(["git", "add", "-A"], { cwd: tmp });
