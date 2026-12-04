@@ -2,10 +2,11 @@
 import type { GithubClient } from "../../../github/client.ts";
 
 const MAX_COMPETITORS = 5, README_CHARS = 1800, DDG_URL = "https://html.duckduckgo.com/html/";
-const DDG_RESULT = /class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'", "#39": "'" };
 // Single pass: decoding &amp; first would turn "&amp;lt;" into "<".
 const unescapeHtml = (s: string) => s.replace(/&(amp|lt|gt|quot|#x27|#39);/g, (_, e: string) => ENTITIES[e]);
+// Split per result first: a lazy cross-result match would pair a snippet-less title with the next result's snippet.
+const DDG_BLOCK = /(?=class="result__a")/, DDG_TITLE = /class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/, DDG_SNIPPET = /class="result__snippet"[^>]*>([\s\S]*?)<\/a>/;
 const clean = (s: string) => unescapeHtml(s.replace(/<[^>]+>/g, "")).trim();
 type Log = (m: string, level?: string) => void;
 export type Research = { competitors: Record<string, any>[]; web: Record<string, any>[] };
@@ -46,7 +47,10 @@ export class MarketResearcher {
         const res = await this.httpGet(`${DDG_URL}?q=${encodeURIComponent(q)}`, { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(15_000) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const body = await res.text();
-        for (const m of [...body.matchAll(DDG_RESULT)].slice(0, 5)) out.push({ title: clean(m[2]), url: unescapeHtml(m[1]), snippet: clean(m[3]) });
+        for (const block of body.split(DDG_BLOCK).slice(0, 5)) {
+          const t = DDG_TITLE.exec(block), s = DDG_SNIPPET.exec(block);
+          if (t) out.push({ title: clean(t[2]), url: unescapeHtml(t[1]), snippet: s ? clean(s[1]) : "" });
+        }
       } catch (e: any) { this.log(`Web search failed for '${q}': ${e?.message ?? e}`, "WARNING"); }
     }
     return out.slice(0, 8);
