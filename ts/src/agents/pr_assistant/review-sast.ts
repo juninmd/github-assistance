@@ -3,7 +3,7 @@ import { gitleaksEnabled, gitleaksScan } from "../../utils/secret-scan.ts";
 import { sastScan } from "../../utils/sast-scan.ts";
 import { run } from "../../utils/proc.ts";
 import { getLogger } from "../../utils/logger.ts";
-import { parseDiff } from "./review-lines.ts";
+import { diffNewPath, parseDiff } from "./review-lines.ts";
 import { enabled } from "./review-flags.ts";
 import { mkFinding, mkVerdict, REQUEST_CHANGES, type Finding, type ReviewVerdict } from "./review-verdict.ts";
 
@@ -22,8 +22,9 @@ export function addedText(diff: string): AddedText {
   for (const raw of (diff ?? "").split(/\r?\n/)) {
     const h = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
     if (h) { cur = parseInt(h[1]!, 10); continue; }
-    if (raw.startsWith("+++ b/")) { lines = new Map(); out.set(raw.slice(6), lines); continue; }
-    // A bare "+++" guard would skip added lines like "+++i;" and stop cur from advancing.
+    const file = diffNewPath(raw);
+    if (file !== null) { lines = new Map(); out.set(file, lines); continue; }
+    // A bare "+++" guard would skip added lines like "+++i;"; only the /dev/null header is not content.
     if (!cur || !lines || raw === "+++ /dev/null" || raw.startsWith("---") || raw.startsWith("diff --git") || raw.startsWith("index ") || raw.startsWith("\\")) continue;
     if (raw.startsWith("+")) lines.set(cur++, raw.slice(1)); else if (!raw.startsWith("-")) cur++;
   }
