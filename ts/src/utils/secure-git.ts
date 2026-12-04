@@ -20,7 +20,7 @@ const REDACTIONS: [RegExp, string][] = [
   [/(Authorization:\s*(?:Basic|Bearer|token)\s+)\S+/gi, "$1REDACTED"],
   [/(extraheader=)\S+(?:\s+\S+)?/gi, "$1REDACTED"],
   [/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g, "REDACTED"],
-  [/\b(?:sk-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35})/g, "REDACTED"],
+  [/\b(?:sk[-_][A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35})/g, "REDACTED"],
   [/\b\d{8,10}:[A-Za-z0-9_-]{35}\b/g, "REDACTED"],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, "REDACTED"],
   [/((?:api[_-]?key|apikey|token|secret|password|passwd)["']?\s*[=:]\s*)["']?[^\s"',;]{8,}/gi, "$1REDACTED"],
