@@ -35,12 +35,12 @@ async function setupCloneEnvironment(tmp: string, headClone: string): Promise<st
   await runGit(["git", "config", "user.name", who.name], dir);
   return dir;
 }
-const envInt = (name: string, def: number, min: number) => { const n = parseInt(process.env[name] || "", 10); return Number.isNaN(n) ? def : Math.max(min, n || def); };
+const envInt = (name: string, def: number, min: number, zeroOk = false) => { const n = parseInt(process.env[name] || "", 10); return Number.isNaN(n) ? def : Math.max(min, zeroOk ? n : n || def); };
 export const fixTimeout = () => envInt("PIPELINE_FIX_TIMEOUT", DEFAULT_FIX_TIMEOUT, 60);
 export const freeTimeout = () => envInt("PIPELINE_FIX_FREE_TIMEOUT", DEFAULT_FREE_TIMEOUT, 30);
 /** Free opencode models (shuffled), followed by the cloud/auto fallback. */
 export async function fixModels(): Promise<string[]> {
-  const models = (await getFreeOpencodeModels()).slice(0, envInt("PIPELINE_FIX_MAX_FREE_MODELS", 2, 0));
+  const models = (await getFreeOpencodeModels()).slice(0, envInt("PIPELINE_FIX_MAX_FREE_MODELS", 2, 0, true));
   const cloud = cloudModel();
   if (!models.includes(cloud)) models.push(cloud);
   return models;
