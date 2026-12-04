@@ -30,19 +30,25 @@ export function collectSuggestions(comments: any[], bots: Set<string>): Map<stri
   return out;
 }
 
-export function applySuggestions(content: string, suggestions: Sugg[]): { text: string; authors: string[] } {
+export function applySuggestions(content: string, suggestions: Sugg[]): { text: string; authors: string[]; applied: number; dropped: number } {
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   let lines = content.split(/\r?\n/);
   const trailingNewline = content.endsWith("\n");
   if (lines[lines.length - 1] === "") lines.pop();
+  // overlapping ranges would be applied against indices a previous splice already shifted; keep the first
+  const kept: Sugg[] = [];
+  for (const s of [...suggestions].sort((a, b) => a.start_idx - b.start_idx)) {
+    if (kept.some((k) => s.start_idx < k.end_idx && k.start_idx < s.end_idx)) continue;
+    kept.push(s);
+  }
   const authors = new Set<string>();
-  for (const s of [...suggestions].sort((a, b) => b.start_idx - a.start_idx)) {
+  for (const s of kept.sort((a, b) => b.start_idx - a.start_idx)) {
     lines = [...lines.slice(0, s.start_idx), ...(s.suggestion === "" ? [] : s.suggestion.split("\n")), ...lines.slice(s.end_idx)];
     authors.add(s.author);
   }
   // keep the file's own EOL and final newline so the commit only touches the suggested lines
   const text = lines.join(eol) + (trailingNewline && lines.length ? eol : "");
-  return { text, authors: [...authors] };
+  return { text, authors: [...authors], applied: kept.length, dropped: suggestions.length - kept.length };
 }
 
 export async function acceptReviewSuggestions(gh: GithubClient, pr: PR, botUsernames: string[]): Promise<[boolean, string, number]> {
@@ -60,10 +66,11 @@ export async function acceptReviewSuggestions(gh: GithubClient, pr: PR, botUsern
       try {
         const f = await gh.getContents(repo, path, pr.head.ref);
         if (!f) continue;
-        const { text, authors } = applySuggestions(f.content, suggestions);
+        const { text, authors, applied: n, dropped } = applySuggestions(f.content, suggestions);
+        if (dropped) console.log(`Dropped ${dropped} overlapping suggestion(s) for ${path}`);
         const co = authors.map((a) => `Co-authored-by: ${a} <${a}@users.noreply.github.com>`).join("\n");
         await gh.updateFile(repo, path, `Apply suggestion from ${authors.join(", ")}\n\n${co}\n`, text, f.sha, pr.head.ref);
-        applied += suggestions.length;
+        applied += n;
       } catch (e: any) { failed.push(path); console.log(`Error applying suggestion(s) to ${path}: ${e?.message ?? e}`); }
     }
     if (failed.length) return [false, `${failed.length} file(s) failed: ${failed.join(", ")}`, applied];
