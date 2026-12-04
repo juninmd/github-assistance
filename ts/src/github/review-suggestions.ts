@@ -31,6 +31,7 @@ export function collectSuggestions(comments: any[], bots: Set<string>): Map<stri
 }
 
 export function applySuggestions(content: string, suggestions: Sugg[]): { text: string; authors: string[] } {
+  const eol = content.includes("\r\n") ? "\r\n" : "\n";
   let lines = content.split(/\r?\n/);
   const trailingNewline = content.endsWith("\n");
   if (lines[lines.length - 1] === "") lines.pop();
@@ -39,8 +40,8 @@ export function applySuggestions(content: string, suggestions: Sugg[]): { text: 
     lines = [...lines.slice(0, s.start_idx), ...(s.suggestion === "" ? [] : s.suggestion.split("\n")), ...lines.slice(s.end_idx)];
     authors.add(s.author);
   }
-  // restore the final LF that the split/pop removed, so the diff has no "No newline" marker
-  const text = lines.join("\n") + (trailingNewline && lines.length ? "\n" : "");
+  // keep the file's own EOL and final newline so the commit only touches the suggested lines
+  const text = lines.join(eol) + (trailingNewline && lines.length ? eol : "");
   return { text, authors: [...authors] };
 }
 
