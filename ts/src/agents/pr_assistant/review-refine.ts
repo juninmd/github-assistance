@@ -1,5 +1,5 @@
 /** Post-model refinement: ground → verify → decide. Never throws. */
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import type { GithubClient, PR } from "../../github/client.ts";
 import { getLogger } from "../../utils/logger.ts";
@@ -12,10 +12,11 @@ const MAX_FILE_BYTES = 1_000_000;
 
 /** Read a repo file from the clone; null outside the clone, missing, or too big. */
 export function cloneReader(dir: string): ReadFile {
-  const root = resolve(dir);
+  const root = realpathSync(resolve(dir));
   return (path) => {
     try {
-      const full = resolve(root, path);
+      // realpath, not lexical resolve: a symlink in the PR must not point the read outside the clone.
+      const full = realpathSync(resolve(root, path));
       if (!full.startsWith(root + sep) || statSync(full).size > MAX_FILE_BYTES) return null;
       return readFileSync(full, "utf8");
     } catch { return null; }
