@@ -44,8 +44,11 @@ export class JobStore {
     const json = JSON.stringify(payload ?? {});
     const row = db.query("SELECT id, status FROM jobs WHERE kind=? AND key=?").get(kind, key) as any;
     if (row) {
-      if (row.status === "pending" || row.status === "running") {
+      if (row.status === "running") {
         db.query("UPDATE jobs SET payload=?, reprocess_pending=1, updated_at=? WHERE id=?").run(json, now, row.id);
+      } else if (row.status === "pending") {
+        // Not started yet: the queued run will read the fresh payload, so no extra run is needed.
+        db.query("UPDATE jobs SET payload=?, updated_at=? WHERE id=?").run(json, now, row.id);
       } else {
         db.query(
           `UPDATE jobs SET payload=?, status='pending', attempts=0, reprocess_pending=0, last_error=NULL,
