@@ -1,4 +1,5 @@
-import { api, query } from "../api.js";
+import { ApiError, api, query, token } from "../api.js";
+import { promptToken } from "../components/auth.js";
 import { openJob } from "../components/drawer.js";
 import { toast } from "../components/toast.js";
 import { h, icon } from "../dom.js";
@@ -7,6 +8,19 @@ import { STATUS, jobState, statusBadge } from "../status.js";
 
 const PAGE = 25;
 const FILTERS = ["pending", "running", "succeeded", "blocked"];
+
+// User-triggered loads must not reject unhandled: a 401 asks for the token and retries, other errors show a toast.
+async function guarded(action) {
+  try {
+    await action();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) {
+      await promptToken(token.get() ? "Token inválido. Tente novamente." : "");
+      return guarded(action);
+    }
+    toast(`Não foi possível atualizar: ${error.message}`);
+  }
+}
 
 export function createJobs(root) {
   const state = { status: null, q: "", offset: 0 };
@@ -29,7 +43,7 @@ export function createJobs(root) {
   const search = h("input", { type: "search", placeholder: "Buscar PR (owner/repo#123) — tecla /", "aria-label": "Buscar PR" });
   search.addEventListener("input", () => {
     clearTimeout(debounce);
-    debounce = setTimeout(() => { state.q = search.value.trim(); state.offset = 0; load(); }, 250);
+    debounce = setTimeout(() => { state.q = search.value.trim(); state.offset = 0; loadFromUser(); }, 250);
   });
   const body = h("tbody");
   const table = h("table", { class: "table" },
@@ -52,13 +66,17 @@ export function createJobs(root) {
 
   function page(direction) {
     state.offset = Math.max(0, state.offset + direction * PAGE);
-    load();
+    loadFromUser();
+  }
+
+  function loadFromUser() {
+    return guarded(load);
   }
 
   function paintChips(totals = {}) {
     const all = Object.values(totals).reduce((sum, value) => sum + value, 0);
     const chip = (key, label, count) => h("button", { class: "chip", type: "button", "aria-pressed": String(state.status === key),
-      onclick: () => { state.status = key; state.offset = 0; load(); } }, label, h("span", { class: "count", text: num(count) }));
+      onclick: () => { state.status = key; state.offset = 0; loadFromUser(); } }, label, h("span", { class: "count", text: num(count) }));
     chips.replaceChildren(chip(null, "Todos", all), ...FILTERS.map((key) => chip(key, STATUS[key].label, totals[key] ?? 0)));
   }
 
