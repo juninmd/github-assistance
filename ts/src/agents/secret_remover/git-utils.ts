@@ -19,8 +19,11 @@ export async function getRemoteUrl(cloneDir: string): Promise<string> {
   try { const r = await run(["git", "remote", "get-url", "origin"], { cwd: cloneDir, timeoutMs: 10_000 }); return r.code === 0 ? r.stdout.trim() : ""; } catch { return ""; }
 }
 
+// gitleaks reads allowlist paths as regexes; a literal file name must be escaped to match itself.
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 export function buildAllowlistToml(existing: string, findings: Record<string, any>[]): string {
-  const blocks = findings.map((f) => ["[[allowlist]]", `description = ${JSON.stringify(`False positive: ${f.rule_id} in ${f.file}`)}`, `rules = [${JSON.stringify(f.rule_id)}]`, `paths = [${JSON.stringify(f.file)}]`].join("\n"));
+  const blocks = findings.map((f) => ["[[allowlist]]", `description = ${JSON.stringify(`False positive: ${f.rule_id} in ${f.file}`)}`, `rules = [${JSON.stringify(f.rule_id)}]`, `paths = [${JSON.stringify(`^${escapeRegex(f.file)}$`)}]`].join("\n"));
   return (existing.trimEnd() + "\n\n" + blocks.join("\n\n")).trim() + "\n";
 }
 
