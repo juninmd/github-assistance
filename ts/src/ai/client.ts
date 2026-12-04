@@ -67,7 +67,7 @@ export abstract class AIClient {
       `código ruim ou inseguro, rejeição ou desistência por parte de um autor autorizado.\n\nComentários:\n${comments}\n\n` +
       'Responda EXATAMENTE no formato JSON:\n{"should_close": true, "reason": "motivo sucinto em português"}\nor\n{"should_close": false, "reason": ""}');
     const d = extractJsonObject(text);
-    if (d) return [Boolean(d.should_close), String(d.reason ?? "")];
+    if (d) return [d.should_close === true, String(d.reason ?? "")];
     if (text.toLowerCase().includes("true")) return [true, "Identificado motivo para fechamento (parsing fallback)"];
     return [false, ""];
   }
