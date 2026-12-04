@@ -10,7 +10,8 @@ export class ApiError extends Error {
 
 export const token = {
   get() {
-    try { return sessionStorage.getItem(TOKEN_KEY) ?? ""; } catch { return this.memory ?? ""; }
+    // Writes can fail while reads succeed; the memory copy is then the only token.
+    try { return sessionStorage.getItem(TOKEN_KEY) || this.memory || ""; } catch { return this.memory ?? ""; }
   },
   set(value) {
     this.memory = value;
