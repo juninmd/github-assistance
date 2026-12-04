@@ -47,7 +47,7 @@ export class ProjectCreatorAgent extends BaseAgent {
       const roadmapIssues = await this.createRoadmapBacklog(repo, idea.roadmap_features ?? []);
       const url = `https://github.com/${full}`;
       await this.notifyCreated(full, projectIdea, url);
-      return { status: "task_created", repository: full, idea: projectIdea, pr_url: task.pr_url ?? null, repo_url: url, roadmap_issues: roadmapIssues };
+      return { status: "task_created", repository: full, idea: projectIdea, pr_url: task.task_url ?? null, repo_url: url, roadmap_issues: roadmapIssues };
     } catch (e: any) { this.log(`Project Creator failed: ${e?.message ?? e}`, "ERROR"); await this.notifyFailed(String(e?.message ?? e)); return { status: "failed" }; }
   }
 

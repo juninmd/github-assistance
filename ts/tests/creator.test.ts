@@ -80,7 +80,7 @@ describe("project_creator agent", () => {
     const diverge = { candidates: [{ repository_name: "zebra-quartz" }] }, scores = { scores: [{ index: 0, novelty: 5, utility: 5, fit: 5, feasibility: 5, distinctiveness: 5 }] };
     const ai: any = { generate: async (p: string) => JSON.stringify(p.includes("skeptical") ? scores : p.includes("principal engineer") ? goodSpec() : p.includes("search queries") ? { queries: [] } : diverge) };
     const a = new ProjectCreatorAgent({ githubClient: gh, allowlist: new RepositoryAllowlist(join(dir, "a.json")), telegram: { sendMessage: async () => true } as any, aiClient: ai, rng: seeded(5), targetOwner: "me" } as any);
-    a.loadTaskInstructions = () => "instr"; (a as any).getRepositoryInfo = async () => ({ default_branch: "master" }); (a as any).createOpencodeTask = async () => ({ pr_url: "pu" });
+    a.loadTaskInstructions = () => "instr"; (a as any).getRepositoryInfo = async () => ({ default_branch: "master" }); (a as any).createOpencodeTask = async () => ({ status: "task_created", task_url: "pu" });
     return { a, calls, issues };
   };
   test("happy path creates repo, opencode task, roadmap issues", async () => {
