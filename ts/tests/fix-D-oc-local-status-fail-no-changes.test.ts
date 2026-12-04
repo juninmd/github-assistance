@@ -7,19 +7,24 @@ const realRun = (cmd: string[], o: { cwd?: string } = {}) => {
   return { code: p.exitCode ?? 1, stdout: p.stdout.toString(), stderr: p.stderr.toString(), timedOut: false };
 };
 
+// Captured before mock.module: the namespace object is mutated by the mock, so read the
+// original functions once (a call-time `proc.run` would recurse into the mock).
+const realProcRun = proc.run;
+const realProcRunChecked = proc.runChecked;
+
 // The mock is process-wide: delegate to the real proc unless this test is running, so the
 // remaining suites keep the timeout/kill semantics they assert on.
 let active = false;
 let failStatus = false;
 mock.module("../src/utils/proc.ts", () => ({
   run: async (cmd: string[], o: any = {}) => {
-    if (!active) return proc.run(cmd, o);
+    if (!active) return realProcRun(cmd, o);
     if (failStatus && cmd[0] === "git" && cmd[1] === "status") return { code: 128, stdout: "", stderr: "fatal: not a git repository", timedOut: false };
     if (cmd.includes("clone")) return realRun(["git", "init", "-q", cmd[cmd.length - 1]], {});
     if (cmd[0] === "opencode" || cmd.includes("--model")) return { code: 0, stdout: "", stderr: "", timedOut: false };
     return realRun(cmd, o);
   },
-  runChecked: proc.runChecked,
+  runChecked: realProcRunChecked,
 }));
 
 const { runOpencodeTask } = await import("../src/agents/opencode/local.ts");
