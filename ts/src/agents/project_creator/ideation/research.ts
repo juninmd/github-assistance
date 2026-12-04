@@ -3,7 +3,9 @@ import type { GithubClient } from "../../../github/client.ts";
 
 const MAX_COMPETITORS = 5, README_CHARS = 1800, DDG_URL = "https://html.duckduckgo.com/html/";
 const DDG_RESULT = /class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
-const unescapeHtml = (s: string) => s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'");
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'", "#39": "'" };
+// Single pass: decoding &amp; first would turn "&amp;lt;" into "<".
+const unescapeHtml = (s: string) => s.replace(/&(amp|lt|gt|quot|#x27|#39);/g, (_, e: string) => ENTITIES[e]);
 const clean = (s: string) => unescapeHtml(s.replace(/<[^>]+>/g, "")).trim();
 type Log = (m: string, level?: string) => void;
 export type Research = { competitors: Record<string, any>[]; web: Record<string, any>[] };
