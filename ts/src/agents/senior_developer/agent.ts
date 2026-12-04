@@ -73,7 +73,11 @@ export class SeniorDeveloperAgent extends BaseAgent {
     for (const [analyze, create, key, flag] of ANALYSIS_METHODS) {
       try {
         const analysis = await this.analyzer[analyze](repo);
-        if (analysis[flag] === true) results[key].push({ repository: repo, opencode: await this.taskCreator[create](repo, analysis) });
+        if (analysis[flag] !== true) continue;
+        const opencode = await this.taskCreator[create](repo, analysis);
+        // opencode reports no_changes, opencode_failed, push_blocked_secret, pr_already_open etc. without throwing
+        if (opencode?.status === "task_created") results[key].push({ repository: repo, opencode });
+        else this.log(`${create} for ${repo} did not create a task: ${opencode?.status ?? "unknown"}`, "WARNING");
       } catch (e: any) { this.log(`${analyze} failed for ${repo}: ${e?.message ?? e}`, "WARNING"); } // one bad analyzer must not skip the rest
     }
   }
