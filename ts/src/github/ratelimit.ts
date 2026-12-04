@@ -37,7 +37,7 @@ export class GitHubRateLimiter {
       if (used <= this.budget) return;
       ttl = await this.client.ttl(this.key);
     } catch { this.disable(); return; }
-    if (ttl > 0 && ttl <= this.maxWait) { await this.sleep(ttl * 1000); return; }
+    if (ttl >= 0 && ttl <= this.maxWait) { await this.sleep(ttl * 1000); return; }
     throw new GitHubRateBudgetExhausted(`GitHub rate budget ${this.budget}/window exhausted; resets in ~${ttl}s`);
   }
 
