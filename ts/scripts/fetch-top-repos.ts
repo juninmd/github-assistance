@@ -3,6 +3,7 @@
  *  Uso: bun scripts/fetch-top-repos.ts --user NOME [--top 30] [--out ../config/repositories.json] [--replace] */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { listUserRepos } from "./repo-listing.ts";
 
 const { values: a } = parseArgs({ options: { user: { type: "string", short: "u" }, top: { type: "string", short: "n", default: "30" }, out: { type: "string", default: "../config/repositories.json" }, replace: { type: "boolean", default: false } } });
 if (!a.user) { console.error("--user é obrigatório"); process.exit(2); }
@@ -25,8 +26,8 @@ async function contributions(url: string | null | undefined): Promise<number> {
   return total;
 }
 console.log(`Fetching repos list for ${a.user}...`);
-const { body: repos } = await get(`https://api.github.com/users/${a.user}/repos?per_page=100`);
-if (!Array.isArray(repos)) { console.error("Unexpected response for repo list"); process.exit(1); }
+const repos = await listUserRepos(a.user, get);
+if (!repos) { console.error("Unexpected response for repo list"); process.exit(1); }
 const results: { full_name: string; commits: number }[] = [];
 for (const [i, r] of repos.entries()) {
   console.log(`[${i + 1}/${repos.length}] ${r.full_name}: fetching contributors...`);
