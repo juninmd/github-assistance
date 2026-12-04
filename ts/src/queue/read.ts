@@ -29,7 +29,7 @@ export function listJobs(path: string, f: Filters & { limit?: number; offset?: n
 }
 
 export function countJobs(path: string, f: Filters = {}): number {
-  const [w, p] = where(f, ["status", "kind", "repo"]);
+  const [w, p] = where(f, ["status", "kind", "repo", "key"]);
   const row = connection(path).query(`SELECT COUNT(*) AS n FROM jobs${w}`).get(...p) as any;
   return row.n;
 }
