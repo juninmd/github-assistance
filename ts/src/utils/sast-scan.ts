@@ -1,7 +1,7 @@
 /** trufflehog / trivy / semgrep as extra push-guard layers. Fail-open; only findings in changed files block. */
 import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { run } from "./proc.ts";
 import type { Finding } from "./secret-scan.ts";
 
@@ -23,7 +23,7 @@ export async function changedFiles(root: string): Promise<Set<string> | null> {
   return new Set(r.stdout.split("\0").filter((e) => e.length > 3).map((e) => e.slice(3).trim()));
 }
 
-const rel = (p: string, root: string) => { const r = relative(resolve(root), resolve(p)); return (r.startsWith("..") ? p : r).replace(/\\/g, "/"); };
+const rel = (p: string, root: string) => { const r = relative(resolve(root), resolve(p)); return (r === ".." || r.startsWith(`..${sep}`) ? p : r).replace(/\\/g, "/"); };
 
 export function parseTrufflehog(raw: string, root: string): F[] {
   const out: F[] = [];
