@@ -40,10 +40,10 @@ export class DependencyManagerAgent extends BaseAgent {
     else results.failed.push({ repository: name, error: r.error ?? r.status });
   }
 
+  // Root listing only: a recursive tree can be truncated and drop root manifests. Errors
+  // propagate so run() records the repo in failed[]; only an empty listing means no dependencies.
   private async detect(repo: any): Promise<Ecosystem[]> {
-    // Root listing only: a recursive tree can be truncated and drop root manifests; only root files are needed.
-    try { return detectEcosystems(rootFilenames(((await this.githubClient.listContents(repo.full_name, "")) ?? []).map((c: any) => c.path))); }
-    catch (e: any) { this.log(`Could not read tree for ${repo.full_name}: ${e?.message ?? e}`, "WARNING"); return []; }
+    return detectEcosystems(rootFilenames(((await this.githubClient.listContents(repo.full_name, "")) ?? []).map((c: any) => c.path)));
   }
 
   static buildInstructions(ecos: Ecosystem[]): string {
