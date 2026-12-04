@@ -6,6 +6,8 @@ import { settingsFromEnv } from "../src/config/settings.ts";
 import { GithubClient } from "../src/github/client.ts";
 
 const s = await settingsFromEnv(), gh = new GithubClient(s.githubToken), repos = new RepositoryAllowlist(s.repositoryAllowlistPath).listRepositories();
+// Exit non-zero so a wrapping job cannot report success for an empty allowlist.
+if (repos.length === 0) { console.error("No repositories in the allowlist; nothing to check."); process.exit(1); }
 console.log(`Detecting dependency ecosystems for ${repos.length} allowlisted repositories\n`);
 let actionable = 0;
 for (const name of repos) {

@@ -6,6 +6,8 @@ import { settingsFromEnv } from "../src/config/settings.ts";
 import { GithubClient } from "../src/github/client.ts";
 
 const s = await settingsFromEnv(), gh = new GithubClient(s.githubToken), repos = new RepositoryAllowlist(s.repositoryAllowlistPath).listRepositories();
+// Exit non-zero so a wrapping job cannot report success for an empty allowlist.
+if (repos.length === 0) { console.error("No repositories in the allowlist; nothing to score."); process.exit(1); }
 console.log(`Scoring READMEs for ${repos.length} repositories (min score ${DEFAULT_MIN_SCORE})\n`);
 let below = 0;
 for (const name of repos) {
