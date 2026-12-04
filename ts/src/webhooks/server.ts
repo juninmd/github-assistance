@@ -2,7 +2,7 @@
 import { explainPr } from "../insight/explain.ts";
 import { join, normalize, resolve, sep } from "node:path";
 import { timingSafeEqual } from "node:crypto";
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 import { fleetStatus } from "../agents/fleet.ts";
 import { Priorities } from "../config/priorities.ts";
 import { settingsFromEnv, type Settings } from "../config/settings.ts";
@@ -29,6 +29,8 @@ const SECURITY_HEADERS = {
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
   Response.json(data, { status, headers });
 const err = (status: number, detail: string, headers: Record<string, string> = {}) => json({ detail }, status, headers);
+// Directories pass existsSync but cannot be streamed; only regular files are served.
+const isRegularFile = (path: string) => { try { return statSync(path).isFile(); } catch { return false; } };
 
 function intParam(u: URL, name: string, d: number, min: number, max: number): number | null {
   const raw = u.searchParams.get(name);
@@ -138,7 +140,7 @@ export function createApp(config: Settings): App {
     try { rel = normalize(decodeURIComponent(pathname.replace(/^\/dashboard\/?/, ""))) || "index.html"; } catch { return err(404, "not found"); }
     if (rel.endsWith("/") || rel === ".") rel = join(rel, "index.html");
     const file = resolve(STATIC_DIR, rel);
-    if (!(file === STATIC_DIR || file.startsWith(STATIC_DIR + sep)) || !existsSync(file)) return err(404, "not found");
+    if (!(file === STATIC_DIR || file.startsWith(STATIC_DIR + sep)) || !isRegularFile(file)) return err(404, "not found");
     return new Response(Bun.file(file), { headers: SECURITY_HEADERS });
   }
 
