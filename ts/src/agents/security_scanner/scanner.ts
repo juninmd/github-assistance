@@ -63,6 +63,7 @@ export async function scanRepository(repo: string, defaultBranch: string, log: L
     const g = await run([gitleaksBin, "detect", "--source", cloneDir, "--report-path", report, "--report-format", "json"], { timeoutMs: 300_000 });
     if (g.timedOut) { result.error = "Scan timeout exceeded"; return result; }
     if (g.code !== 0 && g.code !== 1) { result.error = `Gitleaks scan failed with exit code ${g.code}`; return result; }
+    if (g.code === 1 && !existsSync(report)) { result.error = "Gitleaks reported findings but wrote no report"; return result; }
     if (existsSync(report)) {
       try { const findings = JSON.parse(readFileSync(report, "utf8")); stripClonePrefix(findings, cloneDir); result.findings = sanitizeFindings(findings); }
       catch (e: any) { result.error = `Failed to parse gitleaks report: ${e?.message ?? e}`; return result; }
