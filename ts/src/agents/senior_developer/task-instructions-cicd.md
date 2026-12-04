@@ -12,52 +12,11 @@
 > `workflow_call`, repository/webhook events). If a job must run periodically,
 > delegate it to the central orchestrator instead of adding cron here.
 
-### 1. GitHub Actions Workflow
-Create `.github/workflows/ci.yml` with:
-
-```yaml
-name: CI/CD Pipeline
-
-on:
-  push:
-    branches: [ main, develop ]
-  pull_request:
-    branches: [ main ]
-
-jobs:
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run Linter
-        run: # Add language-specific linter
-
-  test:
-    runs-on: ubuntu-latest
-    needs: lint
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run Tests
-        run: # Add test command
-      - name: Upload Coverage
-        uses: codecov/codecov-action@v3
-
-  build:
-    runs-on: ubuntu-latest
-    needs: test
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build
-        run: # Add build command
-
-  deploy:
-    runs-on: ubuntu-latest
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    steps:
-      - name: Deploy
-        run: # Add deployment command
-```
+### 1. Pipeline Documentation and Configuration
+Do not create or modify any file under `.github/workflows/`. Improve the existing
+pipeline documentation and configuration instead: document the lint, test, build and
+deploy steps the project already has (README / CONTRIBUTING), and fix gaps in
+existing config (lint, test, build scripts) that the identified improvements point to.
 
 ### 2. Testing Requirements
 - [ ] Minimum 80% code coverage
@@ -126,4 +85,4 @@ jobs:
 - All quality gates enforced
 - PR with detailed description of pipeline
 
-Create a comprehensive PR with the complete CI/CD setup.
+Open a PR with the pipeline documentation and configuration improvements.
