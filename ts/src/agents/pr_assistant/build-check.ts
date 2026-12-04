@@ -22,8 +22,9 @@ export function detectCommands(cloneDir: string): [string, string[]][] {
   if (isFile(f("go.mod")) && Bun.which("go")) cmds.push(["go build", ["go", "build", "./..."]]);
   if (isFile(f("Cargo.toml")) && Bun.which("cargo")) cmds.push(["cargo check", ["cargo", "check", "--quiet"]]);
   if (isFile(f("package.json")) && isDir(f("node_modules")) && Bun.which("npm")) {
-    const text = readFileSync(f("package.json"), "utf8");
-    for (const script of ["build", "test"]) if (text.includes(`"${script}"`)) { cmds.push([`npm ${script}`, ["npm", "run", script, "--silent"]]); break; }
+    let scripts: object = {};
+    try { scripts = JSON.parse(readFileSync(f("package.json"), "utf8")).scripts ?? {}; } catch { /* malformed package.json: no npm check */ }
+    for (const script of ["build", "test"]) if (Object.hasOwn(scripts, script)) { cmds.push([`npm ${script}`, ["npm", "run", script, "--silent"]]); break; }
   }
   const py = pythonBin();
   if (py && isDir(f("tests")) && (isFile(f("pyproject.toml")) || isFile(f("pytest.ini")))) cmds.push(["pytest", [py, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider"]]);
