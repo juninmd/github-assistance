@@ -80,13 +80,13 @@ async function project(npmScript: string) {
 }
 test("build check: off, nothing runnable, failing, passing, env skip, artifacts removed", async () => {
   const empty = tmp(); await Bun.spawn(["git", "init", "-q", empty]).exited;
-  process.env.PR_FIX_VALIDATE = "off"; expect(await runProjectChecks(empty)).toEqual([true, "build gate off"]);
+  process.env.PR_FIX_VALIDATE = "off"; expect(await runProjectChecks(empty, process.env)).toEqual([true, "build gate off"]);
   delete process.env.PR_FIX_VALIDATE;
-  const [ok0, m0] = await runProjectChecks(empty); expect(ok0).toBe(true); expect(m0).toContain("skipped");
-  let p = await project("echo boom; exit 1"); let [ok, msg] = await runProjectChecks(p); expect(ok).toBe(false); expect(msg).toStartWith("npm test failed");
-  p = await project("exit 0"); [ok, msg] = await runProjectChecks(p); expect(ok).toBe(true); expect(msg).toContain("passed: npm test");
-  p = await project("echo 'sh: 1: vite: not found' ; echo 'command not found' ; exit 1"); [ok, msg] = await runProjectChecks(p); expect(ok).toBe(true); expect(msg).toContain("env");
-  p = await project("echo 1 > out.bin"); [ok] = await runProjectChecks(p); expect(ok).toBe(true); expect(existsSync(join(p, "out.bin"))).toBe(false);
+  const [ok0, m0] = await runProjectChecks(empty, process.env); expect(ok0).toBe(true); expect(m0).toContain("skipped");
+  let p = await project("echo boom; exit 1"); let [ok, msg] = await runProjectChecks(p, process.env); expect(ok).toBe(false); expect(msg).toStartWith("npm test failed");
+  p = await project("exit 0"); [ok, msg] = await runProjectChecks(p, process.env); expect(ok).toBe(true); expect(msg).toContain("passed: npm test");
+  p = await project("echo 'sh: 1: vite: not found' ; echo 'command not found' ; exit 1"); [ok, msg] = await runProjectChecks(p, process.env); expect(ok).toBe(true); expect(msg).toContain("env");
+  p = await project("echo 1 > out.bin"); [ok] = await runProjectChecks(p, process.env); expect(ok).toBe(true); expect(existsSync(join(p, "out.bin"))).toBe(false);
 });
 test("build check: detects go and cargo when tools exist", () => {
   const dir = tmp(), bin = tmp();
