@@ -85,7 +85,7 @@ export function createApp(config: Settings): App {
     if (path === "/jobs/reprocess-errored" && method === "POST") {
       const limit = intParam(url, "limit", 100, 1, 500);
       if (limit === null) return fail(422, "invalid limit");
-      const jobs = store.jobs.list({ status: "blocked", limit }).filter((j) => j.last_error);
+      const jobs = store.jobs.list({ status: "blocked", errored: true, limit });
       const requeued = jobs.filter((j) => store.jobs.reprocess(j.kind, j.key)).length;
       log.info("Admin bulk reprocess", { found: jobs.length, requeued });
       return ok({ requeued, found: jobs.length });

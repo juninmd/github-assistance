@@ -2,7 +2,7 @@
 import { connection, rowToJob, type Job } from "./schema.ts";
 
 const EQ = ["status", "kind", "repo", "key"] as const;
-export type Filters = { status?: string; kind?: string; repo?: string; key?: string; search?: string };
+export type Filters = { status?: string; kind?: string; repo?: string; key?: string; search?: string; errored?: boolean };
 
 function where(f: Filters, cols: readonly string[] = EQ): [string, any[]] {
   const clauses: string[] = [];
@@ -12,6 +12,7 @@ function where(f: Filters, cols: readonly string[] = EQ): [string, any[]] {
     if (v) { clauses.push(`${c}=?`); params.push(v); }
   }
   if (f.search) { clauses.push("instr(lower(key), lower(?)) > 0"); params.push(f.search); }
+  if (f.errored) clauses.push("last_error IS NOT NULL"); // before LIMIT so pages hold only errored rows
   return [clauses.length ? " WHERE " + clauses.join(" AND ") : "", params];
 }
 
