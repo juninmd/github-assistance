@@ -44,12 +44,20 @@ export async function applyAllowlistLocally(gh: GithubClient, repo: string, find
   } catch (e: any) { log(`Failed to apply allowlist for ${repo}: git command failed`, "WARNING"); return false; }
 }
 
+/** filter-repo and `push --all` only see local branches; a single-branch clone holds just the default one. */
+export async function fetchAllBranchesLocally(cloneDir: string): Promise<void> {
+  // A checked-out branch cannot be fetch-updated, so detach first; file contents are unchanged.
+  await git(["checkout", "--detach"], cloneDir, 30_000);
+  await git(["fetch", "origin", "+refs/heads/*:refs/heads/*", "--tags"], cloneDir, 120_000);
+}
+
 export async function removeSecretFromHistory(repo: string, finding: Record<string, any>, cloneDir: string, log: Log, token?: string): Promise<boolean> {
   const file = finding.file ?? "";
   if (!file) { log(`Cannot remove secret: missing file path for ${repo}`, "ERROR"); return false; }
   const remote = await getRemoteUrl(cloneDir);
   if (!remote) { log(`Cannot remove secret: no remote URL for ${repo}`, "ERROR"); return false; }
   try {
+    await fetchAllBranchesLocally(cloneDir);
     const r = await run(["git-filter-repo", "--path", file, "--invert-paths", "--force"], { cwd: cloneDir, timeoutMs: 300_000 });
     if (r.timedOut) { log(`Timeout removing secret from ${repo}/${file}`, "ERROR"); return false; }
     if (r.code !== 0) { log(`git-filter-repo failed for ${repo}/${file}`, "ERROR"); return false; }
