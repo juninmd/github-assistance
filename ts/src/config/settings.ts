@@ -77,7 +77,7 @@ export async function settingsFromEnv(env: Env = process.env): Promise<Settings>
   for (const s of AGENT_CATALOG) if (s.toggleEnv) enabled[s.name] = parseBool(env[s.toggleEnv], true);
   const pi = (n: string, d: number) => parsePositiveInt(env[n], d, n);
   return {
-    githubToken: token, githubOwner: env.GITHUB_OWNER ?? "juninmd",
+    githubToken: token, githubOwner: env.GITHUB_OWNER?.trim() || "juninmd",
     enabled, enableAi, repositoryAllowlistPath: env.REPOSITORY_ALLOWLIST_PATH ?? "config/repositories.json",
     agentRunIntervalHours: pi("AGENT_RUN_INTERVAL_HOURS", 24),
     geminiApiKey: env.GEMINI_API_KEY ?? null, openaiApiKey: env.OPENAI_API_KEY ?? null, litellmApiKey: env.LITELLM_API_KEY ?? null,
