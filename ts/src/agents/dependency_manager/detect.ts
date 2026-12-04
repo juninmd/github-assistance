@@ -1,6 +1,6 @@
 /** Detect a repository's dependency ecosystems from its tracked files (pure, no GitHub access). */
 const SPECS: [string, string[], string[], string, string][] = [
-  ["node", ["package.json"], ["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb"], "npm audit --json (ou pnpm audit / yarn audit)", "npm outdated (ou pnpm outdated / yarn outdated)"],
+  ["node", ["package.json"], ["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"], "npm audit --json (ou pnpm audit / yarn audit)", "npm outdated (ou pnpm outdated / yarn outdated)"],
   ["python", ["pyproject.toml", "requirements.txt", "setup.py", "Pipfile"], ["uv.lock", "poetry.lock", "Pipfile.lock"], "pip-audit / osv-scanner", "uv pip list --outdated (ou pip list --outdated)"],
   ["go", ["go.mod"], ["go.sum"], "govulncheck", "go list -u -m all"],
   ["rust", ["Cargo.toml"], ["Cargo.lock"], "cargo audit", "cargo outdated"],
