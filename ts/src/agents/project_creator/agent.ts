@@ -2,7 +2,7 @@
 import { BaseAgent } from "../base-agent.ts";
 import { makeAi, type AgentOpts } from "../agent-types.ts";
 import type { AIClient } from "../../ai/client.ts";
-import { assignOwner, ensureLabel, ROADMAP_LABEL } from "../core/utils.ts";
+import { assignOwner, buildOriginMetadata, ensureLabel, ROADMAP_LABEL } from "../core/utils.ts";
 import { GithubError } from "../../github/client.ts";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
 import { IdeationPipeline } from "./ideation/pipeline.ts";
@@ -17,10 +17,11 @@ const AUTONOMOUS_NOTICE = "| 🤖 Criado de forma autônoma pelo agente github-a
 const esc = TelegramNotifier.escapeHtml;
 
 export class ProjectCreatorAgent extends BaseAgent {
-  aiClient: AIClient | null; private rng?: Rng;
+  aiClient: AIClient | null; aiModel: string; private rng?: Rng;
   constructor(o: AgentOpts) {
     super("project_creator", { ...o, enforceRepositoryAllowlist: true });
     this.aiClient = o.aiClient !== undefined ? o.aiClient : makeAi({ provider: o.ai?.provider ?? "litellm", model: o.ai?.model ?? "cloud/auto", config: o.ai?.config }).client;
+    this.aiModel = o.ai?.model ?? "cloud/auto";
     this.rng = o.rng;
   }
   get persona() { return this.getInstructionsSection("## Persona"); }
@@ -47,7 +48,7 @@ export class ProjectCreatorAgent extends BaseAgent {
       const roadmapIssues = await this.createRoadmapBacklog(repo, idea.roadmap_features ?? []);
       const url = `https://github.com/${full}`;
       await this.notifyCreated(full, projectIdea, url);
-      return { status: "task_created", repository: full, idea: projectIdea, pr_url: task.pr_url ?? null, repo_url: url, roadmap_issues: roadmapIssues };
+      return { status: "task_created", repository: full, idea: projectIdea, pr_url: task.task_url ?? null, repo_url: url, roadmap_issues: roadmapIssues };
     } catch (e: any) { this.log(`Project Creator failed: ${e?.message ?? e}`, "ERROR"); await this.notifyFailed(String(e?.message ?? e)); return { status: "failed" }; }
   }
 
@@ -112,7 +113,7 @@ export class ProjectCreatorAgent extends BaseAgent {
       try {
         const issue = await this.githubClient.createIssue(full, {
           title: title.slice(0, 250), labels: [ROADMAP_LABEL],
-          body: `## Objective\n${objective}\n\n${SKILLS_DIRECTIVE}\n\n${AUTONOMOUS_NOTICE}\n\nPart of the initial roadmap for this project. When implementing, keep the change scoped to this item, open a PR, and include \`Closes #<this issue's number>\` in the PR description so this issue closes automatically on merge.`,
+          body: `## Objective\n${objective}\n\n${SKILLS_DIRECTIVE}\n\n${AUTONOMOUS_NOTICE}\n\nPart of the initial roadmap for this project. When implementing, keep the change scoped to this item, open a PR, and include \`Closes #<this issue's number>\` in the PR description so this issue closes automatically on merge.\n\n${buildOriginMetadata(this.name, this.aiModel)}`,
         });
         await assignOwner(this.githubClient, issue, this.targetOwner, this.log);
         urls.push(issue.html_url);
