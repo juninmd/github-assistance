@@ -38,7 +38,7 @@ describe("readme_curator", () => {
     const good = `# P\n\n${"Description sentence here. ".repeat(6)}\n[![b](https://img.shields.io/x.svg)](u)\n## Install\n## Usage\n## Config\n## Contributing\n## License\n![x](y.png)\n`;
     const gh: any = { getUserRepos: async () => [repo("me/old")], getRepo: async () => repo("me/old"), get: async () => ({ resources: { core: { remaining: 5000, limit: 5000, reset: 0 } } }),
       getReadme: async () => ({ path: "README.md", content: good }), getPathCommits: async () => [{ commit: { committer: { date: "2020-01-01T00:00:00Z" } } }] };
-    const a = new ReadmeCuratorAgent(base(gh)); a.createOpencodeTask = async () => ({ task_url: "u", status: "ok" });
+    const a = new ReadmeCuratorAgent(base(gh)); a.createOpencodeTask = async () => ({ task_url: "u", status: "task_created" });
     expect((await a.run()).processed[0].reason).toContain("stale");
   });
 });
