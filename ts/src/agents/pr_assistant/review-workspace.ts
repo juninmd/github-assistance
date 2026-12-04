@@ -14,9 +14,10 @@ import { authConfigArgs, githubCloneUrl, scrubEnv } from "../../utils/secure-git
 const log = getLogger("review");
 /** One-line failure detail for logs, with any token scrubbed. */
 export const brief = (s: string) => {
-  let t = (s || "").replace(/\s+/g, " ").trim().slice(-300);
+  // Scrub before truncating: a cut inside a token would leave its tail unmatched.
+  let t = (s || "").replace(/\s+/g, " ").trim();
   for (const k of [process.env.GITHUB_TOKEN, process.env.GH_PAT, process.env.LITELLM_API_KEY]) if (k) t = t.split(k).join("***");
-  return t;
+  return t.slice(-300);
 };
 export const DEFAULT_MODEL = "litellm/cloud/auto";
 export const CLONE_TIMEOUT = 120_000;
