@@ -13,7 +13,8 @@ export function brokenTemplates(diff: string): string[] {
     const file = /^\+\+\+ (?:b\/)?(.+)$/m.exec(chunk)?.[1]?.trim() ?? "";
     if (!JS_FILE.test(file)) continue;
     const lines = chunk.split(/\r?\n/);
-    const was = new Set(lines.filter((l) => l.startsWith("-")).flatMap((l) => (l.match(TEMPLATE) ?? []).flatMap(exprs)));
+    // Every removed line: a template literal may span lines, so no complete `...` pair is required.
+    const was = new Set(lines.filter((l) => l.startsWith("-")).flatMap(exprs));
     for (const l of lines) {
       if (!l.startsWith("+") || l.startsWith("+++")) continue;
       // Quotes inside a template (`"${a}"`) are fine: strip templates before looking for quoted interpolations.
