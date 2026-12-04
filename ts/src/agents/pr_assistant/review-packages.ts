@@ -12,11 +12,30 @@ export function splitByFile(diff: string): Record<string, string> {
     if (line.startsWith("diff --git ")) {
       if (cur) sections[cur] = buf.join("");
       buf = [line];
-      cur = line.includes(" b/") ? line.split(" b/").slice(1).join(" b/").trim() : "";
+      cur = diffPath(line);
     } else buf.push(line);
   }
   if (cur) sections[cur] = buf.join("");
   return sections;
+}
+/** Path from a `diff --git` header; git quotes it (octal-escaped UTF-8) when it has non-ASCII or special chars. */
+function diffPath(header: string): string {
+  const quoted = / "b\/((?:[^"\\]|\\.)*)"\r?\n?$/.exec(header);
+  if (quoted) return unquoteGit(quoted[1]!);
+  return header.includes(" b/") ? header.split(" b/").slice(1).join(" b/").trim() : "";
+}
+const C_ESCAPES: Record<string, number> = { '"': 34, "\\": 92, t: 9, n: 10 };
+function unquoteGit(s: string): string {
+  const src = Buffer.from(s, "utf8");
+  const out: number[] = [];
+  for (let i = 0; i < src.length; i++) {
+    const next = String.fromCharCode(src[i + 1] ?? 0);
+    if (src[i] !== 92) out.push(src[i]!);
+    else if (/[0-7]/.test(String.fromCharCode(src[i + 1] ?? 0))) { out.push(parseInt(src.subarray(i + 1, i + 4).toString("latin1"), 8)); i += 3; }
+    else if (next in C_ESCAPES) { out.push(C_ESCAPES[next]!); i++; }
+    else out.push(src[i]!);
+  }
+  return Buffer.from(out).toString("utf8");
 }
 export type Rule = { path: string; rule: string };
 export function loadRules(cloneDir: string): Rule[] {
