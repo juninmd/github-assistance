@@ -26,7 +26,8 @@ export class SecurityScannerAgent extends BaseAgent {
     const repos = await this.getAllRepositories();
     results.total_repositories = repos.length; results.all_repositories = repos;
     if (!repos.length) { this.log("No repositories found to scan"); await this.notify(results); return results; }
-    for (const { name, default_branch } of repos) {
+    for (const { name, default_branch, error } of repos) {
+      if (error) { results.failed++; results.scan_errors.push({ repository: name, error }); continue; }
       try {
         const s = await this.scanRepository(name, default_branch);
         if (s.scanned) {
@@ -44,15 +45,14 @@ export class SecurityScannerAgent extends BaseAgent {
     return results;
   }
 
-  private async getAllRepositories(): Promise<{ name: string; default_branch: string }[]> {
+  private async getAllRepositories(): Promise<{ name: string; default_branch: string; error?: string }[]> {
     try {
       const found = await mapLimit(await this.getAllowedRepositories(), 8, async (name) => {
         try { return { name, default_branch: (await this.githubClient.getRepo(name)).default_branch }; }
-        catch (e: any) { this.log(`Error fetching repo ${name}: ${e?.message ?? e}`, "WARNING"); return null; }
+        catch (e: any) { this.log(`Error fetching repo ${name}: ${e?.message ?? e}`, "WARNING"); return { name, default_branch: "", error: `Repo metadata fetch failed: ${e?.message ?? e}` }; }
       });
-      const out = found.filter((r): r is { name: string; default_branch: string } => r !== null);
-      this.log(`Found ${out.length} repositories to scan for ${this.targetOwner}`);
-      return out;
+      this.log(`Found ${found.length} repositories to scan for ${this.targetOwner}`);
+      return found;
     } catch (e: any) { this.log(`Error fetching repositories: ${e?.message ?? e}`, "ERROR"); return []; }
   }
 
