@@ -56,7 +56,8 @@ export async function harnessVersion(cmd = ""): Promise<string> {
   cmd ||= Bun.which("opencode") ?? "opencode";
   if (!versions.has(cmd)) {
     const r = await run([cmd, "--version"], { env: { ...process.env, NO_COLOR: "1" }, timeoutMs: 15_000 });
-    versions.set(cmd, r.code === 0 ? (r.stdout.trim().split("\n").pop() ?? "").trim() : "");
+    if (r.code !== 0) return ""; // transient failure: do not cache, probe again next time
+    versions.set(cmd, (r.stdout.trim().split("\n").pop() ?? "").trim());
   }
   return versions.get(cmd)!;
 }
