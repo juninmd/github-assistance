@@ -26,12 +26,12 @@ export class QueueWorker {
       this.store.recoverStale(at);
       const jobs = this.store.claim(at, 1, this.o.leaseSeconds ?? 300);
       if (!jobs.length) break;
-      out.push(await this.process(jobs[0], at));
+      out.push(await this.process(jobs[0]));
     }
     return out;
   }
 
-  private async process(job: Job, now: number) {
+  private async process(job: Job) {
     let outcome: Outcome;
     const lease = this.o.leaseSeconds ?? 300;
     // Heartbeat: long agent runs must not lose the lease and get executed twice by another worker.
@@ -52,7 +52,9 @@ export class QueueWorker {
     }
     return this.store.complete(job.id, status, {
       error: outcome.error, decision: outcome.decision, next_action: outcome.next_action,
-      sha: outcome.sha, task_id: outcome.task_id, now,
+      sha: outcome.sha, task_id: outcome.task_id,
+      // backoff counts from completion; the claim-time `now` would make a long run's retry already due
+      now: this.clock(),
       backoff_seconds: this.o.backoffSeconds ?? 60, lease_token: job.lease_token,
     });
   }
