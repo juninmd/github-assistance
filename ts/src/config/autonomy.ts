@@ -1,5 +1,8 @@
 /** Per-repository autonomy policy: observe/suggest/fix/merge. Repos of the configured owner merge by default; others need an entry in the optional overrides file (AUTONOMY_POLICY_PATH). */
 import { readFileSync } from "node:fs";
+import { getLogger } from "../utils/logger.ts";
+
+const log = getLogger("autonomy");
 
 export const MODES = ["observe", "suggest", "fix", "merge"] as const;
 export type RepoAutonomy = {
@@ -9,6 +12,8 @@ export type RepoAutonomy = {
 const normMode = (v: any) => { const m = String(v || "observe").trim().toLowerCase(); return (MODES as readonly string[]).includes(m) ? m : "observe"; };
 const normList = (v: any): string[] => (Array.isArray(v) ? v.map(String).filter((s) => s.trim()) : []);
 const num = (v: any, d: number) => Number(v) || d;
+// Only a JSON boolean may enable merge: "false" is truthy and would silently turn auto-merge on.
+const bool = (v: any, d: boolean) => { if (v === undefined) return d; if (typeof v === "boolean") return v; log.warning(`autonomy: merge must be a boolean, got ${JSON.stringify(v)}; ignoring`); return d; };
 
 export const allowsMerge = (p: RepoAutonomy) => p.merge && p.mode === "merge";
 export const allowsWrite = (p: RepoAutonomy) => p.mode === "fix" || p.mode === "merge";
@@ -24,7 +29,7 @@ export class AutonomyPolicy {
     const df = d.defaults ?? {};
     this.def = {
       mode: normMode(df.mode), max_attempts: num(df.max_attempts, 3), require_evidence: df.require_evidence ?? true,
-      required_checks: normList(df.required_checks), allowed_paths: normList(df.allowed_paths), merge: !!df.merge,
+      required_checks: normList(df.required_checks), allowed_paths: normList(df.allowed_paths), merge: bool(df.merge, false),
     };
     for (const [repo, c] of Object.entries<any>(d.repositories ?? {})) {
       this.repos.set(repo.toLowerCase().trim(), {
@@ -32,7 +37,7 @@ export class AutonomyPolicy {
         require_evidence: c.require_evidence ?? this.def.require_evidence,
         required_checks: normList(c.required_checks?.length ? c.required_checks : this.def.required_checks),
         allowed_paths: normList(c.allowed_paths?.length ? c.allowed_paths : this.def.allowed_paths),
-        merge: c.merge ?? this.def.merge,
+        merge: bool(c.merge, this.def.merge),
       });
     }
   }
