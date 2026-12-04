@@ -5,7 +5,8 @@ const SEMANTIC = new RegExp(`^(?:${TYPES.join("|")})(?:\\([a-z0-9][a-z0-9._/-]*\
 export const isSemantic = (m?: string) => SEMANTIC.test((m ?? "").split("\n")[0] ?? "");
 function cleanSubject(subject: string, room: number): string {
   let t = (subject ?? "").split(/\s+/).filter(Boolean).join(" ").replace(/\.+$/, "");
-  t = t ? t[0].toLowerCase() + t.slice(1) : t;
+  // Lowercase only a capitalised word; acronyms (API, CVE) keep their casing.
+  if (/^[A-Z][a-z]/.test(t)) t = t[0].toLowerCase() + t.slice(1);
   return t.slice(0, room).trimEnd() || "atualiza código";
 }
 export function semanticMessage(kind: string, scope: string, subject: string, body = ""): string {
