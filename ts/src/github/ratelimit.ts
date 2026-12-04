@@ -46,6 +46,9 @@ export class GitHubRateLimiter {
     const h = (n: string) => (headers instanceof Headers ? headers.get(n) : (headers as any)[n]) ?? null;
     const remaining = h("x-ratelimit-remaining");
     if (remaining === null) return;
+    // Only the core pool shares this counter; search/graphql responses would corrupt it.
+    const resource = h("x-ratelimit-resource");
+    if (resource !== null && resource !== "core") return;
     try {
       const limit = parseInt(h("x-ratelimit-limit") ?? String(this.budget), 10);
       const used = Math.max(0, limit - parseInt(remaining, 10));
