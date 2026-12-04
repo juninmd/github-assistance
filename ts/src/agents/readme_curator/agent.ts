@@ -33,7 +33,7 @@ export class ReadmeCuratorAgent extends BaseAgent {
     return results;
   }
 
-  private async processRepository(repo: any, results: { processed: any[]; skipped: any[] }) {
+  private async processRepository(repo: any, results: { processed: any[]; skipped: any[]; failed: any[] }) {
     const name = repo.full_name;
     if (repo.archived || repo.fork) { results.skipped.push({ repository: name, reason: "archived_or_fork" }); return; }
     this.log(`Checking README quality for ${name}`);
@@ -46,6 +46,8 @@ export class ReadmeCuratorAgent extends BaseAgent {
     if (!needs) { this.log(`README for ${name} is already high-quality.`); results.skipped.push({ repository: name, reason: "already_good" }); return; }
     this.log(`README in ${name} needs improvement because it is ${reason}`);
     const r = await this.createOpencodeTask(name, ReadmeCuratorAgent.instructions(name, reason), `Improve README.md for ${repo.name}`, repo.default_branch);
+    if (r.status === "pr_already_open" || r.status === "no_changes") { results.skipped.push({ repository: name, reason: r.status }); return; }
+    if (r.status !== "task_created") { results.failed.push({ repository: name, error: String(r.error ?? r.status) }); return; }
     results.processed.push({ repository: name, reason, pr_url: r.task_url, status: r.status });
   }
 
