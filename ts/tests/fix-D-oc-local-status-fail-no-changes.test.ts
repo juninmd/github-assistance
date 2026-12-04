@@ -1,4 +1,5 @@
 import { afterEach, expect, mock, test } from "bun:test";
+import * as proc from "../src/utils/proc.ts";
 
 // Real subprocess for everything else (sync spawn: the module under mock cannot call itself).
 const realRun = (cmd: string[], o: { cwd?: string } = {}) => {
@@ -6,24 +7,28 @@ const realRun = (cmd: string[], o: { cwd?: string } = {}) => {
   return { code: p.exitCode ?? 1, stdout: p.stdout.toString(), stderr: p.stderr.toString(), timedOut: false };
 };
 
-// Fail only the `git status` probe of the local opencode run; everything else runs for real on a local repo.
+// The mock is process-wide: delegate to the real proc unless this test is running, so the
+// remaining suites keep the timeout/kill semantics they assert on.
+let active = false;
 let failStatus = false;
 mock.module("../src/utils/proc.ts", () => ({
   run: async (cmd: string[], o: any = {}) => {
+    if (!active) return proc.run(cmd, o);
     if (failStatus && cmd[0] === "git" && cmd[1] === "status") return { code: 128, stdout: "", stderr: "fatal: not a git repository", timedOut: false };
     if (cmd.includes("clone")) return realRun(["git", "init", "-q", cmd[cmd.length - 1]], {});
     if (cmd[0] === "opencode" || cmd.includes("--model")) return { code: 0, stdout: "", stderr: "", timedOut: false };
     return realRun(cmd, o);
   },
-  runChecked: realRun,
+  runChecked: proc.runChecked,
 }));
 
 const { runOpencodeTask } = await import("../src/agents/opencode/local.ts");
 
-afterEach(() => { failStatus = false; });
+afterEach(() => { active = false; failStatus = false; });
 
 test("a git status failure is reported as failed, not as a successful no_changes run", async () => {
   failStatus = true;
+  active = true;
   const prev = process.env.GITHUB_TOKEN;
   process.env.GITHUB_TOKEN = "test-token";
   try {
