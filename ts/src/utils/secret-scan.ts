@@ -12,7 +12,8 @@ export type Finding = { file?: string; rule_id: string; line: number };
 export const SECRET_PATTERNS: [string, RegExp][] = [
   ["github-pat", /gh[pousr]_[A-Za-z0-9]{20,}/],
   ["github-fine-grained", /github_pat_[A-Za-z0-9_]{22,}/],
-  ["openai-style", /sk-[A-Za-z0-9]{20,}/],
+  // Hyphens are allowed so sk-proj-/sk-ant- keys match; the lookbehind keeps "task-..." prose out.
+  ["openai-style", /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}/],
   ["google-api-key", /AIza[0-9A-Za-z_-]{35}/],
   ["slack-token", /xox[bapr]-[A-Za-z0-9-]{18,}/],
   ["private-key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
