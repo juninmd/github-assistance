@@ -59,7 +59,7 @@ export class IntelligenceStandardizerAgent extends BaseAgent {
     return out;
   }
 
-  private async processRepository(repo: any, a: Record<string, boolean>, results: { processed: any[]; skipped: any[] }): Promise<boolean> {
+  private async processRepository(repo: any, a: Record<string, boolean>, results: { processed: any[]; skipped: any[]; failed: any[] }): Promise<boolean> {
     const name = repo.full_name;
     if (!this.needsWork(a)) {
       this.log(`Repository ${name} is already standardized.`); results.skipped.push({ repository: name, reason: "already_standardized" }); return false;
@@ -67,6 +67,8 @@ export class IntelligenceStandardizerAgent extends BaseAgent {
     if (await this.hasOpenPr(name)) { results.skipped.push({ repository: name, reason: "pr_already_open" }); return false; }
     const instructions = this.loadTaskInstructions("task-instructions.md", { repository_name: name, ...a });
     const oc = await this.runOpencodeOnRepo(name, instructions, `${TITLE_PREFIX}${repo.name} Quality & Intelligence`);
+    if (oc.status === "no_changes") { results.skipped.push({ repository: name, reason: "no_changes" }); return false; }
+    if (oc.status !== "success") { results.failed.push({ repository: name, error: String(oc.error ?? oc.status) }); return false; }
     results.processed.push({ repository: name, pr_url: oc.pr_url, ...a });
     return true;
   }

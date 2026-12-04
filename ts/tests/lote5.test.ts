@@ -14,7 +14,7 @@ describe("intelligence_standardizer", () => {
     const gh: any = { getUserRepos: async () => [repoOf("me/ok"), repoOf("me/bad")], pathExists: async (r: string, p: string) => files[r].includes(p), getPulls: async () => [] };
     const created: string[] = [];
     const a = new IntelligenceStandardizerAgent(base(gh));
-    a.loadTaskInstructions = () => "instr"; a.runOpencodeOnRepo = async (r: string) => { created.push(r); return { pr_url: "u" }; };
+    a.loadTaskInstructions = () => "instr"; a.runOpencodeOnRepo = async (r: string) => { created.push(r); return { status: "success", pr_url: "u" }; };
     const r = await a.run();
     expect(r.skipped).toEqual([{ repository: "me/ok", reason: "already_standardized" }]);
     expect(created).toEqual(["me/bad"]); expect(r.processed[0]).toMatchObject({ pr_url: "u", missing_agents_md: true });
