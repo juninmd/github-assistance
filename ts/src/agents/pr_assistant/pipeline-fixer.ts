@@ -93,7 +93,7 @@ export async function changedFiles(dir: string): Promise<string[]> {
   // Untracked deps/env files are pruned before staging, so they must not veto the fix; tracked ones still do.
   const untracked = (await gitLines(dir, ["ls-files", "--others", "--exclude-standard"])).filter((f) => !isForbiddenPath(f));
   const all = [...new Set([...(await gitLines(dir, ["diff", "--name-only"])), ...untracked])];
-  return all.filter((f) => f !== "opencode.json");
+  return all;
 }
 async function discardChanges(dir: string) {
   await run(["git", "reset", "--hard", "HEAD"], { cwd: dir, timeoutMs: 60_000 });
@@ -139,6 +139,8 @@ export async function runOpencodeFix(dir: string, prompt: string, accept?: Accep
 }
 /** Lightweight sanity checks on the opencode edit before pushing. */
 export async function validateChanges(dir: string, changed: string[], pr?: PR | null): Promise<[boolean, string]> {
+  // opencode.json configures the agent tooling (plugins, providers): a fix must not change it, and the gates must see it to reject it.
+  if (changed.includes("opencode.json")) return [false, "Automated fix must not change opencode.json (agent tooling config)"];
   if (pr) {
     const author = pr.user?.login ?? "";
     if (author.endsWith("[bot]") || author.toLowerCase().includes("dependabot")) {
