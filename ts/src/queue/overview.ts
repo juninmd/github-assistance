@@ -11,7 +11,9 @@ export function queueOverview(path: string, o: { hours?: number; now?: number } 
   const now = o.now ?? Date.now() / 1000;
   const hours = Math.max(1, Math.min(o.hours ?? 24, MAX_WINDOW_HOURS));
   const step = bucketSeconds(hours);
-  const buckets = Math.floor((hours * HOUR) / step);
+  // round up so the summed buckets always cover the requested window
+  const buckets = Math.ceil((hours * HOUR) / step);
+  const windowHours = (buckets * step) / HOUR;
   const start = (Math.floor(now / step) + 1) * step - buckets * step;
   const db = connection(path);
   const totals: Record<string, number> = {};
@@ -38,7 +40,7 @@ export function queueOverview(path: string, o: { hours?: number; now?: number } 
      FROM jobs WHERE updated_at >= ? GROUP BY label ORDER BY n DESC, label LIMIT ?`,
   ).all(start, TOP_N) as any[]).map((r) => ({ label: r.label, value: r.n, succeeded: r.succeeded, blocked: r.blocked, open: r.open }));
   return {
-    generated_at: now, window_hours: hours, bucket_seconds: step, totals,
+    generated_at: now, window_hours: windowHours, bucket_seconds: step, totals,
     backlog: {
       due: backlog.due, scheduled: backlog.scheduled, retrying: backlog.retrying,
       running: totals.running ?? 0,
