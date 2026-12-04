@@ -2,6 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
+import { isFailureResult } from "./failure.ts";
 
 export function saveResults(agentName: string, results: Record<string, any>, dir = join(process.cwd(), "results")): string {
   mkdirSync(dir, { recursive: true });
@@ -29,7 +30,7 @@ function allAgents(r: Record<string, any>, esc: Esc): string[] {
   const lines: string[] = []; let ok = 0, bad = 0;
   for (const [name, res] of Object.entries<any>(r)) {
     if (name.startsWith("_")) continue;
-    if (res && "error" in res) { bad++; lines.push(`❌ *${esc(name)}*`, `  └ ⚠️ \`${esc(first(res.error, 100))}\``); } else { ok++; lines.push(`✅ *${esc(name)}*`); }
+    if (res && isFailureResult(res)) { bad++; lines.push(`❌ *${esc(name)}*`, `  └ ⚠️ \`${esc(first(res.error ?? `status: ${res.status}`, 100))}\``); } else { ok++; lines.push(`✅ *${esc(name)}*`); }
   }
   lines.push(SEP, `📊 <b>Resumo:</b> ✅ <code>${ok}</code> | ❌ <code>${bad}</code>`);
   return lines;
@@ -55,6 +56,7 @@ function processedFailed(r: Record<string, any>, esc: Esc): string[] {
 }
 function single(agent: string, r: Record<string, any>, esc: Esc): string[] {
   if ("error" in r) return ["💥 <b>STATUS: FALHA CRÍTICA</b>", `⚠️ <b>Erro:</b> <code>${esc(first(r.error, 250))}</code>`];
+  if (isFailureResult(r)) return ["⚠️ <b>STATUS: FALHA</b>", `⚠️ <b>Situação:</b> <code>${esc(String(r.status))}</code>`];
   return ["🚀 <b>STATUS: OPERAÇÃO CONCLUÍDA</b>", ...(agent === "senior-developer" ? seniorDev(r) : []), ...processedFailed(r, esc)];
 }
 
