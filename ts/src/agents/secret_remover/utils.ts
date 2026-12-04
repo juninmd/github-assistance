@@ -1,7 +1,7 @@
 /** Helpers for the Secret Remover agent. */
 import { Glob } from "bun";
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 
 type Log = (m: string, level?: string) => void;
 
@@ -16,7 +16,8 @@ export function findLatestResults(log: Log, resultsGlob: string): Record<string,
       for (const f of new Glob(resultsGlob).scanSync({ cwd: base, absolute: true })) files.add(resolve(f));
     } catch (e: any) { log(`Error searching for results in ${base}: ${e?.message ?? e}`, "WARNING"); }
   }
-  for (const c of [...files].sort().reverse()) {
+  // Rank by filename timestamp: absolute paths sort by directory, so an older scan in RESULTS_DIR could win.
+  for (const c of [...files].sort((x, y) => basename(y).localeCompare(basename(x)))) {
     try {
       const d = JSON.parse(readFileSync(c, "utf8"));
       if (!d || typeof d !== "object" || Array.isArray(d)) { log(`Ignoring invalid scanner result (not a dict): ${c}`, "WARNING"); continue; }
