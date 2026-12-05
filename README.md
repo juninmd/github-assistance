@@ -1,149 +1,200 @@
 # Github Assistance
 
-[![CI/CD Pipeline](https://github.com/juninmd/github-assistance/actions/workflows/validate.yml/badge.svg)](https://github.com/juninmd/github-assistance/actions/workflows/validate.yml)
+[![Validate](https://github.com/juninmd/github-assistance/actions/workflows/validate.yml/badge.svg)](https://github.com/juninmd/github-assistance/actions/workflows/validate.yml)
 [![codecov](https://codecov.io/gh/juninmd/github-assistance/branch/master/graph/badge.svg)](https://codecov.io/gh/juninmd/github-assistance)
 [![Gitleaks](https://img.shields.io/badge/secret_scanning-gitleaks-blue.svg)](https://github.com/juninmd/github-assistance/actions/workflows/security.yml)
 [![Bun](https://img.shields.io/badge/runtime-bun-black.svg)](https://bun.sh)
 [![TypeScript](https://img.shields.io/badge/lang-typescript-blue.svg)](https://www.typescriptlang.org)
 
-A fleet of AI agents that maintains a GitHub portfolio on autopilot: it merges
-and fixes pull requests, scans for leaked secrets, keeps dependencies and
-READMEs fresh, cleans stale branches and delegates larger coding work to
-[opencode](https://opencode.ai).
+A fleet of eight AI agents that keeps a GitHub portfolio on autopilot. It
+reviews and squash-merges pull requests, watches CI, updates dependencies,
+enforces repository standards, cleans merged branches, scans for leaked secrets
+— and hands larger coding work to [opencode](https://opencode.ai).
 
-Agent personas, rules and the interaction protocol live in [AGENTS.md](AGENTS.md).
-The durable queue, merge policy and operations are in
+Built with Bun + TypeScript, with a durable SQLite job queue, a non-bypassable
+merge policy and Telegram notifications. Runs in Kubernetes.
+
+- **One identity, one place to look.** Every agent acts as the `juninmd-bot`
+  GitHub App, and the agents that touch the portfolio report to Telegram. Agent
+  output (PRs, issues, chat) is in Brazilian Portuguese.
+- **Autonomy is explicit.** `AUTOMATION_MODE` plus the per-repo autonomy policy
+  set the ceiling (`observe`, `suggest`, `fix`, `merge`), and `SIMULATION_MODE`
+  dry-runs every write.
+- **Everything is a decision you can audit.** Merges explain themselves through
+  a CLI and an API endpoint.
+
+Agent personas and the interaction protocol live in [AGENTS.md](AGENTS.md); the
+queue, merge policy and operational limits are in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Agents
 
-8 agents, each with one scope, are declared in one table, `ts/src/agents/catalog.ts`, and run through one CLI.
-Some of them run former agents as internal **stages**.
+Eight agents with one scope each are declared in a single table,
+`ts/src/agents/catalog.ts`, and run through one CLI. Composite agents run older
+agents as internal **stages** — a stage toggle disables only that stage.
 
-| Agent | Scope | Stages | Autonomy |
+| Agent | What it does | Stages | Autonomy |
 |---|---|---|---|
-| `secret-guard` | Gitleaks on the whole portfolio + no-cron policy; removes a real secret from git history **only after the owner approves** (Telegram button or `/aprovar` on the approval issue) | `scan`, `remove` | suggest |
-| `pr-assistant` | Owns every PR: AGENTS.md gate, review on a clone (real branch diff + repo), SAST, manual conflict flag, checks and squash merge via the safe-merge policy | | merge |
-| `flow-watch` | Reports failing pipelines and stale PRs on Telegram; opens nothing | `ci`, `sla` | observe |
-| `dependency-manager` | CVEs first, then safe patch/minor updates, in one grouped, tested PR | | fix |
-| `repo-standards` | `AGENTS.md` / `.agents/` in every active repo (missing AGENTS.md first, capped per run, one open PR per repo) and README upkeep | `agents-md`, `readme` | fix |
-| `branch-cleaner` | Deletes branches already merged into the default branch | | fix |
-| `builder` | Roadmap, code and UI improvements via opencode. PRs are **draft + `keep-draft`**: reviewed by the bot, never marked ready or merged by it | `plan`, `code`, `ui` | fix, no merge |
-| `project-creator` | Scaffolds a new project from a portfolio-grounded idea (opt-in) | | suggest |
+| `secret-guard` | Gitleaks across the portfolio plus the no-cron policy. A real secret leaves git history **only after the owner approves** (Telegram button or `/aprovar` on the approval issue) | `scan`, `remove` | suggest |
+| `pr-assistant` | Owns every PR: AGENTS.md gate, review on a clone of the real branch diff, SAST, conflict flagging, check waiting and squash merge through the safe-merge policy | — | merge |
+| `flow-watch` | Reports failing pipelines and stalled PRs on Telegram. Opens nothing | `ci`, `sla` | observe |
+| `dependency-manager` | CVEs first, then patch/minor updates, in one grouped and tested PR | — | fix |
+| `repo-standards` | `AGENTS.md` and `.agents/` in every active repo (missing AGENTS.md first, capped per run, one open PR per repo) plus README upkeep | `agents-md`, `readme` | fix |
+| `branch-cleaner` | Deletes branches already merged into the default branch — never the default branch, never one with an open PR | — | fix |
+| `builder` | Plans and implements code and UI changes via opencode. PRs are **draft + `keep-draft`**: reviewed by the bot, never marked ready or merged by it | `plan`, `code`, `ui` | fix, no merge |
+| `project-creator` | Scaffolds a new project from a portfolio-grounded idea (opt-in, weekly) | — | suggest |
 
-Former names still work and run only their stage, so existing CronJobs keep their behavior:
-`security-scanner`, `secret-remover`, `ci-health`, `pr-sla`, `intelligence-standardizer`, `readme-curator`,
-`product-manager`, `senior-developer`, `interface-developer`. `code-reviewer` and `conflict-resolver` are retired
-(their work runs inside `pr-assistant`): those names now exit as a no-op with a warning, so a leftover CronJob
-never starts a second PR pass.
+Former agent names still work from the CLI and run only their stage, so existing
+CronJobs keep their behavior: `security-scanner`, `secret-remover`, `ci-health`,
+`pr-sla`, `intelligence-standardizer`, `readme-curator`, `product-manager`,
+`senior-developer`, `interface-developer`. `code-reviewer` and
+`conflict-resolver` are retired — their work now runs inside `pr-assistant`, so
+those names exit as a no-op instead of starting a second PR pass.
 
-Every opencode run uses the owner's contract: global `AGENTS.md` + skills from
-[juninmd/skills](https://github.com/juninmd/skills) (refreshed at runtime, at most hourly, with the image copy as
-fallback; the commit goes into PR bodies and review footers), free opencode models with
-`litellm/cloud/auto` as fallback, and the `juninmd-bot` GitHub App identity.
+Every opencode run uses the owner's contract: the global `AGENTS.md` plus skills
+from [juninmd/skills](https://github.com/juninmd/skills), refreshed at runtime at
+most hourly with the image copy as fallback (the commit appears in PR bodies and
+review footers), free opencode models with `litellm/cloud/auto` as fallback.
 
 ## Quick start
 
-Requires [Bun](https://bun.sh) 1.4+ (Node.js is only needed on the host that runs `build_check` against `npm` repos).
+Requires [Bun](https://bun.sh) 1.4+ (CI pins 1.4.4; `package.json` requires
+`>= 1.2`). Node.js is needed only on a host that runs `build_check` against
+`npm`-based repositories.
 
 ```bash
-cd ts && bun install         # install dependencies
-cp ../.env.example ../.env   # fill in GITHUB_TOKEN, AI keys...
+cd ts
+bun install
+cp ../.env.example ../.env      # fill in GITHUB_TOKEN, AI keys, Telegram...
 
-bun src/cli/run-agent.ts pr-assistant                       # run one agent
-bun src/cli/run-agent.ts pr-assistant --pr owner/repo#42    # target a single PR
+bun src/cli/run-agent.ts pr-assistant                     # one agent
+bun src/cli/run-agent.ts pr-assistant --pr owner/repo#42  # a single PR
 bun src/cli/run-agent.ts repo-standards --ai-provider gemini --ai-model gemini-2.5-flash
-bun src/cli/run-agent.ts all                                # all enabled agents, in dependency order
+bun src/cli/run-agent.ts all                              # all enabled agents, in dependency order
 ```
 
-Results are written to `results/*.json` and summarized on Telegram.
+Results are written to `results/*.json` (override with `RESULTS_DIR`) and
+summarized on Telegram. `run-agent all` exits non-zero if any agent fails; a PR
+blocked by pending CI or by `observe` mode is not counted as a failure.
 
 ## Dashboard
 
-The webhook server ships a control-room UI at `/dashboard/` — queue health,
-outcome charts, a searchable job table with a detail drawer (reprocess, explain
-why a PR was not merged) and the agent fleet. It is plain HTML/CSS/ES modules
-(no build step, no CDN, strict CSP) and reads `/api/*` with `ADMIN_API_TOKEN`.
+The webhook server ships a control room at `/dashboard/`: queue health, outcome
+charts, a searchable job table with a detail drawer (reprocess a job, explain why
+a PR was not merged) and the agent fleet. It is plain HTML, CSS and ES modules —
+no build step, no CDN, strict CSP — and reads `/api/*` with `ADMIN_API_TOKEN`.
 
 ![Control-room dashboard](docs/assets/dashboard/overview-light.png)
 
 ```bash
-# Try it locally with deterministic demo data
+# Try it locally against deterministic demo data
 bun ts/scripts/seed-demo-queue.ts --db /tmp/demo/webhooks.db
-ADMIN_API_TOKEN=demo WEBHOOK_DATABASE_PATH=/tmp/demo/webhooks.db WORKER_ENABLED=false \
-  GITHUB_TOKEN=x bun ts/src/webhooks/server.ts   # http://localhost:8080/dashboard/ (token: demo)
+
+ADMIN_API_TOKEN=demo WEBHOOK_DATABASE_PATH=/tmp/demo/webhooks.db \
+  WORKER_ENABLED=false GITHUB_TOKEN=x bun ts/src/webhooks/server.ts
+# http://localhost:8080/dashboard/ (token: demo)
 ```
 
-Performance evidence and how to reproduce it: [docs/BENCHMARK.md](docs/BENCHMARK.md).
+Set `DASHBOARD_ENABLED=false` to remove the route entirely. Performance numbers
+and how to reproduce them: [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Configuration
 
-Everything is read from environment variables (see `.env.example` and
-`ts/src/config/settings.ts`).
+All configuration comes from environment variables — the annotated list is
+`.env.example`, the typed reader is `ts/src/config/settings.ts`.
 
-| Variable | Purpose |
+| Area | Key variables |
 |---|---|
-| `GITHUB_TOKEN` / `GH_PAT` | GitHub access (a GitHub App is also supported) |
-| `GITHUB_OWNER` | Account whose repositories are managed |
-| `ENABLE_AI`, `AI_PROVIDER`, `AI_MODEL` | AI on/off and model (`gemini`, `openai`, `ollama`, `litellm`) |
-| `*_ENABLED` (e.g. `PR_ASSISTANT_ENABLED`) | Per-agent toggles used by `run-agent all`; former agent toggles (e.g. `PR_SLA_ENABLED`) skip that stage |
-| `TELEGRAM_APPROVER_IDS` | Telegram user ids allowed to approve a secret-guard history rewrite (default: the private chat only) |
-| `AGENT_CONTRACT_REFRESH`, `REPO_STANDARDS_MAX_PRS` | Runtime refresh of skills + global AGENTS.md (on in the image); standardization PRs per run |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Notifications |
-| `PIPELINE_FIX_ENABLED` | Opt-in opencode CI fixing |
-| `CHECKS_WAIT_ENABLED`, `CHECKS_WAIT_MAX_MINUTES` | PR Assistant waits for all checks of the head SHA to finish before reviewing; no checks (or billing-blocked Actions) never wait, stuck ones stop blocking after the timeout |
-| `REVIEW_WAIVE_AFTER_MINUTES`, `REVIEW_WAIVE_MAX_LINES`, `REVIEW_WAIVE_MAX_PER_RUN` | When a model outage may let a PR merge without model review |
-| `MERGE_LOCAL_CHECKS_ENABLED`, `GITHUB_BOT_LOGIN` | Substitute CI for billing/no-CI PRs, bot identity |
-| `AUTOMATION_MODE`, `SIMULATION_MODE` | `observe` vs `autonomous`; dry-run all writes |
+| GitHub | `GITHUB_TOKEN` / `GH_PAT`, `GITHUB_OWNER`, `GITHUB_APP_ID`, `GITHUB_INSTALLATION_ID`, `GITHUB_APP_PRIVATE_KEY_PATH`, `GITHUB_WEBHOOK_SECRET` |
+| AI | `ENABLE_AI`, `AI_PROVIDER` (`gemini`, `openai`, `ollama`, `litellm`), `AI_MODEL`, per-provider keys |
+| Agents | `*_ENABLED` (e.g. `PR_ASSISTANT_ENABLED`, `BUILDER_ENABLED`); former-agent toggles such as `PR_SLA_ENABLED` skip only that stage. `REPO_STANDARDS_MAX_PRS`, `README_MIN_SCORE` |
+| PR review and merge | `CHECKS_WAIT_ENABLED`, `CHECKS_WAIT_MAX_MINUTES`, `MERGE_REQUIRE_REVIEW`, `MERGE_LOCAL_CHECKS_ENABLED`, `REVIEW_GATE_MIN_SEVERITY`, `REVIEW_SAST_ENABLED`, `REVIEW_ADVISORIES`, `REVIEW_WAIVE_*` |
+| Notifications | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_APPROVER_IDS` |
+| Webhooks and queue | `ADMIN_API_TOKEN`, `DASHBOARD_ENABLED`, `WEBHOOK_DATABASE_PATH`, `WORKER_ENABLED`, `MAX_CONCURRENT_WORKERS`, `QUEUE_*`, `WEBHOOK_RETENTION_DAYS` |
+| Behaviour | `AUTOMATION_MODE` (`observe` or `autonomous`), `SIMULATION_MODE`, `AUTONOMY_POLICY_PATH`, `PRIORITIES_PATH`, `AGENT_CONTRACT_REFRESH` |
+| opencode | `PIPELINE_FIX_ENABLED`, `PIPELINE_FIX_MAX_ATTEMPTS`, `OPENCODE_*_TIMEOUT_SECONDS`, `OPENCODE_ENV_DENY` |
 
-Repository scope is controlled by `config/repositories.json` (allowlist) and
-per-repo autonomy (`observe | suggest | fix | merge`) by an optional file (`AUTONOMY_POLICY_PATH`); repos of `GITHUB_OWNER` merge by default.
+Repository scope is an allowlist in `config/repositories.json`
+(`REPOSITORY_ALLOWLIST_PATH`, enforced by `REPOSITORY_ALLOWLIST_ENFORCE`).
+Per-repo autonomy can be overridden in the optional file named by
+`AUTONOMY_POLICY_PATH`; repositories of `GITHUB_OWNER` merge by default.
 
 ## Durable automation core
 
-GitHub webhooks hit a FastAPI server (`webhook-server`), are persisted
-atomically in SQLite and processed by a worker with leases, retries and
-idempotency (`queue-worker`). Merges go through a single non-bypassable policy:
-every check on the current head SHA must be green, and the SHA is re-validated
-right before merging. Inspect decisions with `bun ts/src/cli/insight.ts explain --pr owner/repo#N`
-or `GET /api/prs/{owner}/{repo}/{number}/explain`. Full details, commands and
-limits (single-replica SQLite writer) are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+GitHub webhooks hit a `Bun.serve` HTTP server, are persisted **atomically** in
+SQLite (WAL mode) and processed by a worker with leases, retries and
+idempotency — one row per `(kind, key)`, so re-deliveries coalesce instead of
+duplicating work. Merges go through a single non-bypassable policy: every check
+on the current head SHA must be green, and the SHA is re-validated immediately
+before merging (`expectedSha`).
+
+Inspect any decision with:
+
+```bash
+bun ts/src/cli/insight.ts explain --pr owner/repo#N
+# or GET /api/prs/{owner}/{repo}/{number}/explain
+```
+
+The queue is designed for **one replica** (single SQLite writer). Health probes
+are `GET /health/live` and `GET /health/ready`. States, retry bounds and the
+known limitations are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Deployment
 
-The `Dockerfile` bundles Bun, Node.js, `opencode` and `gitleaks`, runs as a
-non-root user under `tini`, and defaults to `run-agent pr-assistant`. Periodic
-agents run as Kubernetes CronJobs/Jobs; GitHub
-Actions is used for CI and policy checks only. This repository intentionally
-has **no cron workflows** (enforced by `ts/scripts/check-no-cron.ts`).
+The `Dockerfile` bundles Bun, Node.js, `opencode`, `gitleaks` and the toolchain,
+runs as a non-root user (`appuser`) with `tini` as PID 1, and defaults to the
+`pr-assistant` agent. Periodic routines run as Kubernetes CronJobs/Jobs; GitHub
+Actions is used for CI and policy checks only.
+
+This repository intentionally has **no cron workflows** — enforced in CI by
+`bun ts/scripts/check-no-cron.ts --repo-dir .`. Run the webhook server and the
+queue worker as a single replica. From GitHub-hosted runners, point
+`LITELLM_API_BASE` at the public ingress (with `/v1`), because the in-cluster
+address is not reachable there.
 
 ## Development
 
 ```bash
 cd ts
-bun run typecheck   # tsc --noEmit (strict)
+bun run typecheck   # tsc --noEmit, strict
 bun test            # bun:test
 ```
 
-CI (`validate.yml`) calls the shared `base-actions` validation, then runs a
-committed-secrets check, `tsc --noEmit`, `bun test` and the no-cron guard. `security.yml` runs the shared security scan (Gitleaks) and
-`deploy.yml` builds and pushes the Docker image to GHCR.
-Code standards (150-line files, strict typing, DRY/KISS/SOLID, squash merge) are
-described in [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+From the repository root, CI runs the same guard plus a committed-secrets check:
+
+```bash
+bun ts/scripts/check-no-cron.ts --repo-dir .
+```
+
+CI: `validate.yml` (shared `base-actions` validation, committed-secrets check,
+`tsc --noEmit`, `bun test`, no-cron guard), `security.yml` (Gitleaks),
+`sast.yml` (Semgrep), `deploy.yml` (Docker image to GHCR).
+
+Code standards — 150-line files, strict typing, DRY/KISS/SOLID, always squash —
+are in [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Project layout
 
 ```
-ts/src/agents/    one folder per agent (agent.ts + instructions.md)
-ts/src/queue/     durable SQLite job queue and worker (bun:sqlite)
-ts/src/webhooks/  Bun.serve webhook server + admin API
-ts/src/insight/   PR decision explanations (CLI + API)
-ts/src/ai/        Gemini / OpenAI / Ollama / LiteLLM clients
-ts/src/config/    settings, allowlist, autonomy and priorities
-ts/static/        dashboard (no build step)
-ts/scripts/       maintenance and dry-run utilities
-config/           repositories.json, opencode.json
-docs/             ARCHITECTURE.md, PROJECT_HEALTH.md
+ts/src/agents/           one folder per agent (agent.ts + instructions.md) + catalog.ts
+ts/src/agents/core/      shared agent plumbing, contract, reporting, metrics
+ts/src/agents/opencode/  opencode integration (models, runner, local, trace)
+ts/src/queue/            durable SQLite job queue and worker (bun:sqlite)
+ts/src/webhooks/         Bun.serve webhook server, admin API and dashboard routes
+ts/src/insight/          PR decision explanations (CLI + HTTP API)
+ts/src/ai/               Gemini / OpenAI / Ollama / LiteLLM clients
+ts/src/config/           settings, allowlist, autonomy and priorities
+ts/src/cli/              run-agent, queue and insight entrypoints
+ts/static/               dashboard (no build step)
+ts/scripts/              benchmarks, policy checks and dry-run utilities
+ts/tests/                bun test suites
+config/                  repositories.json, opencode.json, policy examples
+docs/                    ARCHITECTURE.md, BENCHMARK.md, PROJECT_HEALTH.md
 ```
 
-See also [ROADMAP.md](ROADMAP.md), [SECURITY.md](SECURITY.md) and [REFERENCES.md](REFERENCES.md).
+## Further reading
+
+[AGENTS.md](AGENTS.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
+[CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) ·
+[ROADMAP.md](ROADMAP.md) · [docs/PROJECT_HEALTH.md](docs/PROJECT_HEALTH.md) ·
+[REFERENCES.md](REFERENCES.md)
