@@ -5,16 +5,13 @@
 [extend]
 useDefault = true
 
-# Falsos positivos documentados. Cada entrada e estreita (arquivo E padrao/commit,
-# condition = "AND"): um segredo novo, mesmo no mesmo arquivo, continua reprovando.
+# Excecoes documentadas, cada uma estreita (arquivo E padrao, condition = "AND"):
+# um segredo novo, mesmo no mesmo arquivo, continua reprovando.
+# O JULES_API_KEY que vivia no historico de .env.example (morto: HTTP 401) foi
+# removido do historico com git-filter-repo em 2026-12-04, entao nao precisa mais
+# de allowlist. So o fixture de teste abaixo continua justificado.
 [[allowlists]]
 description = "PEM ficticio usado apenas pelo teste do proprio scanner (corpo invalido de proposito)"
 condition = "AND"
 paths = ['''ts/tests/pr-flow-hardening\.test\.ts''']
 regexes = ['''MIIEowIBAAKCAQEA1234567890abcdef''']
-
-[[allowlists]]
-description = "JULES_API_KEY de exemplo commitada em .env.example em 2026-02-08 e removida do arquivo depois; verificada sem autenticacao (HTTP 401) na Jules API em 2026-12-04"
-condition = "AND"
-paths = ['''^\.env\.example$''']
-commits = ["401f68c670437a1b9bc5f156c632233398c634fe"]
