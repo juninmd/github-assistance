@@ -32,6 +32,11 @@ try {
   console.log(`Execution failed: ${e?.message ?? e}`);
   results = { error: String(e?.message ?? e) };
 }
-try { await sendExecutionReport(createBaseDeps(settings).telegram, name, results); }
-catch (e: any) { console.error(`Failed to send Telegram report: ${e?.message ?? e}`); }
+try {
+  const tg = createBaseDeps(settings).telegram;
+  await sendExecutionReport(tg, name, results);
+  // CronJob processes exit right after the report: deliver the held digest now
+  // (the webhook server accumulates hourly instead; see telegram-throttle).
+  await tg.flushDigest();
+} catch (e: any) { console.error(`Failed to send Telegram report: ${e?.message ?? e}`); }
 process.exit((name === "all" ? anyBatchFailure(results) : isFailedResult(results)) ? 1 : 0);

@@ -128,6 +128,18 @@ test("admin API: disabled without token, 401, filters, detail, reprocess, bulk, 
   expect(fleet.agents.length).toBe(8);
 });
 
+test("metrics endpoint exposes queue gauges in Prometheus format", async () => {
+  const { app } = await appFor();
+  const r = await get(app, "/metrics", {});
+  expect(r.status).toBe(200);
+  expect(r.headers.get("Content-Type")).toContain("text/plain");
+  const body = await r.text();
+  expect(body).toContain("# TYPE github_assistance_jobs_total gauge");
+  expect(body).toContain('github_assistance_jobs_total{status="blocked"}');
+  expect(body).toContain("github_assistance_worker_alive 0");
+  expect(body).toContain("github_assistance_backlog_due");
+});
+
 test("admin: trusted oauth2-proxy login replaces the bearer token", async () => {
   const proxy = await appFor({ ADMIN_API_TOKEN: "", DASHBOARD_AUTH_USER: "juninmd" });
   expect((await get(proxy.app, "/api/overview", { "X-Forwarded-User": "juninmd" })).status).toBe(200);
