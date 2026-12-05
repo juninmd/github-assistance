@@ -32,7 +32,7 @@ export const EXECUTION_POLICY_BLOCK = `
 export const agentDir = (agentName: string) => resolve(import.meta.dir, "..", agentName.replace(/-/g, "_"));
 function readOr(file: string, log?: Log, level = "WARNING", what = "file"): string | null {
   if (!existsSync(file)) { log?.(`${what} not found: ${file}`, level); return null; }
-  try { return readFileSync(file, "utf8"); } catch (e: any) { log?.(`Error loading ${what}: ${e?.message ?? e}`, "ERROR"); return null; }
+  try { return readFileSync(file, "utf8").replace(/\r\n/g, "\n"); } catch (e: any) { log?.(`Error loading ${what}: ${e?.message ?? e}`, "ERROR"); return null; }
 }
 export const loadInstructions = (agentName: string, log?: Log) => readOr(join(agentDir(agentName), "instructions.md"), log, "WARNING", "Instructions file") ?? "";
 export function loadTaskInstructions(agentName: string, templateName = "task-instructions.md", variables?: Record<string, unknown>, log?: Log): string {

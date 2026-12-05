@@ -1,13 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { applyGate, gateEnabled } from "../src/agents/pr_assistant/review-gate.ts";
 import { runProjectChecks, detectCommands } from "../src/agents/pr_assistant/build-check.ts";
 import * as rv from "../src/agents/pr_assistant/review-verdict.ts";
-import { tmp } from "./helpers.ts";
+import { fakeExecutable, installFakeWhich, prependPath, resetFakeWhich, tmp } from "./helpers.ts";
 
 const saved = { ...process.env };
-afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); });
+afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); resetFakeWhich(); });
 const parse = (t: string, model = "") => rv.parseReview(t, model)!;
 
 test("parse: approve, fenced changes with findings, synonyms, invalid, bad entries", () => {
@@ -69,10 +69,11 @@ test("gate: drafts even if status fails; min severity", async () => {
 });
 
 // --- build check (fake npm on PATH) --------------------------------------
-async function project(npmScript: string) {
+async function project(npmScript: string, npmJs = "") {
   const dir = tmp(), bin = tmp();
-  writeFileSync(join(bin, "npm"), `#!/bin/sh\n${npmScript}\n`); chmodSync(join(bin, "npm"), 0o755);
-  process.env.PATH = `${bin}:${saved.PATH}`;
+  const exe = fakeExecutable(bin, "npm", `#!/bin/sh\n${npmScript}\n`, npmJs);
+  prependPath(bin);
+  installFakeWhich({ npm: exe });
   const proj = join(dir, "p"); mkdirSync(join(proj, "node_modules"), { recursive: true });
   writeFileSync(join(proj, "package.json"), '{"scripts":{"test":"x"}}');
   await Bun.spawn(["git", "init", "-q", proj]).exited;
@@ -83,15 +84,17 @@ test("build check: off, nothing runnable, failing, passing, env skip, artifacts 
   process.env.PR_FIX_VALIDATE = "off"; expect(await runProjectChecks(empty, process.env)).toEqual([true, "build gate off"]);
   delete process.env.PR_FIX_VALIDATE;
   const [ok0, m0] = await runProjectChecks(empty, process.env); expect(ok0).toBe(true); expect(m0).toContain("skipped");
-  let p = await project("echo boom; exit 1"); let [ok, msg] = await runProjectChecks(p, process.env); expect(ok).toBe(false); expect(msg).toStartWith("npm test failed");
-  p = await project("exit 0"); [ok, msg] = await runProjectChecks(p, process.env); expect(ok).toBe(true); expect(msg).toContain("passed: npm test");
-  p = await project("echo 'sh: 1: vite: not found' ; echo 'command not found' ; exit 1"); [ok, msg] = await runProjectChecks(p, process.env); expect(ok).toBe(true); expect(msg).toContain("env");
-  p = await project("echo 1 > out.bin"); [ok] = await runProjectChecks(p, process.env); expect(ok).toBe(true); expect(existsSync(join(p, "out.bin"))).toBe(false);
+  let p = await project("echo boom; exit 1", 'console.log("boom");\nprocess.exit(1);\n'); let [ok, msg] = await runProjectChecks(p, process.env); expect(ok).toBe(false); expect(msg).toStartWith("npm test failed");
+  p = await project("exit 0", ""); [ok, msg] = await runProjectChecks(p, process.env); expect(ok).toBe(true); expect(msg).toContain("passed: npm test");
+  p = await project("echo 'sh: 1: vite: not found' ; echo 'command not found' ; exit 1", 'console.log("sh: 1: vite: not found");\nconsole.log("command not found");\nprocess.exit(1);\n'); [ok, msg] = await runProjectChecks(p, process.env); expect(ok).toBe(true); expect(msg).toContain("env");
+  p = await project("echo 1 > out.bin", 'import { writeFileSync } from "node:fs";\nwriteFileSync("out.bin", "1\\n");\n'); [ok] = await runProjectChecks(p, process.env); expect(ok).toBe(true); expect(existsSync(join(p, "out.bin"))).toBe(false);
 });
 test("build check: detects go and cargo when tools exist", () => {
   const dir = tmp(), bin = tmp();
-  for (const t of ["go", "cargo"]) { writeFileSync(join(bin, t), "#!/bin/sh\n"); chmodSync(join(bin, t), 0o755); }
-  process.env.PATH = `${bin}:${saved.PATH}`;
+  const gw: Record<string, string> = {};
+  for (const t of ["go", "cargo"]) gw[t] = fakeExecutable(bin, t, "#!/bin/sh\n", "");
+  prependPath(bin);
+  installFakeWhich(gw);
   writeFileSync(join(dir, "go.mod"), "module x\n"); writeFileSync(join(dir, "Cargo.toml"), "[package]\n");
   expect(detectCommands(dir).map(([l]) => l)).toEqual(["go build", "cargo check"]);
 });

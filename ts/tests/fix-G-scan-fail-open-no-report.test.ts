@@ -1,22 +1,21 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { scanRepository } from "../src/agents/security_scanner/scanner.ts";
-import { tmp } from "./helpers.ts";
+import { fakeExecutable, getPathEnv, prependPath, restorePathEnv, tmp } from "./helpers.ts";
 
 // Fake git (clone creates an empty dir) and gitleaks (exit 1 = leaks found, writes no report).
 describe("gitleaks exit 1 without a report", () => {
-  const savedPath = process.env.PATH;
+  let savedPath: string | undefined;
   const savedToken = process.env.GITHUB_TOKEN;
   beforeEach(() => {
     const bin = tmp();
-    writeFileSync(join(bin, "git"), '#!/bin/sh\nfor last; do :; done\nmkdir -p "$last"\nexit 0\n');
-    writeFileSync(join(bin, "gitleaks"), "#!/bin/sh\nexit 1\n");
-    chmodSync(join(bin, "git"), 0o755); chmodSync(join(bin, "gitleaks"), 0o755);
-    process.env.PATH = `${bin}:${savedPath}`;
+    fakeExecutable(bin, "git",
+      '#!/bin/sh\nfor last; do :; done\nmkdir -p "$last"\nexit 0\n',
+      'import { mkdirSync } from "node:fs";\nmkdirSync(process.argv.at(-1), { recursive: true });\n');
+    fakeExecutable(bin, "gitleaks", "#!/bin/sh\nexit 1\n", "process.exit(1);\n");
+    savedPath = prependPath(bin);
     process.env.GITHUB_TOKEN = "test-token";
   });
-  afterEach(() => { process.env.PATH = savedPath; if (savedToken === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = savedToken; });
+  afterEach(() => { restorePathEnv(savedPath ?? getPathEnv()); if (savedToken === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = savedToken; });
 
   test("is not recorded as a clean scan", async () => {
     const r = await scanRepository("o/b", "main", () => {});

@@ -70,7 +70,9 @@ describe("misc", () => {
   });
   test("run() returns after timeout even if output pipe stays open", async () => {
     const t0 = Date.now();
-    const r = await run(["sh", "-c", "sleep 30 & sleep 30"], { timeoutMs: 300 });
+    // Portable long-lived process with a pipe-holding grandchild (no `sh`/`sleep` on Windows).
+    const hold = 'const { spawn } = require("node:child_process"); spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "inherit" }); setInterval(() => {}, 1000);';
+    const r = await run([process.execPath, "-e", hold], { timeoutMs: 300 });
     expect(r.timedOut).toBe(true);
     expect(Date.now() - t0).toBeLessThan(8000);
   });

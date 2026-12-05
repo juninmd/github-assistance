@@ -9,7 +9,9 @@ export async function run(cmd: string[], o: RunOpts = {}): Promise<RunResult> {
   if (o.cwd) env.PWD = o.cwd;
   let proc: ReturnType<typeof Bun.spawn>;
   try {
-    proc = Bun.spawn(cmd, { cwd: o.cwd, env: env as any, stdin: o.input !== undefined ? new TextEncoder().encode(o.input) : "ignore", stdout: "pipe", stderr: "pipe", detached: true });
+    // Detached (new process group) is only for POSIX group kills; on Windows it
+    // breaks stdout capture for .cmd children, and killTree uses taskkill /T there.
+    proc = Bun.spawn(cmd, { cwd: o.cwd, env: env as any, stdin: o.input !== undefined ? new TextEncoder().encode(o.input) : "ignore", stdout: "pipe", stderr: "pipe", detached: process.platform !== "win32" });
   } catch (e: any) {
     return { code: 127, stdout: "", stderr: String(e?.message ?? e), timedOut: false };
   }
@@ -28,6 +30,11 @@ export async function run(cmd: string[], o: RunOpts = {}): Promise<RunResult> {
 }
 
 function killTree(pid: number): void {
+  if (process.platform === "win32") {
+    // No POSIX process groups on Windows: taskkill /T takes the whole tree down.
+    try { Bun.spawnSync(["taskkill", "/PID", String(pid), "/T", "/F"], { stdout: "ignore", stderr: "ignore" }); } catch { /* ignore */ }
+    return;
+  }
   // Children inherit the pgid only when spawned detached; fall back to pid kill plus pkill of children.
   try { process.kill(-pid, "SIGKILL"); return; } catch { /* not a group leader */ }
   try { Bun.spawnSync(["pkill", "-KILL", "-P", String(pid)]); } catch { /* ignore */ }
