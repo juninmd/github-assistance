@@ -1,18 +1,20 @@
 /**
- * Telegram throttle + dedupe state (shared by every notifier instance in a process).
+ * Telegram throttle + dedupe + digest (shared by every notifier instance).
  *
  * - Rate limit: minimum interval between sends, plus a rolling burst cap, so a
  *   burst of agent reports cannot trip Telegram's 429s.
  * - Dedupe: the same normalized message is suppressed inside the window,
  *   which stops repeated hourly "repo not found" / "branch delete failed" alerts.
- * - Quiet: low-priority messages are held for a short digest window and merged
+ * - Quiet: low-priority messages are held for a digest window and merged
  *   into a single digest instead of one message each.
  *
- * State is in-memory on purpose: the long-lived webhook server is the main sender,
- * and CronJob runs are short-lived (their dedupe simply does not persist).
+ * State lives in telegram-throttle-store.ts (SQLite next to the webhook DB),
+ * so short-lived CronJob runs dedupe against the same alerts as the webhook
+ * server instead of re-sending them every schedule tick.
  */
 import { createHash } from "node:crypto";
 import { getLogger } from "../utils/logger.ts";
+import { openThrottleStore, type ThrottleStore } from "./telegram-throttle-store.ts";
 
 const log = getLogger("telegram-throttle");
 
@@ -34,25 +36,33 @@ export const throttleConfig = () => ({
 });
 
 export type Priority = "critical" | "attention" | "info";
+export type PostFn = (text: string) => Promise<boolean>;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export class SafeSender {
-  private lastSentAt = 0;
-  private sentAt: number[] = [];
-  private seen = new Map<string, number>();
   private chain: Promise<void> = Promise.resolve();
-  private digest: string[] = [];
   private digestTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastPost: PostFn | null = null;
+  readonly store: ThrottleStore;
 
-  constructor(
-    private post: (text: string) => Promise<boolean>,
-    private opts: {
-      delayDate?: () => number;
-      sleep?: (ms: number) => Promise<void>;
-      config?: ReturnType<typeof throttleConfig>;
-    } = {},
-  ) {}
+  constructor(private opts: {
+    delayDate?: () => number;
+    sleep?: (ms: number) => Promise<void>;
+    config?: ReturnType<typeof throttleConfig>;
+    statePath?: string | false;
+    store?: ThrottleStore;
+  } = {}) {
+    this.store = opts.store ?? openThrottleStore(opts.statePath);
+    // Items queued by earlier (short-lived) processes still need their flush.
+    if (this.store.digestCount() > 0) this.scheduleDigest();
+  }
+
+  close(): void {
+    if (this.digestTimer) clearTimeout(this.digestTimer);
+    this.digestTimer = null;
+    this.store.close();
+  }
 
   private now(): number { return this.opts.delayDate?.() ?? Date.now(); }
   private config() { return this.opts.config ?? throttleConfig(); }
@@ -86,17 +96,11 @@ export class SafeSender {
     if (cfg.dedupeTtlMs <= 0) return false;
     const k = SafeSender.key(SafeSender.normalize(text));
     const now = this.now();
-    const at = this.seen.get(k);
+    const at = this.store.seenAt(k);
     if (at != null && now - at < cfg.dedupeTtlMs) return true;
-    this.seen.set(k, now);
-    this.prune(now);
+    this.store.recordSeen(k, now);
+    this.store.pruneSeen(now - cfg.dedupeTtlMs);
     return false;
-  }
-
-  private prune(now: number) {
-    const ttl = this.config().dedupeTtlMs || 1;
-    for (const [k, at] of this.seen) if (now - at >= ttl) this.seen.delete(k);
-    while (this.seen.size > 500) this.seen.delete(this.seen.keys().next().value as string);
   }
 
   /** Wait until the next slot respects min interval and the rolling burst cap. */
@@ -104,64 +108,74 @@ export class SafeSender {
     const cfg = this.config();
     for (;;) {
       const now = this.now();
-      this.sentAt = this.sentAt.filter((t) => now - t < cfg.burstWindowMs);
-      const sinceLast = now - this.lastSentAt;
-      let waitMs = sinceLast < cfg.minIntervalMs ? cfg.minIntervalMs - sinceLast : 0;
-      if (cfg.burstMax > 0 && this.sentAt.length >= cfg.burstMax) {
-        waitMs = Math.max(waitMs, this.sentAt[0] + cfg.burstWindowMs - now);
+      const sent = cfg.burstMax > 0 ? this.store.sendsSince(now - cfg.burstWindowMs) : [];
+      const last = this.store.lastSend();
+      let waitMs = last && now - last < cfg.minIntervalMs ? cfg.minIntervalMs - (now - last) : 0;
+      if (cfg.burstMax > 0 && sent.length >= cfg.burstMax) {
+        waitMs = Math.max(waitMs, sent[0] + cfg.burstWindowMs - now);
       }
       if (waitMs <= 0) return;
       await this.wait(Math.ceil(waitMs));
     }
   }
 
-  async send(text: string, priority: Priority = "attention"): Promise<boolean> {
+  async send(text: string, priority: Priority = "attention", post?: PostFn): Promise<boolean> {
+    if (post) this.lastPost = post;
     if (priority === "info" && this.config().quietMs > 0) {
-      this.digest.push(text);
+      this.store.digestPush(text, this.now());
       this.scheduleDigest();
       return true;
     }
-    return this.deliver(text);
+    if (!post) { log.warning("Telegram send skipped: no poster bound"); return false; }
+    return this.deliver(text, post);
   }
 
-  private async deliver(text: string): Promise<boolean> {
-    if (SafeSender.key(text) && this.duplicate(text)) {
+  private async deliver(text: string, post: PostFn): Promise<boolean> {
+    if (this.duplicate(text)) {
       log.info("Telegram message suppressed (duplicate)");
       return true;
     }
     return this.serialized(async () => {
       await this.waitSlot();
-      const ok = await this.post(text);
-      if (ok) { this.lastSentAt = this.now(); this.sentAt.push(this.now()); }
+      const ok = await post(text);
+      if (ok) this.store.recordSend(this.now());
       return ok;
     });
   }
 
   private scheduleDigest(): void {
     if (this.digestTimer) return;
-    this.digestTimer = setTimeout(() => { void this.flushDigest(); }, this.config().quietMs);
+    this.digestTimer = setTimeout(() => { this.digestTimer = null; void this.flushDigest(); }, this.config().quietMs);
     this.digestTimer.unref?.();
   }
 
-  /** One merged message for everything held in the quiet window. */
-  async flushDigest(): Promise<boolean> {
+  /** One merged message for everything held in the quiet window (across processes). */
+  async flushDigest(post?: PostFn): Promise<boolean> {
     if (this.digestTimer) { clearTimeout(this.digestTimer); this.digestTimer = null; }
-    if (!this.digest.length) return true;
-    const items = [...this.digest];
-    this.digest = [];
+    const items = this.store.digestTakeAll();
+    if (!items.length) return true;
+    const poster = post ?? this.lastPost;
+    if (!poster) {
+      // No way to deliver right now: put the items back for the next sender.
+      const now = this.now();
+      for (const t of items) this.store.digestPush(t, now);
+      this.scheduleDigest();
+      return false;
+    }
+    if (post) this.lastPost = post;
     const preview = items.slice(0, 8).join("\n\n");
     const extra = items.length > 8 ? `\n\n<i>…e mais ${items.length - 8} atualizações no período.</i>` : "";
-    return this.deliver(`📬 <b>Resumo do período</b> (${items.length} atualizações)\n\n${preview}${extra}`);
+    return this.deliver(`📬 <b>Resumo do período</b> (${items.length} atualizações)\n\n${preview}${extra}`, poster);
   }
 
-  get pendingDigest(): number { return this.digest.length; }
+  get pendingDigest(): number { return this.store.digestCount(); }
 }
 
 let shared: SafeSender | null = null;
 /** One process-wide sender so every agent shares the caps (webhook server: up to 6 concurrent jobs). */
-export function defaultSender(post: (text: string) => Promise<boolean>): SafeSender {
-  return (shared ??= new SafeSender(post));
+export function defaultSender(): SafeSender {
+  return (shared ??= new SafeSender());
 }
-export const resetDefaultSender = () => { shared = null; };
+export const resetDefaultSender = () => { shared?.close(); shared = null; };
 
 export const telegramQuietEnabled = () => boolEnv("TELEGRAM_QUIET_HOUR", true);

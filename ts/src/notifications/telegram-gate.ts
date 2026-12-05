@@ -9,8 +9,8 @@ export type TelegramPost = (text: string, parseMode?: string, replyMarkup?: obje
 
 export const telegramPriority = (text: string, status?: string): Priority => {
   const s = (status ?? "").toLowerCase();
-  if (s === "failed" || /falha|c[rR]Ítica|erro|cr[íi]tic|❌|🚨|🔴|blocked|timeout|secret/i.test(text)) return "critical";
-  if (/aten[çc][ãa]o|warning|⚠️|pendente|conflict|bloquea/i.test(text)) return "attention";
+  if (s === "failed" || /falha|crítica|erro|crític|❌|🚨|🔴|blocked|timeout|secret/i.test(text)) return "critical";
+  if (/atenção|warning|⚠️|pendente|conflict|bloquea/i.test(text)) return "attention";
   return "info";
 };
 
@@ -21,8 +21,9 @@ export async function sendThroughGate(
   o: { priority?: Priority; parseMode?: string; replyMarkup?: object } = {},
 ): Promise<boolean> {
   // The gate owns pacing; a caller-supplied parse mode never changes the content.
-  return defaultSender(async (t) => post(t, o.parseMode ?? "HTML", o.replyMarkup)).send(
+  return defaultSender().send(
     text,
     o.priority ?? telegramPriority(text),
+    async (t) => post(t, o.parseMode ?? "HTML", o.replyMarkup),
   );
 }

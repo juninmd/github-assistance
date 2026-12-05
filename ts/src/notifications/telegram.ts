@@ -31,6 +31,12 @@ export class TelegramNotifier {
     return sendThroughGate((t, m, r) => this.postAll(t, m ?? parseMode, r), text, { parseMode, replyMarkup: partsReplyMarkup(replyMarkup, text), priority });
   }
 
+  /** Deliver everything held in the digest window right now (process exit, shutdown). */
+  async flushDigest(): Promise<boolean> {
+    const { defaultSender } = await import("./telegram-throttle.ts");
+    return defaultSender().flushDigest((t) => this.postAll(t, "HTML"));
+  }
+
   private async postAll(text: string, parseMode: string, replyMarkup?: object): Promise<boolean> {
     const parts = this.split(text);
     let ok = true;
