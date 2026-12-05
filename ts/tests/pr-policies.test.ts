@@ -10,10 +10,10 @@ import * as flags from "../src/agents/pr_assistant/review-flags.ts";
 import { opencodeReviewEnabled } from "../src/agents/pr_assistant/opencode-reviewer.ts";
 import { candidateModels, freeOpencodeModels, resetModelCache } from "../src/agents/pr_assistant/review-models.ts";
 import { REQUEST_CHANGES, blocks } from "../src/agents/pr_assistant/review-verdict.ts";
-import { tmp } from "./helpers.ts";
+import { fakeExecutable, getPathEnv, installFakeWhich, prependPath, resetFakeWhich, restorePathEnv, setPathEnv, tmp } from "./helpers.ts";
 
 const saved = { ...process.env };
-afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); resetModelCache(); });
+afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); resetModelCache(); resetFakeWhich(); });
 const TOKEN = "ghp_" + "c".repeat(30);
 const file = (filename: string, patch: string, status = "modified") => ({ filename, patch, status });
 const pr = (files: any[]) => ({ number: 9, base: { ref: "master", repo: { full_name: "o/private" } }, head: { ref: "feature", sha: "abc" } });
@@ -111,16 +111,20 @@ test("flags and reviewer enablement", () => {
 
 // --- review models (fake `opencode` on PATH) -----------------------------
 function fakeOpencode(stdout: string, exit = 0) {
-  const dir = tmp(), bin = join(dir, "opencode");
-  writeFileSync(bin, `#!/bin/sh\ncat <<'EOF'\n${stdout}\nEOF\nexit ${exit}\n`); chmodSync(bin, 0o755);
-  process.env.PATH = `${dir}:${saved.PATH}`;
+  const dir = tmp();
+  const exe = fakeExecutable(dir, "opencode",
+    `#!/bin/sh\ncat <<'EOF'\n${stdout}\nEOF\nexit ${exit}\n`,
+    `process.stdout.write(${JSON.stringify(stdout + "\n")});\nprocess.exit(${exit});\n`);
+  prependPath(dir);
+  installFakeWhich({ opencode: exe });
 }
 test("models: free filter, fallback, cloud appended, bounds, random free", async () => {
   fakeOpencode("opencode/big-pickle\nopencode/x-free\nopencode-go/z-free\nopencode/paid");
   expect((await freeOpencodeModels()).sort()).toEqual(["opencode/x-free"]);
-  process.env.PATH = "/nonexistent"; resetModelCache();
+  const homePath = getPathEnv();
+  setPathEnv("/nonexistent"); resetModelCache();
   expect(await freeOpencodeModels()).toEqual(["opencode/big-pickle"]);
-  process.env.PATH = saved.PATH;
+  restorePathEnv(homePath);
   fakeOpencode(Array.from({ length: 10 }, (_, i) => `opencode/m${i}-free`).join("\n")); resetModelCache();
   process.env.OPENCODE_REVIEW_MODEL = "litellm/cloud/auto"; process.env.OPENCODE_REVIEW_MAX_FREE_MODELS = "2";
   const c2 = await candidateModels(); expect(c2).toHaveLength(3); expect(c2.at(-1)).toBe("litellm/cloud/auto");

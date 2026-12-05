@@ -1,19 +1,22 @@
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runProjectChecks, gateEnv } from "../src/agents/pr_assistant/build-check.ts";
-import { tmp } from "./helpers.ts";
+import { fakeExecutable, installFakeWhich, prependPath, resetFakeWhich, tmp } from "./helpers.ts";
 
 // PR test code runs inside the build gate: it must not see the bot's credentials.
 const saved = { ...process.env };
-afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); });
+afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); resetFakeWhich(); });
 
 const TOKEN = "ghp_" + "0123456789abcdefghijklmnopqrstuvwx";
 async function projectEchoingEnv(): Promise<string> {
   const dir = tmp(), bin = tmp();
   // npm test prints the token it can see, then fails, so the failure text carries it.
-  writeFileSync(join(bin, "npm"), `#!/bin/sh\necho "leak=$GITHUB_TOKEN"\nexit 1\n`); chmodSync(join(bin, "npm"), 0o755);
-  process.env.PATH = `${bin}:${saved.PATH}`;
+  const exe = fakeExecutable(bin, "npm",
+    `#!/bin/sh\necho "leak=$GITHUB_TOKEN"\nexit 1\n`,
+    `console.log("leak=" + (process.env.GITHUB_TOKEN ?? ""));\nprocess.exit(1);\n`);
+  prependPath(bin);
+  installFakeWhich({ npm: exe });
   const proj = join(dir, "p"); mkdirSync(join(proj, "node_modules"), { recursive: true });
   writeFileSync(join(proj, "package.json"), '{"scripts":{"test":"x"}}');
   await Bun.spawn(["git", "init", "-q", proj]).exited;

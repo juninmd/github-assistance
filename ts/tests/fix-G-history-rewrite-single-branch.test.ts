@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { removeSecretFromHistory } from "../src/agents/secret_remover/git-utils.ts";
-import { tmp } from "./helpers.ts";
+import { fakeExecutable, prependPath, restorePathEnv, tmp } from "./helpers.ts";
 
 const git = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, stdio: "pipe" }).toString();
 
@@ -30,21 +30,20 @@ function setup() {
   git(root, ["clone", "-q", "--single-branch", "--branch", "main", origin, clone]);
   // Stand-in for git-filter-repo: records the local branches it was given, then detaches the origin remote as the real tool does.
   mkdirSync(bin);
-  const shim = join(bin, "git-filter-repo");
-  writeFileSync(shim, `#!/bin/sh\ngit for-each-ref --format='%(refname)' refs/heads > '${record}'\ngit remote rm origin\n`);
-  chmodSync(shim, 0o755);
+  fakeExecutable(bin, "git-filter-repo",
+    `#!/bin/sh\ngit for-each-ref --format='%(refname)' refs/heads > '${record}'\ngit remote rm origin\n`,
+    `import { execFileSync } from "node:child_process";\nimport { writeFileSync } from "node:fs";\nconst refs = execFileSync("git", ["for-each-ref", "--format=%(refname)", "refs/heads"], { encoding: "utf8" });\nwriteFileSync(${JSON.stringify(record)}, refs);\nexecFileSync("git", ["remote", "rm", "origin"]);\n`);
   return { clone, bin, record };
 }
 
 test("history rewrite covers every branch, not only the default one", async () => {
   const { clone, bin, record } = setup();
-  const oldPath = process.env.PATH;
-  process.env.PATH = `${bin}:${oldPath}`;
+  const oldPath = prependPath(bin);
   try {
     const ok = await removeSecretFromHistory("o/r", { file: "secret.ts" }, clone, () => {}, "");
     expect(ok).toBe(true);
     expect(readFileSync(record, "utf8")).toContain("refs/heads/feature/x");
   } finally {
-    process.env.PATH = oldPath;
+    restorePathEnv(oldPath);
   }
 });

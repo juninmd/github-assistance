@@ -42,5 +42,7 @@ export function scrubEnv(env: Record<string, string | undefined> = process.env, 
     const K = k.toUpperCase();
     if (keep.has(k) || keep.has(K) || !(deny.has(k) || deny.has(K) || WILDCARD.test(K))) out[k] = v;
   }
+  // Windows calls it `Path`; downstream code reads `env.PATH` (gateEnv, reviewEnv, spawns).
+  if (out.PATH === undefined && out.Path !== undefined) out.PATH = out.Path;
   return out;
 }

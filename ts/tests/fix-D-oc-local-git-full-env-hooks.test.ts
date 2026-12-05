@@ -48,4 +48,4 @@ test("git commit and push never inherit the full process env (token must not rea
     if (saved.t === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = saved.t;
     if (saved.p === undefined) delete process.env.GH_PAT; else process.env.GH_PAT = saved.p;
   }
-});
+}, 60_000);
