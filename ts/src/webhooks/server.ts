@@ -59,16 +59,22 @@ export function createApp(config: Settings): App {
     const base = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
     const fail = (s: number, d: string, h: Record<string, string> = {}) => err(s, d, { ...base, ...h });
     const token = config.adminApiToken;
-    if (!token) return fail(403, "admin API disabled");
-    const wait = throttle.retryAfter(ip);
-    if (wait) return fail(429, "too many failed attempts", { "Retry-After": String(wait) });
-    const given = Buffer.from(req.headers.get("authorization") ?? ""), want = Buffer.from(`Bearer ${token}`);
-    if (!given.length || given.length !== want.length || !timingSafeEqual(given, want)) {
-      throttle.recordFailure(ip);
-      log.warning("Admin auth failed", { client: ip });
-      return fail(401, "invalid token", { "WWW-Authenticate": "Bearer" });
+    // Behind oauth2-proxy the dashboard host strips any client-supplied
+    // X-Forwarded-User and injects the signed-in GitHub login.
+    const proxyUser = (req.headers.get("x-forwarded-user") ?? "").trim().toLowerCase();
+    const proxyOk = !!config.dashboardAuthUser && proxyUser === config.dashboardAuthUser;
+    if (!token && !proxyOk) return fail(403, "admin API disabled");
+    if (!proxyOk && token) {
+      const wait = throttle.retryAfter(ip);
+      if (wait) return fail(429, "too many failed attempts", { "Retry-After": String(wait) });
+      const given = Buffer.from(req.headers.get("authorization") ?? ""), want = Buffer.from(`Bearer ${token}`);
+      if (!given.length || given.length !== want.length || !timingSafeEqual(given, want)) {
+        throttle.recordFailure(ip);
+        log.warning("Admin auth failed", { client: ip });
+        return fail(401, "invalid token", { "WWW-Authenticate": "Bearer" });
+      }
+      throttle.reset(ip);
     }
-    throttle.reset(ip);
     const ok = (d: unknown, s = 200) => json(d, s, base);
     const path = url.pathname.replace(/^\/api/, "");
     const method = req.method;

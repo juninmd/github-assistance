@@ -121,8 +121,8 @@ Good practice: single responsibility; use the shared clients (GitHub, Telegram);
 - `config/repositories.json` limits where agents may change code. `security-scanner` and `readme-curator` scan the whole portfolio without it (the scanner is read-only)
 - Sensitive git operations run locally, not through remote agents
 - Only `OWNER`, `MEMBER` and `COLLABORATOR` comments reach the merge LLM reviewer (`merge-decision.ts`). An evaluator error or absence yields `wait`, never a merge
-- `/api/*` requires `Authorization: Bearer $ADMIN_API_TOKEN`. Without it configured, the API returns 403
-- The dashboard (`/dashboard/`) is a static shell with no data. CSP is `default-src 'none'`; no inline script or style, no external origin; text is set only through `textContent`; the token lives in the tab's `sessionStorage`. `DASHBOARD_ENABLED=false` removes the route
+- `/api/*` requires `Authorization: Bearer $ADMIN_API_TOKEN`. Without it configured, the API returns 403 unless `DASHBOARD_AUTH_USER` matches the `X-Forwarded-User` injected by oauth2-proxy (the proxy strips client-supplied values)
+- The dashboard (`/dashboard/`) is a static shell with no data. CSP is `default-src 'none'`; no inline script or style, no external origin; text is set only through `textContent`; the token lives in the tab's `sessionStorage`. With `DASHBOARD_AUTH_USER` set behind the proxy, the GitHub login replaces the token prompt. `DASHBOARD_ENABLED=false` removes the route
 
 <!-- base-actions-main-policy -->
 ## GitHub Actions — padrão obrigatório (@main)

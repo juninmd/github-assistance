@@ -19,16 +19,17 @@ export class QueueWorker {
   private clock() { return (this.o.clock ?? (() => Date.now() / 1000))(); }
 
   async runOnce(now?: number): Promise<any[]> {
-    const out: any[] = [];
+    const running: Promise<any>[] = [];
     for (let i = 0; i < (this.o.limit ?? 1); i++) {
       if (this.stopped) break;
       const at = now ?? this.clock();
       this.store.recoverStale(at);
       const jobs = this.store.claim(at, 1, this.o.leaseSeconds ?? 300);
       if (!jobs.length) break;
-      out.push(await this.process(jobs[0]));
+      // Start the job before claiming the next one so long opencode runs overlap.
+      running.push(this.process(jobs[0]));
     }
-    return out;
+    return Promise.all(running);
   }
 
   private async process(job: Job) {

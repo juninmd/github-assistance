@@ -38,7 +38,7 @@ export type Settings = {
   litellmApiBase: string; aiProvider: string; aiModel: string; ollamaBaseUrl: string; openaiBaseUrl: string;
   telegramBotToken: string | null; telegramChatId: string | null;
   githubAppId: number | null; githubInstallationId: number | null; githubAppPrivateKeyPath: string | null;
-  githubWebhookSecret: string | null; adminApiToken: string | null; dashboardEnabled: boolean;
+  githubWebhookSecret: string | null; adminApiToken: string | null; dashboardEnabled: boolean; dashboardAuthUser: string | null;
   webhookDatabasePath: string; automationMode: string; webhookPurgeEnabled: boolean;
   webhookRetentionDays: number; webhookPurgeIntervalSeconds: number;
   workerEnabled: boolean; queuePollIntervalSeconds: number; queueLeaseSeconds: number;
@@ -88,6 +88,7 @@ export async function settingsFromEnv(env: Env = process.env): Promise<Settings>
     githubAppId: appId, githubInstallationId: instId, githubAppPrivateKeyPath: keyPath,
     githubWebhookSecret: env.GITHUB_WEBHOOK_SECRET ?? null, adminApiToken: env.ADMIN_API_TOKEN || null,
     dashboardEnabled: parseBool(env.DASHBOARD_ENABLED, true),
+    dashboardAuthUser: env.DASHBOARD_AUTH_USER?.trim().toLowerCase() || null,
     webhookDatabasePath: env.WEBHOOK_DATABASE_PATH ?? "data/webhooks.db",
     automationMode: (env.AUTOMATION_MODE ?? "observe").trim().toLowerCase(),
     webhookPurgeEnabled: parseBool(env.WEBHOOK_PURGE_ENABLED, true),

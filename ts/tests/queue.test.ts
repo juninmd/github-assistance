@@ -62,6 +62,20 @@ test("worker leases each job from its own claim time", async () => {
   expect(leases).toEqual([400, 550, 700]);
 });
 
+test("worker runs up to the configured limit concurrently", async () => {
+  const s = newStore();
+  for (const n of [1, 2]) s.enqueue("pr", `juninmd/repo#${n}`, {}, { now: 0 });
+  let active = 0, peak = 0;
+  const w = new QueueWorker(s, async () => {
+    active++; peak = Math.max(peak, active);
+    await new Promise((r) => setTimeout(r, 10));
+    active--;
+    return { status: "succeeded" };
+  }, { limit: 2, clock: () => 100 });
+  expect((await w.runOnce()).length).toBe(2);
+  expect(peak).toBe(2);
+});
+
 test("event during processing guarantees re-evaluation", async () => {
   const s = newStore();
   const [id] = s.enqueue("pr", "juninmd/repo#3", { event: "opened" }, { now: 1 });

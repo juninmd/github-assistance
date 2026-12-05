@@ -128,6 +128,20 @@ test("admin API: disabled without token, 401, filters, detail, reprocess, bulk, 
   expect(fleet.agents.length).toBe(8);
 });
 
+test("admin: trusted oauth2-proxy login replaces the bearer token", async () => {
+  const proxy = await appFor({ ADMIN_API_TOKEN: "", DASHBOARD_AUTH_USER: "juninmd" });
+  expect((await get(proxy.app, "/api/overview", { "X-Forwarded-User": "juninmd" })).status).toBe(200);
+  expect((await get(proxy.app, "/api/overview", { "X-Forwarded-User": "JUNINMD" })).status).toBe(200);
+  expect((await get(proxy.app, "/api/overview", { "X-Forwarded-User": "someone-else" })).status).toBe(403);
+  expect((await get(proxy.app, "/api/overview", {})).status).toBe(403);
+  // The header is ignored unless DASHBOARD_AUTH_USER is configured.
+  const tokenOnly = await appFor();
+  expect((await get(tokenOnly.app, "/api/overview", { "X-Forwarded-User": "juninmd" })).status).toBe(401);
+  // A valid token keeps working when the proxy setting is present.
+  const both = await appFor({ DASHBOARD_AUTH_USER: "juninmd" });
+  expect((await get(both.app, "/api/overview")).status).toBe(200);
+});
+
 test("admin: bad tokens throttled; responses not cacheable", async () => {
   const { app } = await appFor();
   for (let i = 0; i < 10; i++) expect((await get(app, "/api/overview", { Authorization: "Bearer x" })).status).toBe(401);

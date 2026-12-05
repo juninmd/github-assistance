@@ -1,5 +1,6 @@
 /** Execution reporting (Telegram) and results saving. */
 import { mkdirSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
 import { isFailureResult } from "./failure.ts";
@@ -7,7 +8,8 @@ import { isFailureResult } from "./failure.ts";
 export function saveResults(agentName: string, results: Record<string, any>, dir = join(process.cwd(), "results")): string {
   mkdirSync(dir, { recursive: true });
   const ts = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 15).replace(/^(\d{8})(\d{6}).*/, "$1_$2");
-  const file = join(dir, `${agentName}_${ts}.json`);
+  // Concurrent runs can finish in the same second: keep their files distinct.
+  const file = join(dir, `${agentName}_${ts}_${randomBytes(2).toString("hex")}.json`);
   writeFileSync(file, JSON.stringify(results, null, 2));
   console.log(`Results saved to ${file}`);
   return file;

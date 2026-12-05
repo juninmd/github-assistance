@@ -203,11 +203,12 @@ called for conflicts.
 | `QUEUE_LEASE_SECONDS` | `300` | job lease lifetime |
 | `QUEUE_MAX_ATTEMPTS` | `3` | retries before `blocked` |
 | `QUEUE_BACKOFF_SECONDS` | `60` | backoff multiplier |
-| `MAX_CONCURRENT_WORKERS` | `1` | jobs per worker cycle (SQLite writer) |
+| `MAX_CONCURRENT_WORKERS` | `1` | concurrent jobs (opencode sessions) per worker |
 | `WEBHOOK_PURGE_ENABLED` | `true` | purge old `deliveries` rows, then `VACUUM` |
 | `WEBHOOK_RETENTION_DAYS` | `3` | delivery payloads older than this are deleted (also the redelivery-dedupe window) |
 | `WEBHOOK_PURGE_INTERVAL_SECONDS` | `21600` | purge cadence; first run 30s after start |
 | `DASHBOARD_ENABLED` | `true` | serve the control-room UI at `/dashboard/` |
+| `DASHBOARD_AUTH_USER` | _(unset)_ | GitHub login trusted from oauth2-proxy (`X-Forwarded-User`) instead of `ADMIN_API_TOKEN` |
 | `SIMULATION_MODE` | `false` | dry-run all writes |
 | `AUTONOMY_POLICY_PATH` | _(unset)_ | optional per-repo autonomy overrides |
 | `PRIORITIES_PATH` | `config/priorities.json` | job prioritization |
