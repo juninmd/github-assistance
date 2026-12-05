@@ -13,6 +13,7 @@ import { scanClone, scanText, redactText } from "../src/utils/secret-scan.ts";
 import { withRetry, HttpError } from "../src/utils/retry.ts";
 import { run } from "../src/utils/proc.ts";
 import { TelegramNotifier } from "../src/notifications/telegram.ts";
+import { resetDefaultSender } from "../src/notifications/telegram-throttle.ts";
 
 process.env.AI_CACHE = "0";
 const tmp = () => mkdtempSync(join(tmpdir(), "l1-"));
@@ -249,10 +250,12 @@ test("telegram: escape, split with part markers", () => {
 
 test("telegram: send retries on 5xx and falls back from HTML parse errors", async () => {
   let n = 0;
-  mockFetch(() => (++n === 1 ? new Response("{}", { status: 503 }) : Response.json({ ok: true })));
-  const ok = await new TelegramNotifier("t", "c", "pfx").sendMessage("hi");
+  mockFetch(() => (++n === 1 ? new Response("{}", { status: 503 }) : Response.json({ ok: true }))); resetDefaultSender();
+  const tg = new TelegramNotifier("t", "c", "pfx"); tg.gated = false;
+  const ok = await tg.sendMessage("hi");
   expect(ok).toBe(true);
   expect(JSON.parse(calls[0].init.body).text).toContain("<b>pfx</b>");
   mockFetch((u, i) => (JSON.parse(i.body).parse_mode ? new Response("can't parse entities", { status: 400 }) : Response.json({})));
-  expect(await new TelegramNotifier("t", "c").sendMessage("<bad")).toBe(true);
+  const tg2 = new TelegramNotifier("t", "c"); tg2.gated = false;
+  expect(await tg2.sendMessage("<bad")).toBe(true);
 });

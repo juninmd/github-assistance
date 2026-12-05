@@ -11,7 +11,7 @@ test("telegram: PR body truncation never leaves an unpaired surrogate", async ()
     sent.push(JSON.parse(init.body).text);
     return new Response("{}", { status: 200 });
   }) as any;
-  const n = new TelegramNotifier("token", "chat");
+  const n = new TelegramNotifier("token", "chat"); n.gated = false;
   const pr: any = {
     body: "a".repeat(296) + "\u{1F600} tail", number: 1, title: "t", html_url: "https://x", user: { login: "u" },
     base: { repo: { full_name: "o/r" } },

@@ -72,6 +72,7 @@ test("metrics: success rate, usage delta, summary", () => {
 test("reporting: telegram report shapes; pr-assistant silent; results saved", async () => {
   const sent: string[] = [];
   const tg = new TelegramNotifier("t", "c"); tg.sendMessage = async (t: string) => { sent.push(t); return true; };
+  tg.gated = false;
   await sendExecutionReport(tg, "pr-assistant", {});
   expect(sent).toEqual([]);
   await sendExecutionReport(tg, "x", { error: "boom\nsecond" });

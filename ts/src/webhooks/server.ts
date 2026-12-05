@@ -16,6 +16,7 @@ import { extractPrRefs, makePrHandler } from "./dispatcher.ts";
 import { startRetention } from "./retention.ts";
 import { DeliveryStore } from "./store.ts";
 import { AuthThrottle } from "./throttle.ts";
+import { flushTelegramDigest } from "../agents/core/reporting.ts";
 
 const log = getLogger("webhook-server");
 export const MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
@@ -179,7 +180,7 @@ export function createApp(config: Settings): App {
       }
       if (config.webhookPurgeEnabled) stopPurge = startRetention(config.webhookDatabasePath, config.webhookRetentionDays, config.webhookPurgeIntervalSeconds);
     },
-    stop() { worker?.stop(); stopPurge?.(); },
+    stop() { worker?.stop(); stopPurge?.(); void flushTelegramDigest(); },
   };
 }
 

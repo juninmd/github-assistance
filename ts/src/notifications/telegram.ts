@@ -4,18 +4,34 @@ import { getLogger } from "../utils/logger.ts";
 
 const log = getLogger("telegram");
 const MD_ESCAPE = /[\\_*[\]()~`>#+\-=|{}.!]/g;
+/** Inline buttons only make sense on a message delivered right away, never inside a digest. */
+const partsReplyMarkup = (markup: object | undefined, text: string) => (markup && !/Resumo do período/.test(text) ? markup : undefined);
 
 export class TelegramNotifier {
   static MAX_LENGTH = 4096;
+  /**
+   * When true (default), `sendMessage` goes through the shared throttle:
+   * dedupes identical alerts, spaces sends out, and folds low-priority
+   * chatter into an hourly digest. Tests and one-off callers may turn it off.
+   */
+  gated = true;
   constructor(public botToken?: string | null, public chatId?: string | null, public prefix?: string | null) {}
   get enabled() { return !!(this.botToken && this.chatId); }
   static escape = (t?: string | null) => (t ? t.replace(MD_ESCAPE, (c) => `\\${c}`) : "");
   static escapeHtml = (t?: string | null) => (t ? t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : "");
 
-  async sendMessage(text: string, parseMode = "HTML", replyMarkup?: object): Promise<boolean> {
+  async sendMessage(text: string, parseMode = "HTML", replyMarkup?: object, priority?: "critical" | "attention" | "info"): Promise<boolean> {
     if (!this.enabled) return false;
     if (!String(this.chatId).trim()) { log.warning("Telegram chat_id is empty, skipping notification"); return false; }
     if (this.prefix && !text.includes(`<b>${this.prefix}</b>`)) text = `<b>${this.prefix}</b>\n` + text;
+    // Throttle + dedupe + digest (shared across instances): identical alerts
+    // collapse in the window and low-priority chatter folds into one digest.
+    if (!this.gated) return this.postAll(text, parseMode, replyMarkup);
+    const { sendThroughGate } = await import("./telegram-gate.ts");
+    return sendThroughGate((t, m, r) => this.postAll(t, m ?? parseMode, r), text, { parseMode, replyMarkup: partsReplyMarkup(replyMarkup, text), priority });
+  }
+
+  private async postAll(text: string, parseMode: string, replyMarkup?: object): Promise<boolean> {
     const parts = this.split(text);
     let ok = true;
     for (let i = 0; i < parts.length; i++) ok = (await this.post(parts[i], parseMode, i === parts.length - 1 ? replyMarkup : undefined)) && ok;

@@ -62,9 +62,12 @@ export class OpencodeRunner {
   }
 
   private audit(emoji: string, status: string, repository: string, title: string, detail = ""): Promise<boolean> {
+    // Progress notices (iniciando/no_changes/…) are info and fold into the digest;
+    // real failures are alerts and send immediately (deduped by the gate).
+    const priority = ["iniciando", "no_changes"].includes(status) ? "info" : "critical";
     let text = `${emoji} <b>github-assistance audit</b>\n──────────────────────\n📦 <b>Repo:</b> <code>${repository}</code>\n🏷 <b>Tarefa:</b> ${title}\n📊 <b>Status:</b> <code>${status}</code>`;
     if (detail) text += `\n⚠️ <pre>${detail.slice(0, 300)}</pre>`;
-    return this.telegram.sendMessage(text);
+    return this.telegram.sendMessage(text, "HTML", undefined, priority);
   }
 
   async runOnRepo(repository: string, instructions: string, title: string, agentName = "agent", prOptions: PrOptions = DEFAULT_PR_OPTIONS): Promise<Record<string, any>> {
