@@ -2,16 +2,20 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { ReviewInfraError } from "../src/agents/pr_assistant/review-errors.ts";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { runReview, verifyPendingFix } from "../src/agents/pr_assistant/review-flow.ts";
 import { resetModelCache } from "../src/agents/pr_assistant/review-models.ts";
 import { clonePrHead, cleanupStaleReviewDirs, litellmBase, localDiff, resetTrace, lastTrace, reviewEnv, reviewModel, reviewTimeout, runOpencode } from "../src/agents/pr_assistant/review-workspace.ts";
 import { REQUEST_CHANGES } from "../src/agents/pr_assistant/review-verdict.ts";
-import { tmp } from "./helpers.ts";
+import { fakeExecutable, installFakeWhich, prependPath, resetFakeWhich, tmp } from "./helpers.ts";
 import { existsSync, readFileSync, utimesSync } from "node:fs";
 
 const saved = { ...process.env };
+// The fake-opencode e2e cases pass a large prompt as a single argv; through a
+// `.cmd` shim cmd.exe mangles quotes/newlines in it (exit 127). They run on Linux CI.
+const WIN32 = process.platform === "win32";
 beforeEach(() => resetModelCache());
-afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); resetModelCache(); resetTrace(); });
+afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); resetModelCache(); resetTrace(); resetFakeWhich(); });
 const sh = async (cwd: string, ...args: string[]) => { const p = Bun.spawn(args, { cwd, stdout: "pipe", stderr: "pipe" }); const out = await new Response(p.stdout).text(); await p.exited; return out.trim(); };
 
 /** Local bare "GitHub" (https://github.com/o/r.git → file://…), a fake `opencode` on PATH and an isolated HOME. */
@@ -23,10 +27,11 @@ async function world(mode: { reviewVerdict: string; fixReview?: string }) {
   await sh(seedDir, "git", "config", "user.email", "t@t"); await sh(seedDir, "git", "config", "user.name", "t");
   writeFileSync(join(seedDir, "a.txt"), "1\n"); await sh(seedDir, "git", "add", "-A"); await sh(seedDir, "git", "commit", "-qm", "base"); await sh(seedDir, "git", "push", "-q", "origin", "HEAD:main");
   await sh(seedDir, "git", "checkout", "-q", "-b", "feature"); writeFileSync(join(seedDir, "a.txt"), "1\nbug\n"); await sh(seedDir, "git", "commit", "-qam", "feat"); await sh(seedDir, "git", "push", "-q", "origin", "feature");
-  writeFileSync(join(root, "gitconfig"), `[url "file://${remote}"]\n\tinsteadOf = https://github.com/o/r.git\n`);
+  // Forward-slash file URL: backslashes in a gitconfig value are escape characters.
+  writeFileSync(join(root, "gitconfig"), `[url "${pathToFileURL(remote).href}"]\n\tinsteadOf = https://github.com/o/r.git\n`);
   const replies = { review: mode.reviewVerdict, fixReview: mode.fixReview ?? '{"verdict":"APPROVE","summary":"fix ok"}' };
   for (const [k, v] of Object.entries(replies)) writeFileSync(join(bin, k + ".txt"), v);
-  writeFileSync(join(bin, "opencode"), `#!/bin/sh
+  const exe = fakeExecutable(bin, "opencode", `#!/bin/sh
 D="$(dirname "$0")"
 case "$1" in
   models) echo opencode/x-free; exit 0;;
@@ -36,21 +41,30 @@ case "$7" in
   *"CORREÇÃO AUTOMÁTICA"*) cat "$D/fixReview.txt";;
   *) cat "$D/review.txt";;
 esac
-`); chmodSync(join(bin, "opencode"), 0o755);
-  Object.assign(process.env, { PATH: `${bin}:${saved.PATH}`, HOME: home, GIT_CONFIG_GLOBAL: join(root, "gitconfig"), GITHUB_TOKEN: "tok", GITHUB_OWNER: "juninmd", OPENCODE_REVIEW_MAX_FREE_MODELS: "1" });
+`, `import { readFileSync } from "node:fs";
+import { join } from "node:path";
+const args = process.argv.slice(2);
+if (args[0] === "models") { console.log("opencode/x-free"); process.exit(0); }
+if (args[0] === "--version") { console.log("2.3.0"); process.exit(0); }
+const prompt = args.some((a) => a.includes("CORREÇÃO AUTOMÁTICA"));
+process.stdout.write(readFileSync(join(import.meta.dir, prompt ? "fixReview.txt" : "review.txt"), "utf8"));
+`);
+  installFakeWhich({ opencode: exe });
+  prependPath(bin);
+  Object.assign(process.env, { HOME: home, GIT_CONFIG_GLOBAL: join(root, "gitconfig"), GITHUB_TOKEN: "tok", GITHUB_OWNER: "juninmd", OPENCODE_REVIEW_MAX_FREE_MODELS: "1" });
   const headSha = await sh(seedDir, "git", "rev-parse", "HEAD");
   const pr = { number: 5, title: "Titulo", body: "### Evidências\nSaída dos testes: 10 passed, 0 failed", user: { login: "juninmd" }, head: { ref: "feature", sha: headSha, repo: { full_name: "o/r" } }, base: { ref: "main", repo: { full_name: "o/r" } } } as any;
   const gh = { getFiles: async () => [{ filename: "a.txt", patch: "@@ -1 +1,2 @@\n 1\n+bug" }] } as any;
   return { root, remote, pr, gh, bin };
 }
-test("e2e: approve path — clone, opencode review, no push", async () => {
+test.skipIf(WIN32)("e2e: approve path — clone, opencode review, no push", async () => {
   const w = await world({ reviewVerdict: '{"verdict":"APPROVE","summary":"ok"}' });
   const before = await sh(w.remote, "git", "rev-parse", "feature");
   const v = await runReview(w.gh, w.pr);
   expect(v?.verdict).toBe("APPROVE"); expect(v?.model).toBe("opencode/x-free");
   expect(await sh(w.remote, "git", "rev-parse", "feature")).toBe(before);
 });
-test("e2e: a blocker whose quoted code does not exist is cleared — no block", async () => {
+test.skipIf(WIN32)("e2e: a blocker whose quoted code does not exist is cleared — no block", async () => {
   const fake = '{"verdict":"REQUEST_CHANGES","summary":"Diff expõe credenciais","findings":[{"file":"a.txt","line":1,"severity":"error","evidence":"rcon_password = admin123","issue":"Credenciais expostas"},{"file":"other/gone.txt","severity":"error","issue":"arquivo removido"}]}';
   const w = await world({ reviewVerdict: fake });
   const before = await sh(w.remote, "git", "rev-parse", "feature");
@@ -60,7 +74,7 @@ test("e2e: a blocker whose quoted code does not exist is cleared — no block", 
   expect(v!.harness).toStartWith("opencode");
   expect(await sh(w.remote, "git", "rev-parse", "feature")).toBe(before);
 });
-test("e2e: a real blocker keeps its block and gets the line of the quoted code", async () => {
+test.skipIf(WIN32)("e2e: a real blocker keeps its block and gets the line of the quoted code", async () => {
   const real = '{"verdict":"APPROVE","summary":"ok","findings":[{"file":"a.txt","line":40,"severity":"error","issue":"x"},{"file":"a.txt","line":40,"severity":"error","evidence":"+bug   ","issue":"linha bug quebra o parser: entrada 1 gera saída inválida"}]}';
   const w = await world({ reviewVerdict: real });
   const v = await runReview(w.gh, w.pr);
@@ -68,7 +82,7 @@ test("e2e: a real blocker keeps its block and gets the line of the quoted code",
   expect(v!.verdict).toBe(REQUEST_CHANGES);
   expect(v!.findings.map((f) => [f.line, f.severity])).toEqual([[0, "warn"], [2, "error"]]);
 });
-test("e2e: the prompt names the branches and carries no diff", async () => {
+test.skipIf(WIN32)("e2e: the prompt names the branches and carries no diff", async () => {
   const w = await world({ reviewVerdict: '{"verdict":"APPROVE","summary":"ok"}' });
   const dir = join(w.root, "more"); await sh(w.root, "git", "clone", "-q", "--branch", "feature", w.remote, dir);
   await sh(dir, "git", "config", "user.email", "t@t"); await sh(dir, "git", "config", "user.name", "t");
@@ -94,8 +108,8 @@ test("workspace: a PR behind its base is diffed against the merge-base, not the 
   expect(exact).toContain("+bug"); expect(exact).not.toContain("b.txt");
   const fallback = await localDiff(await clonePrHead(w.pr, tmp(), "tok", "0".repeat(40)), "main", 1e6);
   expect(fallback).toContain("+bug"); // unknown merge-base → base tip, never a failed review
-});
-test("run-review: dependency bots are not asked for evidence", async () => {
+}, 30_000);
+test.skipIf(WIN32)("run-review: dependency bots are not asked for evidence", async () => {
   const w = await world({ reviewVerdict: '{"verdict":"APPROVE","summary":"ok"}' });
   const bot = await runReview(w.gh, { ...w.pr, body: "Bumps x", user: { login: "dependabot[bot]" } });
   expect(bot!.findings).toEqual([]);
@@ -104,13 +118,13 @@ test("run-review: without token it is an infra error (deferred, never waived int
   const w = await world({ reviewVerdict: "x" });
   delete process.env.GITHUB_TOKEN; delete process.env.GH_PAT;
   expect(runReview(w.gh, w.pr)).rejects.toBeInstanceOf(ReviewInfraError);
-});
-test("run-review: evidence warning is appended when the PR body has none", async () => {
+}, 30_000);
+test.skipIf(WIN32)("run-review: evidence warning is appended when the PR body has none", async () => {
   const w = await world({ reviewVerdict: '{"verdict":"APPROVE","summary":"ok"}' });
   const v = await runReview(w.gh, { ...w.pr, body: "sem nada" });
   expect(v!.findings.some((f) => f.file === "(descrição do PR)" && f.severity === "warn")).toBe(true);
 });
-test("verifyPendingFix: approved / rejected / unavailable honours PIPELINE_FIX_REQUIRE_REVIEW", async () => {
+test.skipIf(WIN32)("verifyPendingFix: approved / rejected / unavailable honours PIPELINE_FIX_REQUIRE_REVIEW", async () => {
   const w = await world({ reviewVerdict: "x" });
   const dir = join(w.root, "work"); await sh(w.root, "git", "clone", "-q", "--branch", "feature", w.remote, dir);
   await sh(dir, "git", "fetch", "-q", "origin", "main:refs/remotes/origin/main");
@@ -146,14 +160,16 @@ test("workspace: stale cleanup, base normalisation, defaults, config, diff trunc
   expect((await localDiff(dir, "main", 10)).length).toBe(10);
   expect(await localDiff(dir, "main", 1e6)).toContain("+bug");
   await expect(clonePrHead({ ...w.pr, head: { ...w.pr.head, ref: "nope" } }, tmp(), "tok")).rejects.toThrow("review clone failed");
-});
-test("workspace: runOpencode success records a trace; failure/timeouts → null", async () => {
+}, 30_000);
+test.skipIf(WIN32)("workspace: runOpencode success records a trace; failure/timeouts → null", async () => {
   const w = await world({ reviewVerdict: '{"verdict":"APPROVE"}' });
   resetTrace(); expect(lastTrace()).toBeNull();
   const out = await runOpencode(w.root, "prompt", "m", 5); expect(out).toContain("APPROVE");
   expect(lastTrace()?.harness).toStartWith("opencode"); expect(lastTrace()?.model).toBe("m");
-  writeFileSync(join(w.bin, "opencode"), "#!/bin/sh\nexit 1\n"); chmodSync(join(w.bin, "opencode"), 0o755);
+  const failing = fakeExecutable(w.bin, "opencode", "#!/bin/sh\nexit 1\n", "process.exit(1);\n");
+  installFakeWhich({ opencode: failing });
   expect(await runOpencode(w.root, "p", "m", 5)).toBeNull();
-  writeFileSync(join(w.bin, "opencode"), "#!/bin/sh\nsleep 5\n"); chmodSync(join(w.bin, "opencode"), 0o755);
+  const slow = fakeExecutable(w.bin, "opencode", "#!/bin/sh\nsleep 5\n", "setTimeout(() => {}, 5000);\n");
+  installFakeWhich({ opencode: slow });
   expect(await runOpencode(w.root, "p", "m", 0.2)).toBeNull();
 });

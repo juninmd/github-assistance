@@ -17,7 +17,8 @@ export class JobStore {
   constructor(public path: string) {}
 
   initialize(): void {
-    mkdirSync(dirname(this.path), { recursive: true });
+    // ":memory:" has no parent directory (dirname is ".", and mkdirSync(".") throws EEXIST on some platforms).
+    if (this.path !== ":memory:") mkdirSync(dirname(this.path), { recursive: true });
     const db = connection(this.path);
     db.exec("PRAGMA journal_mode=WAL");
     db.exec(SCHEMA);

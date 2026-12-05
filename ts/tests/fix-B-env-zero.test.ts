@@ -1,23 +1,24 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { fixModels } from "../src/agents/pr_assistant/pipeline-fixer.ts";
 import { cloudModel, resetModelsCache } from "../src/agents/opencode/models.ts";
-import { tmp } from "./helpers.ts";
+import { fakeExecutable, getPathEnv, installFakeWhich, prependPath, restorePathEnv, tmp } from "./helpers.ts";
 
 // A fake `opencode` binary on PATH lists three free models, so fixModels() sees a real model list without the network.
-const savedPath = process.env.PATH;
 const savedMax = process.env.PIPELINE_FIX_MAX_FREE_MODELS;
+let savedPath: string | undefined;
+let restoreWhich: (() => void) | undefined;
 beforeEach(() => {
   const dir = tmp();
-  const bin = join(dir, "opencode");
-  writeFileSync(bin, "#!/bin/sh\necho opencode/a-free\necho opencode/b-free\necho opencode/c-free\n");
-  chmodSync(bin, 0o755);
-  process.env.PATH = `${dir}:${savedPath}`;
+  const exe = fakeExecutable(dir, "opencode",
+    "#!/bin/sh\necho opencode/a-free\necho opencode/b-free\necho opencode/c-free\n",
+    'console.log("opencode/a-free\\nopencode/b-free\\nopencode/c-free");\n');
+  savedPath = prependPath(dir);
+  restoreWhich = installFakeWhich({ opencode: exe });
   resetModelsCache();
 });
 afterEach(() => {
-  process.env.PATH = savedPath;
+  restoreWhich?.();
+  restorePathEnv(savedPath ?? getPathEnv());
   if (savedMax === undefined) delete process.env.PIPELINE_FIX_MAX_FREE_MODELS;
   else process.env.PIPELINE_FIX_MAX_FREE_MODELS = savedMax;
   resetModelsCache();

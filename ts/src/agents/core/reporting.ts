@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
 import { isFailureResult } from "./failure.ts";
-import { defaultSender } from "../../notifications/telegram-throttle.ts";
+import { defaultSender, type PostFn } from "../../notifications/telegram-throttle.ts";
 
 export function saveResults(agentName: string, results: Record<string, any>, dir = join(process.cwd(), "results")): string {
   mkdirSync(dir, { recursive: true });
@@ -81,4 +81,4 @@ export async function sendExecutionReport(tg: TelegramNotifier, agent: string, r
   await tg.sendMessage(text, "HTML", undefined, isAlertReport(agent, results) ? "critical" : "info");
 }
 
-export const flushTelegramDigest = () => defaultSender(async () => false).flushDigest();
+export const flushTelegramDigest = (post?: PostFn) => defaultSender().flushDigest(post);

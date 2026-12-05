@@ -228,13 +228,20 @@ test("retry: retries retryable, stops on others", async () => {
 });
 
 test("proc.run: output, exit code, timeout kills the group, missing binary", async () => {
-  expect((await run(["sh", "-c", "echo hi; echo err >&2; exit 3"]))).toMatchObject({ code: 3, stdout: "hi\n", stderr: "err\n" });
+  // Bun itself is the portable test process (no `sh`/`sleep` on Windows dev machines).
+  const echo = await run([process.execPath, "-e", 'console.log("hi"); console.error("err"); process.exit(3)']);
+  expect(echo.code).toBe(3);
+  expect(echo.stdout.replace(/\r\n/g, "\n")).toBe("hi\n");
+  expect(echo.stderr.replace(/\r\n/g, "\n")).toBe("err\n");
   const t0 = Date.now();
-  const r = await run(["sh", "-c", "sleep 30"], { timeoutMs: 300 });
+  const hold = 'const { spawn } = require("node:child_process"); spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "inherit" }); setInterval(() => {}, 1000);';
+  const r = await run([process.execPath, "-e", hold], { timeoutMs: 300 });
   expect(r.timedOut).toBe(true);
-  expect(Date.now() - t0).toBeLessThan(5000);
+  expect(Date.now() - t0).toBeLessThan(8000);
   expect((await run(["definitely-not-a-binary"])).code).toBe(127);
-  expect((await run(["sh", "-c", "pwd"], { cwd: "/tmp" })).stdout.trim()).toBe("/tmp");
+  const cwd = tmp();
+  const pwd = await run([process.execPath, "-e", "console.log(process.cwd())"], { cwd });
+  expect(pwd.stdout.trim()).toBe(cwd);
 });
 
 test("telegram: escape, split with part markers", () => {

@@ -13,7 +13,8 @@ import { AuthThrottle } from "./throttle.ts";
 import { createAdminHandler } from "./admin.ts";
 import { err, json } from "./http.ts";
 import { serveStatic } from "./static-files.ts";
-import { flushTelegramDigest } from "../agents/core/reporting.ts";
+import { TelegramNotifier } from "../notifications/telegram.ts";
+import { queueOverview } from "../queue/overview.ts";
 
 const log = getLogger("webhook-server");
 export const MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
@@ -55,11 +56,30 @@ export function createApp(config: Settings): App {
     return json({ accepted: true, duplicate: !created, mode: config.automationMode, pr_refs: prRefs });
   }
 
+  /** Prometheus text format for the cluster scraper (cluster-internal only; no ingress routes it). */
+  function metrics(): Response {
+    const ov = queueOverview(store.path);
+    const totals = ov.totals as Record<string, number>;
+    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+    const gauge = (name: string, help: string, samples: [string, number][]) =>
+      [`# HELP ${name} ${help}`, `# TYPE ${name} gauge`, ...samples.map(([labels, v]) => `${name}${labels} ${n(v)}`)].join("\n");
+    const body = [
+      gauge("github_assistance_jobs_total", "Jobs in the durable queue by status",
+        (["pending", "running", "succeeded", "failed", "blocked"] as const).map((s) => [`{status="${s}"}`, totals[s] ?? 0] as [string, number])),
+      gauge("github_assistance_worker_alive", "1 when the durable queue worker is running", [["", workerAlive ? 1 : 0]]),
+      gauge("github_assistance_backlog_due", "Jobs due for execution now", [["", ov.backlog.due]]),
+      gauge("github_assistance_backlog_oldest_due_age_seconds", "Age in seconds of the oldest due job (0 when none due)", [["", ov.backlog.oldest_due_age_seconds]]),
+      gauge("github_assistance_success_rate_24h", "Succeeded / (succeeded + blocked) over the last 24h window, 0..1", [["", ov.window.success_rate ?? 1]]),
+    ].join("\n") + "\n";
+    return new Response(body, { headers: { "Content-Type": "text/plain; version=0.0.4; charset=utf-8", "Cache-Control": "no-store" } });
+  }
+
   async function handle(req: Request, ip = "unknown"): Promise<Response> {
     const url = new URL(req.url);
     const p = url.pathname;
     if (p === "/health/live") return json({ status: "ok" });
     if (p === "/health/ready") return configured() && store.ready() ? json({ status: "ready", mode: config.automationMode }) : err(503, "service not ready");
+    if (p === "/metrics" && req.method === "GET") return metrics();
     if (p.startsWith("/api/") && !p.includes("..")) return admin(req, url, ip);
     if (p === "/webhooks/github" && req.method === "POST") return webhook(req);
     if (config.dashboardEnabled) {
@@ -84,7 +104,12 @@ export function createApp(config: Settings): App {
       }
       if (config.webhookPurgeEnabled) stopPurge = startRetention(config.webhookDatabasePath, config.webhookRetentionDays, config.webhookPurgeIntervalSeconds);
     },
-    stop() { worker?.stop(); stopPurge?.(); void flushTelegramDigest(); },
+    stop() {
+      worker?.stop(); stopPurge?.();
+      // Deliver digest items queued by short-lived CronJobs before exiting.
+      const tg = new TelegramNotifier(config.telegramBotToken, config.telegramChatId);
+      void tg.flushDigest().catch(() => undefined);
+    },
   };
 }
 
