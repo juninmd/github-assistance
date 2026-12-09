@@ -95,3 +95,10 @@ test("tailJobLog filters branch-fetch noise", () => {
   const out = tailJobLog(["2026-01-01T00:00:00Z  * [new branch] feature-a -> origin/feature-a", "2026-01-01T00:00:01Z  * [new branch] feature-b -> origin/feature-b", "2026-01-01T00:00:02Z npm ERR! test failed"].join("\n"));
   expect(out).not.toContain("new branch"); expect(out).toContain("npm ERR! test failed");
 });
+test("checks stuck queued past the wait window stop blocking and count as billing-blocked (no CI result ever came)", async () => {
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  const fresh = await checkPipelineStatus(gh([], [run("ci", null, { status: "queued", started_at: ago(5) })]), pr);
+  expect(fresh.state).toBe("pending");
+  const stuck = await checkPipelineStatus(gh([{ state: "pending", context: "ci/old", description: "x", target_url: "", updated_at: ago(120) }], [run("ci", null, { status: "queued", started_at: ago(120) })]), pr);
+  expect(stuck).toMatchObject({ state: "success", pending_checks: [], stale_checks: ["ci/old", "ci"], billing_checks: ["ci/old", "ci"] });
+});

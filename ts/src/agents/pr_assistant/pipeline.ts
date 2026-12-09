@@ -5,6 +5,7 @@
 import { buildOriginMetadata } from "../core/utils.ts";
 import type { GithubClient, PR } from "../../github/client.ts";
 import { GATE_NAME } from "./review-verdict.ts";
+import { checksWaitMaxMinutes } from "./checks-wait.ts";
 
 type R = Record<string, any>;
 const COVERAGE_RE = /coverage[^0-9]{0,5}(\d{1,3}(?:\.\d+)?)\s*%/i;
@@ -16,17 +17,20 @@ const BILLING_RE = /account payments have failed|spending limit needs to be incr
 const ADVISORY_RE = /\b(release[\s_-]?drafter|autolabel)\b/i;
 export const NO_CI_LABEL = "sem-ci", NO_CI_LABEL_COLOR = "fbca04";
 
+/** A check unfinished past the review wait window never reports (billing-queued, offline runner): it must not pin the PR. */
+const isStale = (at?: string | null, now = Date.now()) => { const t = Date.parse(at ?? ""); return !Number.isNaN(t) && now - t >= checksWaitMaxMinutes() * 60_000; };
 const isBillingFailure = (t?: string | null) => !!t && BILLING_RE.test(t);
 const isAdvisoryCheck = (n?: string) => ADVISORY_RE.test(n ?? "");
 
 class Buckets {
-  failed: R[] = []; pending: string[] = []; cancelled: R[] = []; success: string[] = []; coverage: R[] = []; billing: string[] = []; advisory: string[] = []; total = 0;
+  failed: R[] = []; pending: string[] = []; cancelled: R[] = []; success: string[] = []; coverage: R[] = []; billing: string[] = []; stale: string[] = []; advisory: string[] = []; total = 0;
   successCheck(name: string) { this.success.push(name); }
   fail(name: string, description: string, url: string) {
     if (isBillingFailure(description)) { this.billing.push(name); this.success.push(name); return; }
     if (isAdvisoryCheck(name)) { this.advisory.push(name); this.success.push(name); return; }
     this.failed.push({ context: name, description, url });
   }
+  stale_(name: string) { this.stale.push(name); this.billing.push(name); this.success.push(name); }
   cancel(name: string, description: string) { this.cancelled.push({ context: name, description, url: "" }); }
 }
 
@@ -44,7 +48,7 @@ function processStatuses(statuses: R[], b: Buckets) {
     const desc = s.description || "No description", cov = extractCoverage(desc);
     if (cov !== null) b.coverage.push({ check: s.context, coverage: cov });
     if (FAILING_STATES.has(s.state)) b.fail(s.context, desc, s.target_url || "");
-    else if (s.state === "pending") b.pending.push(s.context);
+    else if (s.state === "pending") { if (isStale(s.updated_at ?? s.created_at)) b.stale_(s.context); else b.pending.push(s.context); }
     else b.successCheck(s.context);
   }
 }
@@ -70,7 +74,7 @@ async function processCheckRuns(gh: GithubClient, repo: string, runs: R[], b: Bu
     b.total++;
     if (FAILING.has(cr.conclusion)) b.fail(cr.name, summary, cr.html_url || "");
     else if (CANCELLED.has(cr.conclusion)) b.cancel(cr.name, summary);
-    else if (cr.status !== "completed") b.pending.push(cr.name);
+    else if (cr.status !== "completed") { if (isStale(cr.started_at ?? cr.created_at)) b.stale_(cr.name); else b.pending.push(cr.name); }
     else b.successCheck(cr.name);
   }
 }
@@ -88,7 +92,7 @@ export async function checkPipelineStatus(gh: GithubClient, pr: PR): Promise<R> 
       state, failed_checks: b.failed, pending_checks: b.pending, cancelled_checks: b.cancelled, success_checks: b.success.map((context) => ({ context })),
       has_evidence: b.total > 0, no_ci: b.total === 0,
       checks: { total: b.total, success: b.success.length, failed: b.failed.length, pending: b.pending.length, cancelled: b.cancelled.length },
-      description: `Pipeline state: ${state}`, billing_checks: b.billing, advisory_checks: b.advisory,
+      description: `Pipeline state: ${state}`, billing_checks: b.billing, stale_checks: b.stale, advisory_checks: b.advisory,
     };
     if (b.coverage.length) out.coverage = b.coverage;
     return out;

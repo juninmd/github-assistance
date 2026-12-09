@@ -63,7 +63,7 @@ async function deepScan(added: Map<string, string>, seen: Set<string>): Promise<
 export function buildDisclaimer(billingChecks: string[], sha: string, localChecks = ""): string {
   const names = billingChecks.slice(0, 10).map((c) => `\`${c}\``).join(", ") || "—";
   return [BILLING_DISCLAIMER_MARKER, "## ⚠️ Pipeline não executada (billing do GitHub Actions)\n",
-    `Os checks ${names} **não rodaram** no commit \`${sha.slice(0, 7)}\`: o GitHub Actions recusou iniciar os jobs por limite de gasto/pagamento da conta (comum em repositórios privados). Isso **não é uma falha do código**.\n`,
+    `Os checks ${names} **não rodaram** no commit \`${sha.slice(0, 7)}\`: o GitHub Actions recusou iniciar os jobs por limite de gasto/pagamento da conta (comum em repositórios privados), ou ficaram na fila sem concluir. Isso **não é uma falha do código**.\n`,
     "Este PR foi mesclado pelo bot **sem CI**, com base apenas em: sem conflitos, sem credenciais nas linhas adicionadas e aprovação da análise automática.",
     ...(localChecks ? [`\n**Checks locais do bot (substituindo a CI):** ${localChecks.slice(0, 300)}`] : []),
     "Recomenda-se rodar a pipeline/testes localmente ou após regularizar o billing."].join("\n");
