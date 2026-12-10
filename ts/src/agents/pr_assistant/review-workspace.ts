@@ -8,7 +8,7 @@ import { availableSkills, harnessVersion, parseEvents, type RunTrace } from "../
 import { contractLabel, ensureContract } from "../core/agent-contract.ts";
 import { getLogger } from "../../utils/logger.ts";
 import { run } from "../../utils/proc.ts";
-import { freeExhausted, isFreeModel, isFreeQuotaError, markFreeExhausted } from "./review-models.ts";
+import { freeExhausted, isFreeModel, isFreeQuotaError, markFreeExhausted, markModelSlow } from "./review-models.ts";
 import { authConfigArgs, githubCloneUrl, scrubEnv } from "../../utils/secure-git.ts";
 
 const log = getLogger("review");
@@ -109,6 +109,8 @@ export async function runOpencode(cloneDir: string, prompt: string, model: strin
     result = await run([opencodeCmd(), "run", "--standalone", "--format", "json", "--model", model, prompt], { cwd: cloneDir, timeoutMs: timeoutSec * 1000, env });
   } catch (e) { log.warning(`opencode failed (${model}): ${brief(String((e as Error)?.message ?? e))}`); return null; }
   if (result.code !== 0 && isFreeModel(model) && isFreeQuotaError(result.stderr || result.stdout)) markFreeExhausted();
+  // Only a timeout under the full budget says something about the model, not about a nearly spent PR deadline.
+  if (result.timedOut && isFreeModel(model) && timeoutSec >= reviewTimeout()) markModelSlow(model);
   if (result.code !== 0) { log.warning(`opencode exit ${result.code}${result.timedOut ? " (timeout)" : ""} (${model}): ${brief(result.stderr || result.stdout)}`); return null; }
   const [text, facts] = parseEvents(result.stdout);
   const version = await harnessVersion(opencodeCmd());
