@@ -33,15 +33,25 @@ async function git(args: string[], r: Runner, cwd?: string): Promise<string> {
   return res.stdout.trim();
 }
 
+/** Rename, or copy and delete on EXDEV: overlayfs refuses to rename a directory baked into a lower image layer. */
+export function moveDir(from: string, to: string, rename: typeof renameSync = renameSync): void {
+  try { rename(from, to); }
+  catch (e: any) {
+    if (e?.code !== "EXDEV") throw e;
+    cpSync(from, to, { recursive: true });
+    rmSync(from, { recursive: true, force: true });
+  }
+}
+
 /** Swap the installed skills/AGENTS.md for the fetched ones; skills removed upstream disappear too. */
 function install(src: string, home: string): void {
   const cfg = join(home, ".config", "opencode"), skills = join(cfg, "skills"), fresh = `${skills}.new`, old = `${skills}.old`;
   mkdirSync(cfg, { recursive: true });
   rmSync(fresh, { recursive: true, force: true }); rmSync(old, { recursive: true, force: true });
   cpSync(join(src, ".agents", "skills"), fresh, { recursive: true });
-  if (existsSync(skills)) renameSync(skills, old);
+  if (existsSync(skills)) moveDir(skills, old);
   try { renameSync(fresh, skills); }
-  catch (e) { if (existsSync(old)) renameSync(old, skills); throw e; } // never leave opencode without skills
+  catch (e) { if (existsSync(old)) moveDir(old, skills); throw e; } // never leave opencode without skills
   rmSync(old, { recursive: true, force: true });
   cpSync(join(src, ".agents", "AGENTS.md"), join(cfg, "AGENTS.md.new"));
   renameSync(join(cfg, "AGENTS.md.new"), join(cfg, "AGENTS.md")); // atomic: a starting opencode never reads a half-written file

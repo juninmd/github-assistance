@@ -35,6 +35,13 @@ export const markFreeExhausted = (now = Date.now()) => { freeExhaustedUntil = no
 export const freeExhausted = (now = Date.now()) => now < freeExhaustedUntil;
 export const resetFreeQuota = () => { freeExhaustedUntil = 0; };
 
+// A free model that timed out is likely to time out again on the next PR: bench it for a while.
+const SLOW_BACKOFF_MS = 60 * 60_000;
+const slowUntil = new Map<string, number>();
+export const markModelSlow = (model: string, now = Date.now()) => { slowUntil.set(model, now + SLOW_BACKOFF_MS); };
+export const isModelSlow = (model: string, now = Date.now()) => now < (slowUntil.get(model) ?? 0);
+export const resetSlowModels = () => slowUntil.clear();
+
 /** Bounded free attempts with cloud/auto appended, so the paid fallback is always reachable (pure, no spawn). */
 export function candidateOrder(free: string[], cloud: string, max = maxFree()): string[] {
   const models = free.slice(0, max);
@@ -44,5 +51,6 @@ export function candidateOrder(free: string[], cloud: string, max = maxFree()): 
 
 /** The preferred free model first, then cloud/auto immediately; when the account free quota is spent, cloud/auto only. */
 export async function candidateModels(): Promise<string[]> {
-  return candidateOrder(freeExhausted() ? [] : await freeOpencodeModels(), cloudModel());
+  const free = freeExhausted() ? [] : (await freeOpencodeModels()).filter((m) => !isModelSlow(m));
+  return candidateOrder(free, cloudModel());
 }
