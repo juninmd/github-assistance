@@ -119,6 +119,55 @@ Repository scope is an allowlist in `config/repositories.json`
 Per-repo autonomy can be overridden in the optional file named by
 `AUTONOMY_POLICY_PATH`; repositories of `GITHUB_OWNER` merge by default.
 
+### GitHub App setup (step by step)
+
+The webhook server and the agents act as a GitHub App installation, not as
+your personal token:
+
+1. Create a GitHub App under the `GITHUB_OWNER` account (Settings →
+   Developer settings → GitHub Apps). Grant read/write on **Contents**,
+   **Pull requests** and **Issues** — the agents comment, review, push fixes
+   and merge through the installation token.
+2. Point the App's webhook at this server: URL `https://<host>/webhooks/github`,
+   secret equal to `GITHUB_WEBHOOK_SECRET`, and subscribe to `pull_request`,
+   `pull_request_review`, `issue_comment`, `check_suite` and `workflow_run`
+   (the events in `SUPPORTED_EVENTS`; anything else is acknowledged and ignored).
+3. Generate a private key (`.pem`), store it outside the repo and set
+   `GITHUB_APP_PRIVATE_KEY_PATH` to it. Install the App on the target
+   repositories and copy the numeric IDs into `GITHUB_APP_ID` and
+   `GITHUB_INSTALLATION_ID`.
+4. Start with `AUTOMATION_MODE=observe`, confirm `GET /health/ready` returns
+   200 (it also proves the private key parses), then send a test webhook
+   delivery from the App settings page and watch the job appear at
+   `/dashboard/` or `GET /api/jobs`.
+5. In production set `REQUIRE_BOT_IDENTITY=true` so the server refuses to
+   start without the App instead of silently posting as the PAT owner.
+
+When all three App variables are set, the installation token is used for
+every GitHub call and `GITHUB_TOKEN`/`GH_PAT` are ignored; partial App
+configuration fails fast at startup.
+
+### Admin API (`/api/*`)
+
+Bearer-gated with `ADMIN_API_TOKEN` (or, behind oauth2-proxy, the login in
+`DASHBOARD_AUTH_USER` arriving as `X-Forwarded-User`). With neither
+configured, every `/api/*` route answers 403.
+
+| Route | Purpose |
+|---|---|
+| `GET /api/jobs?status=&repo=&q=&limit=&offset=` | List durable jobs (`status` ∈ pending/running/succeeded/failed/blocked) |
+| `GET /api/jobs/:id` | One job, including payload, attempts and outcome |
+| `POST /api/jobs/:id/reprocess` | Requeue a finished job (409 while running) |
+| `POST /api/jobs/reprocess-errored?limit=` | Bulk-requeue blocked jobs whose last error is set |
+| `GET /api/overview?hours=` | Queue health, delivery counts and service mode/worker state |
+| `GET /api/agents` | Fleet status: why each agent can or cannot run |
+| `GET /api/prs/{owner}/{repo}/{number}/explain` | Why a PR was (not) merged: pipeline state, decision, reasons, job history |
+
+Queue tuning lives in `QUEUE_POLL_INTERVAL_SECONDS`, `QUEUE_LEASE_SECONDS`,
+`QUEUE_MAX_ATTEMPTS`, `QUEUE_BACKOFF_SECONDS` and `MAX_CONCURRENT_WORKERS`
+(see `.env.example`); `QUEUE_MAX_ATTEMPTS` is the retry bound before a job is
+marked `blocked`.
+
 ## Durable automation core
 
 GitHub webhooks hit a `Bun.serve` HTTP server, are persisted **atomically** in
