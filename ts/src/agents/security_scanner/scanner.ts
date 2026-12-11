@@ -30,6 +30,7 @@ export async function ensureGitleaksInstalled(log: Log): Promise<boolean> {
 export const sanitizeFindings = (findings: Record<string, any>[]) => findings.map((f) => ({
   rule_id: f.RuleID ?? "unknown", description: f.Description ?? "", file: f.File ?? "", line: f.StartLine ?? 0,
   commit: (f.Commit ?? "").slice(0, 8), full_commit: f.Commit ?? "", author: f.Author ?? "", date: f.Date ?? "",
+  fingerprint: f.Fingerprint ?? "",
 }));
 
 function stripClonePrefix(findings: Record<string, any>[], cloneDir: string) {
