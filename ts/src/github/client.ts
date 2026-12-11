@@ -7,6 +7,9 @@ import { redactSecrets } from "../utils/secure-git.ts";
 import { botLogin, liveBotToken } from "./bot-auth.ts";
 import { acceptReviewSuggestions } from "./review-suggestions.ts";
 import { performRequest, paginateWith } from "./client-request.ts";
+import { getLogger } from "../utils/logger.ts";
+
+const log = getLogger("github-client");
 import { mergePrWith } from "./client-merge.ts";
 import { attachPullMethods } from "./client-pulls.ts";
 import { attachRepoMethods } from "./client-repos.ts";
@@ -110,16 +113,9 @@ export class GithubClient {
   requestReviewerOnPr(pr: PR, login: string) { return this.attempt(() => this.post(`/repos/${pr.base.repo.full_name}/pulls/${pr.number}/requested_reviewers`, { reviewers: [login] }), `Requested reviewer '${login}'`); }
   closePr(pr: PR) { return this.attempt(() => this.patch(`/repos/${pr.base.repo.full_name}/pulls/${pr.number}`, { state: "closed" }), "PR closed successfully"); }
 
-  async prHasNonBotCommits(pr: PR, botLogin = "dependabot[bot]"): Promise<boolean> {
-    try {
-      const norm = (s: string) => s.trim().toLowerCase().replace(/\[bot\]$/, "");
-      for (const c of await this.getCommits(pr.base.repo.full_name, pr.number)) {
-        const a = c.author?.login;
-        if (a && ![botLogin.toLowerCase(), norm(botLogin)].includes(a.toLowerCase())) return true;
-      }
-      return false;
-    } catch (e) { if (e instanceof GithubError) return false; throw e; }
-  }
+  // (Removido prHasNonBotCommits (#191): método morto, sem nenhum chamador, que
+  // respondia `false` ("só bot") em erro da API — falha aberta se um dia fosse
+  // usado numa decisão. Quem precisar disso deve tratar o erro explicitamente.)
 
   async commitFile(pr: PR, filePath: string, content: string, message: string): Promise<boolean> {
     try {
@@ -127,7 +123,13 @@ export class GithubClient {
       if (!f) return false;
       await this.updateFile(repo, f.path, message, content, f.sha, pr.head.ref);
       return true;
-    } catch (e) { if (e instanceof GithubError) return false; throw e; }
+    } catch (e) {
+      if (e instanceof GithubError) {
+        log.error(`Error committing file ${filePath}: ${e.status} ${e.message}`);
+        return false;
+      }
+      throw e;
+    }
   }
 
   acceptReviewSuggestions(pr: PR, botUsernames: string[]) { return acceptReviewSuggestions(this, pr, botUsernames); }

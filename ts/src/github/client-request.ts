@@ -3,6 +3,15 @@ import { GithubError } from "./client.ts";
 import { liveBotToken } from "./bot-auth.ts";
 import type { GitHubRateLimiter } from "./ratelimit.ts";
 
+/** Per-request timeout from GITHUB_HTTP_TIMEOUT (seconds, default 60) (#191). */
+export function httpTimeoutMs(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.GITHUB_HTTP_TIMEOUT;
+  if (raw == null || raw.trim() === "") return 60_000;
+  const seconds = Number(raw);
+  if (!Number.isInteger(seconds) || seconds <= 0) throw new Error("GITHUB_HTTP_TIMEOUT must be a positive integer (seconds)");
+  return seconds * 1000;
+}
+
 export type RequestDeps = { token: string; baseUrl: string; rateLimiter: GitHubRateLimiter | null };
 export type RequestFn = (method: string, path: string, body?: unknown, o?: { raw?: boolean; accept?: string; retries?: number }) => Promise<any>;
 
@@ -14,14 +23,14 @@ export async function performRequest(deps: RequestDeps, method: string, path: st
     let res: Response;
     try {
       res = await fetch(url, {
-        method, signal: AbortSignal.timeout(300_000),
+        method, signal: AbortSignal.timeout(httpTimeoutMs()),
         headers: { Authorization: `token ${liveBotToken() ?? deps.token}`, Accept: o.accept ?? "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
     } catch (e) { if (idempotent && attempt < (o.retries ?? 3)) { await Bun.sleep(1000 * 2 ** attempt); continue; } throw e; }
     await deps.rateLimiter?.observe(res.headers);
     // A POST may already have been applied when a 5xx comes back: only idempotent methods retry on it.
-    if (idempotent && [500, 502, 503].includes(res.status) && attempt < (o.retries ?? 3)) { await Bun.sleep(1000 * 2 ** attempt); continue; }
+    if (idempotent && [500, 502, 503, 504].includes(res.status) && attempt < (o.retries ?? 3)) { await Bun.sleep(1000 * 2 ** attempt); continue; }
     const retryAfter = Number(res.headers.get("retry-after"));
     if ((res.status === 429 || (res.status === 403 && retryAfter > 0)) && attempt < (o.retries ?? 3)) {
       await Bun.sleep(Math.min(Math.max(retryAfter || 2 ** attempt, 1), 60) * 1000 + Math.floor(Math.random() * 1000)); continue;
