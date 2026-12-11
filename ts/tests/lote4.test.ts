@@ -51,8 +51,8 @@ describe("secret_remover", () => {
     expect(r?.repositories_with_findings[0].repository).toBe("old");
   });
   test("allowlist toml + branch names", () => {
-    const t = buildAllowlistToml("[x]\n", [{ rule_id: "r1", file: "a/b.txt" }]);
-    expect(t).toBe('[x]\n\n[[allowlist]]\ndescription = "False positive: r1 in a/b.txt"\nrules = ["r1"]\npaths = ["^a/b\\\\.txt$"]\n');
+    const t = buildAllowlistToml("[x]\n", [{ rule_id: "r1", file: "a/b.txt", full_commit: "abc123" }]);
+    expect(t).toBe('[x]\n\n[[allowlist]]\ndescription = "False positive: r1 in a/b.txt"\nrules = ["r1"]\npaths = ["^a/b\\\\.txt$"]\ncommits = ["abc123"]\n');
     expect(buildSecurityBranch("Me/My_Repo", new Date("2026-01-02T03:04:05Z"))).toBe("agent/security-hardening-for-me-my-repo-20260102030405");
   });
   test("run without results reports error; AI IGNORE default is processor-level", async () => {

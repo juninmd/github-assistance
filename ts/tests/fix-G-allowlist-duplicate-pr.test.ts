@@ -24,7 +24,7 @@ function repoWithOrigin() {
   return work;
 }
 
-const FINDING = { rule_id: "generic-api-key", file: "cfg/app.ts", line: 3 };
+const FINDING = { rule_id: "generic-api-key", file: "cfg/app.ts", line: 3, full_commit: "abc123def456" };
 const REPO = "o/r";
 const TITLE = `[agent/secret_remover] Security hardening for ${REPO}`;
 
@@ -55,5 +55,7 @@ test("allowlist PR is still opened when no open PR exists", async () => {
   expect(created).toHaveLength(1);
   expect(created[0].title).toBe(TITLE);
   expect(ok).toBe(true);
-  expect(readFileSync(join(cloneDir, ".gitleaks.toml"), "utf8")).toContain("generic-api-key");
+  // #183: ocorrência exata via fingerprint em .gitleaksignore, listada no corpo do PR.
+  expect(readFileSync(join(cloneDir, ".gitleaksignore"), "utf8")).toContain("abc123def456:cfg/app.ts:generic-api-key:3");
+  expect(created[0].body).toContain("abc123def456:cfg/app.ts:generic-api-key:3");
 });
