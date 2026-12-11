@@ -18,6 +18,34 @@ import { queueOverview } from "../queue/overview.ts";
 
 const log = getLogger("webhook-server");
 export const MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Lê o corpo com teto **durante** a leitura (#181): Content-Length acima do
+ * limite é rejeitado sem ler; no streaming, aborta ao passar do limite em vez
+ * de bufferizar o payload inteiro antes de checar. Retorna null se exceder.
+ */
+export async function readBodyCapped(req: Request, max: number): Promise<Uint8Array | null> {
+  const declared = Number(req.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > max) return null;
+  if (req.body) {
+    const reader = req.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > max) { await reader.cancel(); return null; }
+      chunks.push(value);
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { out.set(chunk, offset); offset += chunk.length; }
+    return out;
+  }
+  const buf = new Uint8Array(await req.arrayBuffer());
+  return buf.length > max ? null : buf;
+}
 export const SUPPORTED_EVENTS = new Set(["check_suite", "issue_comment", "pull_request", "pull_request_review", "workflow_run"]);
 
 
@@ -32,17 +60,26 @@ export function createApp(config: Settings): App {
   let workerAlive = false;
   let stopPurge: (() => void) | null = null;
 
+  // Memoizado por 30s (#189): /health/ready é sondado com frequência e não
+  // deve reler a chave RSA nem reassinar um JWT a cada probe.
+  let configuredCache: { at: number; value: boolean } | null = null;
+  let appAuth: GitHubAppAuth | null = null;
   const configured = () => {
+    if (configuredCache && Date.now() - configuredCache.at < 30_000) return configuredCache.value;
     const { githubAppId: a, githubInstallationId: i, githubAppPrivateKeyPath: k, githubWebhookSecret: s } = config;
-    if (!a || !i || !k || !s) return false;
-    try { new GitHubAppAuth(a, i, k).jwt(); return true; } catch { return false; }
+    let value = false;
+    if (a && i && k && s) {
+      try { (appAuth ??= new GitHubAppAuth(a, i, k)).jwt(); value = true; } catch { value = false; }
+    }
+    configuredCache = { at: Date.now(), value };
+    return value;
   };
 
   async function webhook(req: Request): Promise<Response> {
     const delivery = req.headers.get("x-github-delivery"), event = req.headers.get("x-github-event");
     if (!delivery || !event) return err(400, "missing GitHub headers");
-    const body = new Uint8Array(await req.arrayBuffer());
-    if (body.length > MAX_PAYLOAD_BYTES) return err(413, "payload too large");
+    const body = await readBodyCapped(req, MAX_PAYLOAD_BYTES);
+    if (!body) return err(413, "payload too large");
     if (!config.githubWebhookSecret || !validSignature(body, req.headers.get("x-hub-signature-256"), config.githubWebhookSecret)) return err(401, "invalid signature");
     let payload: any;
     try { payload = JSON.parse(new TextDecoder().decode(body)); } catch { return err(400, "invalid JSON"); }
@@ -118,7 +155,7 @@ if (import.meta.main) {
   const app = createApp(config);
   app.start();
   const server = Bun.serve({
-    port: Number(process.env.PORT ?? 8080), hostname: "0.0.0.0",
+    port: Number(process.env.PORT ?? 8080), hostname: process.env.HOST ?? "0.0.0.0",
     maxRequestBodySize: MAX_PAYLOAD_BYTES + 1024,
     fetch: (req, srv) => app.fetch(req, srv.requestIP(req)?.address ?? "unknown"),
   });
