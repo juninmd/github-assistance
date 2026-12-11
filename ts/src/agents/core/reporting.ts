@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
+import { redactSecrets } from "../../utils/secure-git.ts";
 import { isFailureResult } from "./failure.ts";
 import { defaultSender, type PostFn } from "../../notifications/telegram-throttle.ts";
 
@@ -11,7 +12,9 @@ export function saveResults(agentName: string, results: Record<string, any>, dir
   const ts = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 15).replace(/^(\d{8})(\d{6}).*/, "$1_$2");
   // Concurrent runs can finish in the same second: keep their files distinct.
   const file = join(dir, `${agentName}_${ts}_${randomBytes(2).toString("hex")}.json`);
-  writeFileSync(file, JSON.stringify(results, null, 2));
+  // Defesa em profundidade (#178): results/*.json nunca grava segredo em claro,
+  // mesmo se um agente colocar um erro com token no objeto de resultado.
+  writeFileSync(file, redactSecrets(JSON.stringify(results, null, 2)));
   console.log(`Results saved to ${file}`);
   return file;
 }
@@ -20,7 +23,7 @@ const SEP = "─".repeat(22);
 // Round first: otherwise 59.5-59.99s prints "60s" instead of "1m00s".
 export const formatDuration = (s: number) => { const r = Math.round(s); return r < 60 ? `${r}s` : `${Math.floor(r / 60)}m${String(r % 60).padStart(2, "0")}s`; };
 type Esc = (t?: string | null) => string;
-const first = (v: unknown, n: number) => String(v).split("\n")[0].slice(0, n);
+const first = (v: unknown, n: number) => redactSecrets(String(v).split("\n")[0]).slice(0, n);
 
 function header(agent: string, r: Record<string, any>, esc: Esc): string[] {
   const m = r._metrics ?? {};

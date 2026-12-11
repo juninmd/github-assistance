@@ -6,6 +6,7 @@ import { ApprovalGate, TelegramApprovals } from "./approval.ts";
 import { findLatestResults } from "./utils.ts";
 import { sendErrorNotification } from "./telegram-summary.ts";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
+import { redactSecrets } from "../../utils/secure-git.ts";
 
 const RESULTS_GLOB = "results/security-scanner_*.json";
 const MAX_FINDINGS_PER_RUN = 300; // guard against runaway AI calls
@@ -48,10 +49,13 @@ export class SecretRemoverAgent extends BaseAgent {
       count += findings.length;
       try { actions.push(await this.processor.processRepo(rd.repository, findings, rd.default_branch ?? "main")); }
       catch (e: any) {
-        this.log(`Error processing ${rd.repository}: ${e?.message ?? e}`, "ERROR");
-        errors.push({ repository: rd.repository, error: String(e?.message ?? e) });
+        // Erros de clone/processo podem carregar comando e URL: mascarar antes
+        // de log, results/*.json e Telegram (#178).
+        const msg = redactSecrets(String(e?.message ?? e));
+        this.log(`Error processing ${rd.repository}: ${msg}`, "ERROR");
+        errors.push({ repository: rd.repository, error: msg });
         const esc = TelegramNotifier.escapeHtml;
-        await this.telegram.sendMessage(`❌ <b>SECRET REMOVER — ERRO</b>\n──────────────────────\n📦 <b>Repo:</b> <code>${esc(rd.repository)}</code>\n<pre>${esc(String(e?.message ?? e).slice(0, 300))}</pre>`, "HTML");
+        await this.telegram.sendMessage(`❌ <b>SECRET REMOVER — ERRO</b>\n──────────────────────\n📦 <b>Repo:</b> <code>${esc(rd.repository)}</code>\n<pre>${esc(msg.slice(0, 300))}</pre>`, "HTML");
       }
     }
     return { total_repos_processed: repos.length, actions_taken: actions, errors, timestamp: new Date().toISOString() };

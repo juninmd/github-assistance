@@ -2,7 +2,7 @@
  * Autonomous GitHub Actions pipeline fixing: clone the head branch, feed the real error logs to opencode, validate the edit
  * (checks + independent review) and push. Attempts are tracked across runs via a marker comment.
  */
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PR } from "../../github/client.ts";
@@ -87,8 +87,38 @@ export async function runOpencodeFix(dir: string, prompt: string, accept?: Accep
   }
   return ["", lastError];
 }
+const fixLimit = (name: string, fallback: number) => {
+  const n = parseInt(process.env[name] || "", 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
+
 /** Lightweight sanity checks on the opencode edit before pushing. */
 export async function validateChanges(dir: string, changed: string[], pr?: PR | null): Promise<[boolean, string]> {
+  // Tetos do auto-fix (#180): um fix pequeno e revisável, nunca uma avalanche.
+  const maxFiles = fixLimit("REVIEW_FIX_MAX_FILES", 10);
+  if (changed.length > maxFiles) return [false, `Automated fix rejected: ${changed.length} files changed (limit ${maxFiles})`];
+  const maxBytes = fixLimit("REVIEW_FIX_MAX_BYTES", 200_000);
+  let totalBytes = 0;
+  const binary: string[] = [];
+  for (const f of changed) {
+    const p = join(dir, f);
+    if (!existsSync(p)) continue;
+    try {
+      const st = statSync(p);
+      if (!st.isFile()) continue;
+      totalBytes += st.size;
+      if (st.size > 0 && binary.length === 0) {
+        const fd = openSync(p, "r");
+        try {
+          const buf = Buffer.alloc(Math.min(8192, st.size));
+          const read = readSync(fd, buf, 0, buf.length, 0);
+          if (buf.subarray(0, read).includes(0)) binary.push(f);
+        } finally { closeSync(fd); }
+      }
+    } catch { /* arquivo sumiu entre a listagem e a leitura: os outros gates veem */ }
+  }
+  if (binary.length) return [false, `Automated fix must not commit binary files: ${JSON.stringify(binary.slice(0, 8))}`];
+  if (totalBytes > maxBytes) return [false, `Automated fix rejected: ${totalBytes} bytes changed (limit ${maxBytes})`];
   // opencode.json configures the agent tooling (plugins, providers): a fix must not change it, and the gates must see it to reject it.
   if (changed.includes("opencode.json")) return [false, "Automated fix must not change opencode.json (agent tooling config)"];
   if (pr) {
@@ -149,7 +179,12 @@ export async function fixPipelineAutonomously(gh: GithubClient, pr: PR, errorLog
       if (!ok) return [false, `Auto-fix not pushed: ${reason}`, ""];
     }
     await pruneUntrackedForbidden(dir);
-    await runGit(["git", "add", "-A"], dir);
+    // Stage explícito só do que foi validado (#180) — nada de `git add -A`:
+    // revalida o conjunto pós-prune e adiciona exatamente esses caminhos.
+    const staged = await changedFiles(dir);
+    const [stagedOk, stagedReason] = await validateChanges(dir, staged, pr);
+    if (!stagedOk) return [false, `Auto-fix not pushed: ${stagedReason}`, ""];
+    if (staged.length) await runGit(["git", "add", "--", ...staged], dir);
     const findings = await scanClone(dir);
     if (findings.length) return [false, `Fix not pushed: secret found in ${findings.slice(0, 8).map((h) => `${h.file}:${h.line} -> ${h.rule_id}`).join("; ")}`, ""];
     await runGit(["git", "commit", "-m", semanticMessage("fix", "ci", "corrige falha de pipeline do PR", `Tentativa ${attempt}/${maxAttemptsValue} via ${used}.`)], dir);
