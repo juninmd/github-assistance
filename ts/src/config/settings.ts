@@ -6,6 +6,15 @@ import { botAuthActive, initBotAuth } from "../github/bot-auth.ts";
 const TRUE = new Set(["1", "true", "yes", "on"]);
 const FALSE = new Set(["0", "false", "no", "off"]);
 export const SUPPORTED_AI_PROVIDERS = ["gemini", "litellm", "ollama", "openai"] as const;
+/** Valid `AUTOMATION_MODE` values (#186). Anything else is a typo, not a mode: fail fast instead of silently observing. */
+export const AUTOMATION_MODES = ["observe", "autonomous"] as const;
+export function parseAutomationMode(v: string | undefined): string {
+  const mode = (v ?? "observe").trim().toLowerCase() || "observe";
+  if (!(AUTOMATION_MODES as readonly string[]).includes(mode)) {
+    throw new Error(`AUTOMATION_MODE must be one of: ${[...AUTOMATION_MODES].sort().join(", ")}`);
+  }
+  return mode;
+}
 export const DEFAULT_LITELLM_API_BASE = "https://litellm.antonio-code.duckdns.org/v1";
 export const DEFAULT_OLLAMA_MODEL = "qwen3:1.7b";
 export const DEFAULT_MODELS: Record<string, string> = {
@@ -90,7 +99,7 @@ export async function settingsFromEnv(env: Env = process.env): Promise<Settings>
     dashboardEnabled: parseBool(env.DASHBOARD_ENABLED, true),
     dashboardAuthUser: env.DASHBOARD_AUTH_USER?.trim().toLowerCase() || null,
     webhookDatabasePath: env.WEBHOOK_DATABASE_PATH ?? "data/webhooks.db",
-    automationMode: (env.AUTOMATION_MODE ?? "observe").trim().toLowerCase(),
+    automationMode: parseAutomationMode(env.AUTOMATION_MODE),
     webhookPurgeEnabled: parseBool(env.WEBHOOK_PURGE_ENABLED, true),
     webhookRetentionDays: pi("WEBHOOK_RETENTION_DAYS", 3), webhookPurgeIntervalSeconds: pi("WEBHOOK_PURGE_INTERVAL_SECONDS", 21600),
     workerEnabled: parseBool(env.WORKER_ENABLED, true), queuePollIntervalSeconds: pi("QUEUE_POLL_INTERVAL_SECONDS", 15),

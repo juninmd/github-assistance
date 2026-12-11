@@ -50,7 +50,7 @@ export function createApp(config: Settings): App {
     let prRefs = extractPrRefs(event, payload);
     if (event === "issue_comment" && payload.sender?.type === "Bot") prRefs = [];
     const [created] = store.recordAndEnqueue(delivery, event, payload, prRefs, {
-      mode: config.automationMode, priority: Math.max(0, ...prRefs.map((r) => priorities.priorityFor(r))),
+      mode: config.automationMode, maxAttempts: config.queueMaxAttempts, priority: Math.max(0, ...prRefs.map((r) => priorities.priorityFor(r))),
     });
     log.info("Webhook persisted", { delivery, event, duplicate: !created });
     return json({ accepted: true, duplicate: !created, mode: config.automationMode, pr_refs: prRefs });
