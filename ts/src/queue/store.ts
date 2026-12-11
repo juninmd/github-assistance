@@ -41,6 +41,9 @@ export class JobStore {
 
   /** Upsert inside an already-open transaction. Returns [job_id, created]. */
   upsert(db: Database, kind: string, key: string, payload: Record<string, any> | null, o: EnqueueOpts = {}): [string, boolean] {
+    if (o.max_attempts != null && (!Number.isInteger(o.max_attempts) || o.max_attempts < 1)) {
+      throw new Error("max_attempts must be a positive integer");
+    }
     const now = o.now ?? nowS();
     const json = JSON.stringify(payload ?? {});
     const row = db.query("SELECT id, status FROM jobs WHERE kind=? AND key=?").get(kind, key) as any;
@@ -49,12 +52,25 @@ export class JobStore {
         db.query("UPDATE jobs SET payload=?, reprocess_pending=1, updated_at=? WHERE id=?").run(json, now, row.id);
       } else if (row.status === "pending") {
         // Not started yet: the queued run will read the fresh payload, so no extra run is needed.
-        db.query("UPDATE jobs SET payload=?, updated_at=? WHERE id=?").run(json, now, row.id);
+        // A changed QUEUE_MAX_ATTEMPTS applies to jobs that have not started yet (#185).
+        if (o.max_attempts != null) {
+          db.query("UPDATE jobs SET payload=?, max_attempts=?, updated_at=? WHERE id=?").run(json, o.max_attempts, now, row.id);
+        } else {
+          db.query("UPDATE jobs SET payload=?, updated_at=? WHERE id=?").run(json, now, row.id);
+        }
       } else {
-        db.query(
-          `UPDATE jobs SET payload=?, status='pending', attempts=0, reprocess_pending=0, last_error=NULL,
-           next_run_at=?, lease_token=NULL, lease_expires_at=NULL, updated_at=? WHERE id=?`,
-        ).run(json, now, now, row.id);
+        // Terminal job being requeued: attempts reset, so the configured ceiling applies too.
+        if (o.max_attempts != null) {
+          db.query(
+            `UPDATE jobs SET payload=?, status='pending', attempts=0, max_attempts=?, reprocess_pending=0, last_error=NULL,
+             next_run_at=?, lease_token=NULL, lease_expires_at=NULL, updated_at=? WHERE id=?`,
+          ).run(json, o.max_attempts, now, now, row.id);
+        } else {
+          db.query(
+            `UPDATE jobs SET payload=?, status='pending', attempts=0, reprocess_pending=0, last_error=NULL,
+             next_run_at=?, lease_token=NULL, lease_expires_at=NULL, updated_at=? WHERE id=?`,
+          ).run(json, now, now, row.id);
+        }
       }
       return [row.id, false];
     }

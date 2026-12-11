@@ -4,6 +4,7 @@ import type { Settings } from "../config/settings.ts";
 import { JobStore } from "../queue/store.ts";
 import type { Job } from "../queue/schema.ts";
 import type { Handler } from "../queue/worker.ts";
+import { AUTOMATION_MODES } from "../config/settings.ts";
 import { getLogger } from "../utils/logger.ts";
 import { GitHubAppAuth } from "./auth.ts";
 
@@ -29,7 +30,7 @@ export function enqueuePr(s: Settings, prRef: string): boolean {
   const store = new JobStore(s.webhookDatabasePath);
   store.initialize();
   const prio = new Priorities(s.prioritiesPath).priorityFor(prRef);
-  const [, created] = store.enqueue("pr", prRef, { mode: s.automationMode, source: "manual" }, { priority: prio, repo: prRef.split("#", 1)[0] });
+  const [, created] = store.enqueue("pr", prRef, { mode: s.automationMode, source: "manual" }, { priority: prio, max_attempts: s.queueMaxAttempts, repo: prRef.split("#", 1)[0] });
   log.info("PR job enqueued", { pr_ref: prRef, created });
   return true;
 }
@@ -38,7 +39,12 @@ export type RunAgentFn = (agent: string, settings: Settings, o: { prRef?: string
 
 export function makePrHandler(s: Settings, runAgent: RunAgentFn, tokenFn?: () => Promise<string>): Handler {
   return async (job: Job) => {
-    const mode = job.payload?.mode || s.automationMode;
+    const rawMode = typeof job.payload?.mode === "string" ? job.payload.mode.trim().toLowerCase() : job.payload?.mode;
+    const mode = rawMode || s.automationMode;
+    if (rawMode && !(AUTOMATION_MODES as readonly string[]).includes(rawMode)) {
+      // Legacy/manual jobs may carry an unknown mode: stay fail-safe (observe) but make it visible.
+      log.warning("Unknown automation mode in job payload; treating as observe", { job_id: job.id, pr_ref: job.key, mode: String(rawMode) });
+    }
     if (mode !== "autonomous") return { status: "succeeded", decision: "observed", next_action: "observe" };
     const token = await (tokenFn ?? (() => installationToken(s)))();
     const result = await runAgent("pr-assistant", { ...s, githubToken: token }, { prRef: job.key });
