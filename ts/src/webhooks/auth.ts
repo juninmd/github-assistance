@@ -16,15 +16,21 @@ const b64u = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 export class GitHubAppAuth {
   private cached: string | null = null;
   private expiresAt = 0;
+  private cachedJwt: string | null = null;
+  private jwtExpiresAt = 0;
   constructor(public appId: number, public installationId: number, public privateKeyPath: string) {}
 
   jwt(): string {
     const now = Math.floor(Date.now() / 1000);
+    // Cache até perto do exp (#189): probes repetidos não relêem a chave nem reasssinam.
+    if (this.cachedJwt && now < this.jwtExpiresAt - 60) return this.cachedJwt;
     const key = readFileSync(this.privateKeyPath, "utf8");
     const head = b64u(JSON.stringify({ alg: "RS256", typ: "JWT" }));
     const body = b64u(JSON.stringify({ iat: now - 60, exp: now + 540, iss: String(this.appId) }));
     const sig = createSign("RSA-SHA256").update(`${head}.${body}`).sign(key);
-    return `${head}.${body}.${b64u(sig)}`;
+    this.cachedJwt = `${head}.${body}.${b64u(sig)}`;
+    this.jwtExpiresAt = now + 540;
+    return this.cachedJwt;
   }
 
   async installationToken(force = false): Promise<string> {
@@ -36,8 +42,11 @@ export class GitHubAppAuth {
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) throw new Error(`installation token request failed (${res.status})`);
-    this.cached = String(((await res.json()) as any).token);
-    this.expiresAt = now + 3600;
+    const data = (await res.json()) as any;
+    this.cached = String(data.token);
+    // Honra o expires_at da API (#189); fallback de 1h só se ele não vier.
+    const exp = Date.parse(data.expires_at ?? "");
+    this.expiresAt = Number.isFinite(exp) ? exp / 1000 : now + 3600;
     return this.cached;
   }
 }
