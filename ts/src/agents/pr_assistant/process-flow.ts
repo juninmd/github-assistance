@@ -40,6 +40,7 @@ export async function processPr(a: PRAssistantAgent, pr: PR, results: Results): 
   // Cheap gates before the model: a red pipeline gets fixed (new SHA, new review) instead of reviewed now.
   if (["failure", "error"].includes(status.state)) { await a.handlePipelineAndSkip(pr, results, comments, status); return; }
   // Owner `/merge` written after the newest commit is an explicit human approval of this exact head.
+  if (a.tgActions.mergeApproved(pr)) { a.log(`PR #${pr.number}: Telegram "merge anyway" accepted for ${pr.head.sha.slice(0, 8)}`); await a.ownerMerge(pr, results, comments, status); return; }
   if (cmds.mergeAt !== null && mergeCommandValid(cmds, cmds.mergeSha ? null : await headCommitAt(a.githubClient, pr), pr.head.sha)) { await a.ownerMerge(pr, results, comments, status); return; }
   // Review first: a merged PR can never be reviewed afterwards (that is how fast merges went out unreviewed).
   let review: ReviewOutcome = "unreviewed";
@@ -54,7 +55,7 @@ export async function processPr(a: PRAssistantAgent, pr: PR, results: Results): 
   if (review === "waived") { // the breaker path never ran runReview's credential gate: scan here before merging unreviewed
     const leaks = await billing.scanAddedLines(a.githubClient, pr);
     if (leaks.length) { a.recordBlocked(results, pr, repo, `waived_credential_found: ${leaks.slice(0, 3).map((h) => `${h.file}:${h.line}`).join("; ")}`); return; }
-    await a.tryMerge(pr, results, comments, true); return;
+    await a.tryMerge(pr, results, comments, true, true); return;
   }
   if (a.requireReview ? review !== "approved" : review === "blocked" || review === "deferred") {
     a.recordSkip(results, pr.number, pr.title, repo, { blocked: "review_blocked", deferred: "review_pending", unreviewed: "review_unavailable", waived: "review_unavailable", approved: "review_blocked", skipped: "review_skipped" }[review]); return;

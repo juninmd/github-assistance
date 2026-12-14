@@ -7,8 +7,9 @@ import { checkPipelineStatus } from "./pipeline.ts";
 import { agentsMdState, noteAgentsMdMissing } from "./agents-md-gate.ts";
 import { approvalFor } from "./review-approval.ts";
 import { mergeBlockLabel } from "./merge-block.ts";
+import { recordMergeDecisions } from "./merge-decisions.ts";
 
-export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, comments: any[], reviewExempt = false): Promise<void> {
+export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, comments: any[], reviewExempt = false, waived = false): Promise<void> {
   const repo = pr.base.repo.full_name, gh: GithubClient = a.githubClient;
   const autonomy = a.autonomy.forRepository(repo);
   const [should, reason] = await a.evaluateComments(pr, comments);
@@ -59,6 +60,7 @@ export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, co
   const [ok, msg] = await gh.mergePr(pr, "squash", expected);
   if (ok) {
     results.merged.push({ action: "merged", pr: pr.number, title: pr.title, repository: repo, sha: expected });
+    await recordMergeDecisions(a, pr, { waived, billingBlocked: billing.isBillingBlocked(status) });
     if (!a.simulationMode) await notify.notifyMerged(gh, pr, comments);
     await a.telegram.sendPrNotification(pr);
   } else {

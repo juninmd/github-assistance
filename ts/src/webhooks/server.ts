@@ -1,4 +1,5 @@
 /** HTTP entrypoint: GitHub webhooks, admin API (/api/*), dashboard, durable queue worker. */
+import { KINDS, MergeDecisions } from "../insight/decisions.ts";
 import { Priorities } from "../config/priorities.ts";
 import { settingsFromEnv, type Settings } from "../config/settings.ts";
 import { JobStore } from "../queue/store.ts";
@@ -93,6 +94,11 @@ export function createApp(config: Settings): App {
     return json({ accepted: true, duplicate: !created, mode: config.automationMode, pr_refs: prRefs });
   }
 
+  function mergeCounts(): [string, number][] {
+    const store = new MergeDecisions();
+    try { const c = store.counts(24); return KINDS.map((k) => [`{kind="${k}"}`, c[k]] as [string, number]); } finally { store.close(); }
+  }
+
   /** Prometheus text format for the cluster scraper (cluster-internal only; no ingress routes it). */
   function metrics(): Response {
     const ov = queueOverview(store.path);
@@ -106,6 +112,7 @@ export function createApp(config: Settings): App {
       gauge("github_assistance_worker_alive", "1 when the durable queue worker is running", [["", workerAlive ? 1 : 0]]),
       gauge("github_assistance_backlog_due", "Jobs due for execution now", [["", ov.backlog.due]]),
       gauge("github_assistance_backlog_oldest_due_age_seconds", "Age in seconds of the oldest due job (0 when none due)", [["", ov.backlog.oldest_due_age_seconds]]),
+      gauge("github_assistance_merge_decisions_24h", "Merges in the last 24h by kind (waived = no model review, billing_blocked = no CI)", mergeCounts()),
       gauge("github_assistance_success_rate_24h", "Succeeded / (succeeded + blocked) over the last 24h window, 0..1", [["", ov.window.success_rate ?? 1]]),
     ].join("\n") + "\n";
     return new Response(body, { headers: { "Content-Type": "text/plain; version=0.0.4; charset=utf-8", "Cache-Control": "no-store" } });
