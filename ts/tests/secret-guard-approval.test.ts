@@ -103,7 +103,8 @@ test("telegram approvals: owner's private chat or listed ids only; updates ackno
   const ids = await new TelegramApprovals("tok", "42", [], () => {}, fetchFn).poll();
   expect([...ids]).toEqual([ID]);
   expect(calls.filter((c) => c[0] === "answerCallbackQuery").map((c) => c[1].text.startsWith("Aprovado"))).toEqual([true, false]);
-  expect(calls.at(-1)).toEqual(["getUpdates", { offset: 13, timeout: 0, limit: 1, allowed_updates: ["callback_query"] }]);
+  // Acknowledged right after the batch is stored, before the answers go out.
+  expect(calls.find((c) => c[1].offset !== undefined)).toEqual(["getUpdates", { offset: 13, timeout: 0, limit: 1, allowed_updates: ["callback_query"] }]);
   const listed = await new TelegramApprovals("tok", "42", ["7"], () => {}, fetchFn).poll();
   expect(listed.size).toBe(0); // approver list set: chat membership alone is not enough
   const down: any = async () => { throw new Error("offline"); };

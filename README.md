@@ -81,7 +81,8 @@ blocked by pending CI or by `observe` mode is not counted as a failure.
 
 The webhook server ships a control room at `/dashboard/`: queue health, outcome
 charts, a searchable job table with a detail drawer (reprocess a job, explain why
-a PR was not merged) and the agent fleet. It is plain HTML, CSS and ES modules —
+a PR was not merged), an open-PR board that groups PRs by situation and explains
+each one on demand, a per-agent LLM cost view (needs `AI_USAGE_LOG`) and the agent fleet. It is plain HTML, CSS and ES modules —
 no build step, no CDN, strict CSP — and reads `/api/*` with `ADMIN_API_TOKEN`.
 
 ![Control-room dashboard](docs/assets/dashboard/overview-light.png)
@@ -161,7 +162,21 @@ configured, every `/api/*` route answers 403.
 | `POST /api/jobs/reprocess-errored?limit=` | Bulk-requeue blocked jobs whose last error is set |
 | `GET /api/overview?hours=` | Queue health, delivery counts and service mode/worker state |
 | `GET /api/agents` | Fleet status: why each agent can or cannot run |
+| `GET /api/prs?limit=` | Open PRs of `GITHUB_OWNER` (one GitHub search plus the queue), grouped as hold/blocked/draft/running/waiting |
+| `GET /api/cost?hours=` | Estimated LLM tokens per agent and skill usage from the `AI_USAGE_LOG` ledger |
 | `GET /api/prs/{owner}/{repo}/{number}/explain` | Why a PR was (not) merged: pipeline state, decision, reasons, job history |
+
+`GET /metrics` (cluster-internal) also exposes `github_assistance_merge_decisions_24h{kind}`:
+merges in the last 24 h that were `merged`, `waived` (no model review) or
+`billing_blocked` (no CI). Three unreviewed merges within an hour raise a Telegram
+alert. The counters live in `merge-decisions.db` next to `WEBHOOK_DATABASE_PATH`.
+
+When the review blocks a PR, its Telegram message carries **Mergear mesmo assim**
+(same weight as the owner's `/merge`, pinned to that head SHA) and **Segurar**
+(adds the `do-not-merge` label). Taps are read at the start of the next
+`pr-assistant` run and are restricted to `TELEGRAM_APPROVER_IDS` (or the owner's
+private chat); all buttons share one inbox, `telegram-inbox.db`, next to the
+throttle store.
 
 Queue tuning lives in `QUEUE_POLL_INTERVAL_SECONDS`, `QUEUE_LEASE_SECONDS`,
 `QUEUE_MAX_ATTEMPTS`, `QUEUE_BACKOFF_SECONDS` and `MAX_CONCURRENT_WORKERS`
