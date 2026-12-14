@@ -6,18 +6,16 @@
 - [x] Antigravity documentation alignment.
 
 ## 🚧 Phase 2: Refinement & Depth ✅
-- [x] Agent implementations (16 agents dispatched via `run-agent`).
+- [x] Agent implementations (8 agents declared in `ts/src/agents/catalog.ts`, run via `run-agent`).
 - [x] Test suite above the 80% coverage gate (~970 tests, ~84% coverage).
 - [x] Durable queue, non-bypassable safe-merge policy, and insight layer.
 
 ## 🚀 Phase 3: Polish & Scale (Current)
-- [ ] **Modularity**: bring the largest modules under the 150-line guideline
-      (`pr_assistant/agent.py`, `pr_assistant/conflict_resolver.py`,
-      and ~20 others still exceed it).
-- [ ] **Coverage**: raise the lowest modules (`secret_remover/utils.py`,
-      `insight/cli.py`, `queue/cli.py`, `utils/proc.py`, `utils/retry.py`).
+- [ ] **Modularity**: keep modules under the 150-line guideline (see `AGENTS.md`);
+      new oversized files are split along existing seams, as in #436.
+- [ ] **Coverage**: raise the lowest modules (see the coverage report for the lowest ones).
 - [ ] **Configuration**: keep every documented `.env.example` value wired to
-      `src/config/settings.py` (regression test now guards the agent toggles).
+      `ts/src/config/settings.ts` (regression test now guards the agent toggles).
 - [x] **Single source of truth**: agent catalog drives registry, toggles,
       orchestration, entry points and the dashboard.
 - [x] **Visibility**: control-room dashboard + admin API over the durable queue.
