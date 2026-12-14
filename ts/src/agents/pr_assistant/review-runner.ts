@@ -29,7 +29,7 @@ export class ReviewRunner {
   private failures = 0; // consecutive model failures; infra errors (token, clone) never count
   private waived = 0;
   constructor(private o: { gh: GithubClient; log: Log; forRepository: (r: string) => RepoAutonomy; active: boolean; budget: number; waitSeconds: number; reviewers?: string[];
-    telegram?: { sendMessage(t: string, m?: string): Promise<boolean> }; review?: (gh: GithubClient, pr: PR) => Promise<Verdict | null> }) {
+    telegram?: { sendMessage(t: string, m?: string, markup?: object): Promise<boolean> }; buttons?: (pr: PR) => object | null; review?: (gh: GithubClient, pr: PR) => Promise<Verdict | null> }) {
     this.active = o.active;
   }
 
@@ -55,7 +55,7 @@ export class ReviewRunner {
       if (flags.reviewDryRun()) { log(`[DRY-RUN] opencode review for PR #${pr.number}:\n${comment}`); return "unreviewed"; }
       if (comment) await gh.commentOnPr(pr, comment);
       await this.postInline(pr, verdict);
-      if (this.o.telegram) await notifyReview(this.o.telegram, pr, verdict);
+      if (this.o.telegram) await notifyReview(this.o.telegram, pr, verdict, isApproved(verdict) ? null : this.o.buttons?.(pr) ?? null);
       await this.applyLabel(pr, verdictLabel(verdict));
       await applyGate(pr, gh, verdict, this.gateOn(pr), log, flags.gateMinSeverity());
       log(`Reviewed PR #${pr.number}: ${verdict.verdict} (${verdictLabel(verdict)})${blocks(verdict, flags.gateMinSeverity()) ? " · gate crítico" : ""}`);

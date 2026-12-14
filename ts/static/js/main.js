@@ -4,11 +4,13 @@ import { promptToken } from "./components/auth.js";
 import { icon } from "./dom.js";
 import { transition } from "./motion.js";
 import { initTheme } from "./theme.js";
+import { createCost } from "./views/cost.js";
 import { createFleet } from "./views/fleet.js";
 import { createJobs } from "./views/jobs.js";
+import { createPrs } from "./views/prs.js";
 import { createOverview } from "./views/overview.js";
 
-const VIEWS = ["overview", "jobs", "fleet"];
+const VIEWS = ["overview", "jobs", "prs", "fleet", "cost"];
 const $ = (id) => document.getElementById(id);
 const live = $("live");
 const banner = $("banner");
@@ -22,7 +24,9 @@ const overview = createOverview($("view-overview"), {
   onStatus: (status) => { jobs.filterBy(status); location.hash = "#jobs"; },
 });
 const jobs = createJobs($("view-jobs"));
+const prs = createPrs($("view-prs"));
 const fleet = createFleet($("view-fleet"));
+const cost = createCost($("view-cost"), { onRange: () => refresh() });
 
 const currentView = () => (VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview");
 
@@ -48,6 +52,8 @@ async function load(signal) {
   const view = currentView();
   if (view === "jobs") return jobs.load(signal);
   if (view === "fleet") return fleet.update(await api("/agents", { signal }));
+  if (view === "prs") return prs.update(await api("/prs", { signal }));
+  if (view === "cost") return cost.update(await api(`/cost?hours=${cost.hours()}`, { signal }));
   const data = await api(`/overview?hours=${overview.hours()}`, { signal });
   paintService(data.service);
   overview.update(data);

@@ -21,6 +21,7 @@ import { reviewerLogins } from "./bot-identity.ts";
 import { runLocalChecks, type LocalChecks } from "./local-checks.ts";
 import { type OwnerCommands } from "./owner-commands.ts";
 import { ReviewRunner, type ReviewOutcome } from "./review-runner.ts";
+import { PrTelegramActions } from "./telegram-actions.ts";
 import { buildAndSendSummary } from "./telegram-summary.ts";
 
 const envInt = (name: string, def: number, min = 0) => { const n = parseInt(process.env[name] || "", 10); return Number.isNaN(n) ? def : Math.max(min, n); };
@@ -38,6 +39,7 @@ export class PRAssistantAgent extends BaseAgent {
   get reviewers() { return this.reviewerList; }
   isTrusted = (login: string) => isTrustedAuthor(login);
   mergeableWaitMs = 3000;
+  tgActions: PrTelegramActions;
 
   constructor(o: AgentOpts) {
     super("pr_assistant", { ...o, enforceRepositoryAllowlist: false });
@@ -52,10 +54,12 @@ export class PRAssistantAgent extends BaseAgent {
     this.autonomy = new AutonomyPolicy(o.autonomyPolicyPath ?? process.env.AUTONOMY_POLICY_PATH ?? "");
     if (o.aiClient !== undefined) this.aiClient = o.aiClient;
     else if (this.commentAiEnabled) this.aiClient = makeAi(o.ai ?? { provider: "ollama", model: DEFAULT_OLLAMA_MODEL }).client;
+    const approvers = (process.env.TELEGRAM_APPROVER_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+    this.tgActions = new PrTelegramActions(this.githubClient, { token: this.telegram.botToken, chatId: this.telegram.chatId, approverIds: approvers }, this.log);
     const active = o.opencodeReviewActive ?? opencodeReviewEnabled();
     this.reviews = new ReviewRunner({
       gh: this.githubClient, log: this.log, forRepository: (r) => this.autonomy.forRepository(r),
-      active, budget: envInt("OPENCODE_REVIEW_MAX_PER_RUN", 4), waitSeconds: envInt("OPENCODE_REVIEW_WAIT_SECONDS", 120), reviewers: this.reviewers, telegram: this.telegram,
+      active, budget: envInt("OPENCODE_REVIEW_MAX_PER_RUN", 4), waitSeconds: envInt("OPENCODE_REVIEW_WAIT_SECONDS", 120), reviewers: this.reviewers, telegram: this.telegram, buttons: (pr) => this.tgActions.keyboard(pr),
     });
   }
   get persona() { return this.getInstructionsSection("## Persona"); }
@@ -66,6 +70,7 @@ export class PRAssistantAgent extends BaseAgent {
   async run(): Promise<Results> {
     this.log("Starting PR Assistant workflow");
     await this.resolveBotLogin();
+    await this.tgActions.collect();
     const results: Results = { ...emptyResults(), timestamp: new Date().toISOString() };
     const prs = await this.getPrsToProcess();
     const queue = [...prs];
@@ -124,6 +129,6 @@ export class PRAssistantAgent extends BaseAgent {
   recordBlocked(results: Results, pr: PR, repo: string, reason: string, sha?: string) { return gates.recordBlocked(results, pr, repo, reason, sha); }
   evaluateComments(pr: PR, comments?: any[]): Promise<[boolean, string]> { return gates.evaluateComments(this, pr, comments); }
   handleConflicts(pr: PR, results: Results, comments: any[] = []) { return gates.handleConflicts(this, pr, results, comments); }
-  tryMerge(pr: PR, results: Results, comments: any[], reviewExempt = false): Promise<void> { return mergeFlow.tryMerge(this, pr, results, comments, reviewExempt); }
+  tryMerge(pr: PR, results: Results, comments: any[], reviewExempt = false, waived = false): Promise<void> { return mergeFlow.tryMerge(this, pr, results, comments, reviewExempt, waived); }
   reviewApproved(pr: PR): Promise<boolean> { return mergeFlow.reviewApproved(this, pr); }
 }

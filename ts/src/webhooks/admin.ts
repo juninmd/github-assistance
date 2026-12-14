@@ -1,6 +1,8 @@
 /** Admin API (`/api/*`): bearer-token (or trusted oauth2-proxy login) gated job/overview/agents/PR-explain routes. */
 import { timingSafeEqual } from "node:crypto";
+import { summarize, summarizeSkills } from "../insight/cost.ts";
 import { explainPr } from "../insight/explain.ts";
+import { MAX_BOARD_PRS, openPrBoard } from "../insight/open-prs.ts";
 import { fleetStatus } from "../agents/fleet.ts";
 import type { Settings } from "../config/settings.ts";
 import { MAX_WINDOW_HOURS, queueOverview } from "../queue/overview.ts";
@@ -77,7 +79,19 @@ async function admin(req: Request, url: URL, ip: string): Promise<Response> {  c
         worker_alive: deps.isWorkerAlive(), poll_interval_seconds: config.queuePollIntervalSeconds },
     });
   }
+  if (path === "/cost" && method === "GET") {
+    const hours = intParam(url, "hours", 24, 1, MAX_WINDOW_HOURS);
+    if (hours === null) return fail(422, "invalid hours");
+    const log = process.env.AI_USAGE_LOG ?? "";
+    return ok({ hours, enabled: !!log, agents: log ? summarize(log, hours) : [], skills: log ? summarizeSkills(log, hours) : [] });
+  }
   if (path === "/agents" && method === "GET") return ok(fleetStatus(config));
+  if (path === "/prs" && method === "GET") {
+    const limit = intParam(url, "limit", 50, 1, MAX_BOARD_PRS);
+    if (limit === null) return fail(422, "invalid limit");
+    try { return ok({ prs: await openPrBoard(config, limit) }); }
+    catch (e: any) { log.warning("PR board unavailable", { error: String(e?.message ?? e) }); return fail(502, "GitHub unavailable"); }
+  }
   const ex = path.match(/^\/prs\/([^/]+)\/([^/]+)\/(\d+)\/explain$/);
   if (ex && method === "GET") return ok(await explainPr(config, `${ex[1]}/${ex[2]}#${ex[3]}`));
   return fail(404, "not found");

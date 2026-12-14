@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import type { GithubClient } from "../../github/client.ts";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
+import { callbackAuthorized, TelegramInbox } from "../../notifications/telegram-inbox.ts";
 import { configuredBotLogin, DEFAULT_BOT_LOGIN } from "../pr_assistant/bot-identity.ts";
 
 type Log = (m: string, level?: string) => void;
@@ -31,27 +32,22 @@ export class TelegramApprovals {
     return this.fetchFn(`https://api.telegram.org/bot${this.token}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(params), signal: AbortSignal.timeout(20_000) })
       .then((r) => r.json() as Promise<any>);
   }
-  authorized(cq: any): boolean {
-    if (this.approverIds.length) return this.approverIds.includes(String(cq.from?.id ?? ""));
-    return String(cq.message?.chat?.id ?? "") === String(this.chatId) && cq.message?.chat?.type === "private";
-  }
+  authorized(cq: any): boolean { return callbackAuthorized(cq, this.approverIds, this.chatId); }
   async poll(): Promise<Set<string>> {
     const ids = new Set<string>();
     if (!this.token || !this.chatId) return ids;
+    const inbox = new TelegramInbox(); // shared with the other agents' buttons: take only the `sg:` ones
     try {
-      const res = await this.api("getUpdates", { timeout: 0, allowed_updates: ["callback_query"] });
-      if (!res?.ok) { this.log(`Telegram getUpdates refused: ${res?.description ?? "unknown"}`, "WARNING"); return ids; }
-      let last = -1;
-      for (const u of res.result ?? []) {
-        last = Math.max(last, u.update_id);
-        const cq = u.callback_query, m = CALLBACK_RE.exec(cq?.data ?? "");
-        if (!cq || !m) continue;
+      if (!(await inbox.sync(this.token, this.fetchFn))) return ids;
+      for (const cq of inbox.take("sg:")) {
+        const m = CALLBACK_RE.exec(cq.data);
+        if (!m) continue;
         const ok = this.authorized(cq);
         if (ok) ids.add(m[1]);
         await this.api("answerCallbackQuery", { callback_query_id: cq.id, text: ok ? "Aprovado. A remoção roda na próxima execução do secret-guard." : "Sem permissão para aprovar." }).catch(() => {});
       }
-      if (last >= 0) await this.api("getUpdates", { offset: last + 1, timeout: 0, limit: 1, allowed_updates: ["callback_query"] });
     } catch (e: any) { this.log(`Telegram approvals unavailable: ${e?.message ?? e}`, "WARNING"); }
+    finally { inbox.close(); }
     return ids;
   }
 }
