@@ -12,13 +12,15 @@ export class QueueWorker {
   constructor(
     private store: JobStore,
     private handle: Handler,
-    private o: { leaseSeconds?: number; backoffSeconds?: number; limit?: number; clock?: () => number } = {},
+    private o: { leaseSeconds?: number; backoffSeconds?: number; limit?: number; clock?: () => number; paused?: () => boolean } = {},
   ) {}
 
   stop() { this.stopped = true; }
   private clock() { return (this.o.clock ?? (() => Date.now() / 1000))(); }
 
   async runOnce(now?: number): Promise<any[]> {
+    // Paused: jobs stay pending (their next_run_at is unchanged) and run as soon as the pause ends.
+    if (this.o.paused?.()) return [];
     const running: Promise<any>[] = [];
     for (let i = 0; i < (this.o.limit ?? 1); i++) {
       if (this.stopped) break;

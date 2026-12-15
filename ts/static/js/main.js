@@ -46,6 +46,15 @@ function paintService(service) {
   badge.dataset.tone = service.simulation ? "warning" : autonomous ? "good" : "";
   badge.textContent = service.simulation ? "Simulação" : autonomous ? "Autônomo" : "Observação";
   badge.title = `AUTOMATION_MODE=${service.mode}${service.simulation ? " · SIMULATION_MODE=true" : ""}`;
+  const pause = $("pause");
+  pause.hidden = false;
+  pause.dataset.until = service.paused_until ?? "";
+  if (service.paused_until) {
+    const at = new Date(service.paused_until).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    badge.dataset.tone = "warning";
+    badge.textContent = `Pausado até ${at}`;
+    pause.textContent = "Retomar agora";
+  } else pause.textContent = "Pausar 1 h";
 }
 
 async function load(signal) {
@@ -108,6 +117,11 @@ function tick() {
 initTheme($("theme-toggle"));
 $("sign-out").append(icon("logout"));
 $("sign-out").addEventListener("click", () => { token.clear(); location.reload(); });
+$("pause").addEventListener("click", async (event) => {
+  const resuming = Boolean(event.currentTarget.dataset.until);
+  try { await api(resuming ? "/pause/resume" : "/pause?hours=1", { method: "POST" }); } catch (error) { fail(error); return; }
+  refresh();
+});
 live.addEventListener("click", refresh);
 interval.addEventListener("change", schedule);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });

@@ -2,6 +2,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { summarize, summarizeSkills } from "../insight/cost.ts";
 import { explainPr } from "../insight/explain.ts";
+import { MAX_PAUSE_HOURS, pauseStore } from "../insight/pause.ts";
 import { MAX_BOARD_PRS, openPrBoard } from "../insight/open-prs.ts";
 import { fleetStatus } from "../agents/fleet.ts";
 import type { Settings } from "../config/settings.ts";
@@ -76,7 +77,7 @@ async function admin(req: Request, url: URL, ip: string): Promise<Response> {  c
     return ok({
       ...queueOverview(store.path, { hours }), deliveries: store.eventCounts(hours),
       service: { mode: config.automationMode, simulation: config.simulationMode, worker_enabled: config.workerEnabled,
-        worker_alive: deps.isWorkerAlive(), poll_interval_seconds: config.queuePollIntervalSeconds },
+        worker_alive: deps.isWorkerAlive(), poll_interval_seconds: config.queuePollIntervalSeconds, paused_until: pauseStore().state().until },
     });
   }
   if (path === "/cost" && method === "GET") {
@@ -85,6 +86,15 @@ async function admin(req: Request, url: URL, ip: string): Promise<Response> {  c
     const log = process.env.AI_USAGE_LOG ?? "";
     return ok({ hours, enabled: !!log, agents: log ? summarize(log, hours) : [], skills: log ? summarizeSkills(log, hours) : [] });
   }
+  if (path === "/pause" && method === "GET") return ok(pauseStore().state());
+  if (path === "/pause" && method === "POST") {
+    const hours = intParam(url, "hours", 1, 1, MAX_PAUSE_HOURS);
+    if (hours === null) return fail(422, "invalid hours");
+    const until = pauseStore().pause(hours);
+    log.info("Admin pause", { hours, until: new Date(until).toISOString() });
+    return ok({ paused: true, until });
+  }
+  if (path === "/pause/resume" && method === "POST") { pauseStore().resume(); log.info("Admin resume"); return ok({ paused: false, until: null }); }
   if (path === "/agents" && method === "GET") return ok(fleetStatus(config));
   if (path === "/prs" && method === "GET") {
     const limit = intParam(url, "limit", 50, 1, MAX_BOARD_PRS);
