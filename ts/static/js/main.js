@@ -7,10 +7,11 @@ import { initTheme } from "./theme.js";
 import { createCost } from "./views/cost.js";
 import { createFleet } from "./views/fleet.js";
 import { createJobs } from "./views/jobs.js";
+import { createRepos } from "./views/repos.js";
 import { createPrs } from "./views/prs.js";
 import { createOverview } from "./views/overview.js";
 
-const VIEWS = ["overview", "jobs", "prs", "fleet", "cost"];
+const VIEWS = ["overview", "jobs", "prs", "repos", "fleet", "cost"];
 const $ = (id) => document.getElementById(id);
 const live = $("live");
 const banner = $("banner");
@@ -25,6 +26,7 @@ const overview = createOverview($("view-overview"), {
 });
 const jobs = createJobs($("view-jobs"));
 const prs = createPrs($("view-prs"));
+const repos = createRepos($("view-repos"));
 const fleet = createFleet($("view-fleet"));
 const cost = createCost($("view-cost"), { onRange: () => refresh() });
 
@@ -46,11 +48,21 @@ function paintService(service) {
   badge.dataset.tone = service.simulation ? "warning" : autonomous ? "good" : "";
   badge.textContent = service.simulation ? "Simulação" : autonomous ? "Autônomo" : "Observação";
   badge.title = `AUTOMATION_MODE=${service.mode}${service.simulation ? " · SIMULATION_MODE=true" : ""}`;
+  const pause = $("pause");
+  pause.hidden = false;
+  pause.dataset.until = service.paused_until ?? "";
+  if (service.paused_until) {
+    const at = new Date(service.paused_until).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    badge.dataset.tone = "warning";
+    badge.textContent = `Pausado até ${at}`;
+    pause.textContent = "Retomar agora";
+  } else pause.textContent = "Pausar 1 h";
 }
 
 async function load(signal) {
   const view = currentView();
   if (view === "jobs") return jobs.load(signal);
+  if (view === "repos") return repos.update(await api("/repos", { signal }));
   if (view === "fleet") return fleet.update(await api("/agents", { signal }));
   if (view === "prs") return prs.update(await api("/prs", { signal }));
   if (view === "cost") return cost.update(await api(`/cost?hours=${cost.hours()}`, { signal }));
@@ -108,6 +120,11 @@ function tick() {
 initTheme($("theme-toggle"));
 $("sign-out").append(icon("logout"));
 $("sign-out").addEventListener("click", () => { token.clear(); location.reload(); });
+$("pause").addEventListener("click", async (event) => {
+  const resuming = Boolean(event.currentTarget.dataset.until);
+  try { await api(resuming ? "/pause/resume" : "/pause?hours=1", { method: "POST" }); } catch (error) { fail(error); return; }
+  refresh();
+});
 live.addEventListener("click", refresh);
 interval.addEventListener("change", schedule);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });

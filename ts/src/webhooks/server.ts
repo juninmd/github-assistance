@@ -3,6 +3,8 @@ import { KINDS, MergeDecisions } from "../insight/decisions.ts";
 import { Priorities } from "../config/priorities.ts";
 import { settingsFromEnv, type Settings } from "../config/settings.ts";
 import { JobStore } from "../queue/store.ts";
+import { collectPauseTaps } from "../notifications/telegram-pause.ts";
+import { isPaused } from "../insight/pause.ts";
 import { QueueWorker } from "../queue/worker.ts";
 import { runAgent } from "../run-agent.ts";
 import { getLogger } from "../utils/logger.ts";
@@ -59,6 +61,7 @@ export function createApp(config: Settings): App {
   const admin = createAdminHandler({ config, store, throttle, isWorkerAlive: () => workerAlive });
   let worker: QueueWorker | null = null;
   let workerAlive = false;
+  let tapTimer: ReturnType<typeof setInterval> | null = null;
   let stopPurge: (() => void) | null = null;
 
   // Memoizado por 30s (#189): /health/ready é sondado com frequência e não
@@ -113,6 +116,7 @@ export function createApp(config: Settings): App {
       gauge("github_assistance_backlog_due", "Jobs due for execution now", [["", ov.backlog.due]]),
       gauge("github_assistance_backlog_oldest_due_age_seconds", "Age in seconds of the oldest due job (0 when none due)", [["", ov.backlog.oldest_due_age_seconds]]),
       gauge("github_assistance_merge_decisions_24h", "Merges in the last 24h by kind (waived = no model review, billing_blocked = no CI)", mergeCounts()),
+      gauge("github_assistance_paused", "1 while the global pause switch is on", [["", isPaused() ? 1 : 0]]),
       gauge("github_assistance_success_rate_24h", "Succeeded / (succeeded + blocked) over the last 24h window, 0..1", [["", ov.window.success_rate ?? 1]]),
     ].join("\n") + "\n";
     return new Response(body, { headers: { "Content-Type": "text/plain; version=0.0.4; charset=utf-8", "Cache-Control": "no-store" } });
@@ -140,16 +144,19 @@ export function createApp(config: Settings): App {
       store.initialize();
       if (config.workerEnabled) {
         worker = new QueueWorker(new JobStore(config.webhookDatabasePath), makePrHandler(config, runAgent), {
-          leaseSeconds: config.queueLeaseSeconds, backoffSeconds: config.queueBackoffSeconds, limit: config.maxConcurrentWorkers,
+          leaseSeconds: config.queueLeaseSeconds, backoffSeconds: config.queueBackoffSeconds, limit: config.maxConcurrentWorkers, paused: isPaused,
         });
         workerAlive = true;
+        // The worker stops claiming while paused, so the Telegram "pause/resume" taps are polled here too.
+        const tapCreds = { token: config.telegramBotToken, chatId: config.telegramChatId, approverIds: (process.env.TELEGRAM_APPROVER_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean) };
+        tapTimer = setInterval(() => { void collectPauseTaps(tapCreds, (m, l) => (l === "WARNING" ? log.warning(m) : log.info(m))); }, 30_000);
         void worker.run(config.queuePollIntervalSeconds).finally(() => { workerAlive = false; });
         log.info("Durable queue worker started", { db: config.webhookDatabasePath });
       }
       if (config.webhookPurgeEnabled) stopPurge = startRetention(config.webhookDatabasePath, config.webhookRetentionDays, config.webhookPurgeIntervalSeconds);
     },
     stop() {
-      worker?.stop(); stopPurge?.();
+      worker?.stop(); stopPurge?.(); if (tapTimer) clearInterval(tapTimer);
       // Deliver digest items queued by short-lived CronJobs before exiting.
       const tg = new TelegramNotifier(config.telegramBotToken, config.telegramChatId);
       void tg.flushDigest().catch(() => undefined);

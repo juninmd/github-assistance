@@ -17,7 +17,7 @@ This document records the repository improvement pass applied on 2026-05-17.
 
 ## Available Root Commands
 
-- No root package scripts detected.
+- No root `package.json`; scripts live in `ts/package.json` (`test`, `typecheck`, `run-agent`, `webhook-server`, `queue`, `pr-insight`). Run them from `ts/`.
 
 ## Improvement Plan
 

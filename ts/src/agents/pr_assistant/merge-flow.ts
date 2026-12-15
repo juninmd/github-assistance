@@ -8,6 +8,7 @@ import { agentsMdState, noteAgentsMdMissing } from "./agents-md-gate.ts";
 import { approvalFor } from "./review-approval.ts";
 import { mergeBlockLabel } from "./merge-block.ts";
 import { recordMergeDecisions } from "./merge-decisions.ts";
+import { isPaused } from "../../insight/pause.ts";
 
 export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, comments: any[], reviewExempt = false, waived = false): Promise<void> {
   const repo = pr.base.repo.full_name, gh: GithubClient = a.githubClient;
@@ -15,6 +16,7 @@ export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, co
   const [should, reason] = await a.evaluateComments(pr, comments);
   // Rejection or evaluator unavailability blocks/waits — never close the PR.
   if (!should) { results.skipped.push({ pr: pr.number, title: pr.title, reason, repository: repo }); return; }
+  if (isPaused()) { a.recordBlocked(results, pr, repo, "bot_paused"); return; }
   if (!(autonomy.merge && autonomy.mode === "merge")) { a.recordBlocked(results, pr, repo, `autonomy_mode:${autonomy.mode}`); return; }
   // Last line of defence: whatever path got here, merge only on an explicit APPROVE pinned to this exact head SHA.
   const approvedSha = pr.head.sha;

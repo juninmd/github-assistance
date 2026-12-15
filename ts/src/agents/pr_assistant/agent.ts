@@ -1,4 +1,5 @@
 /** PR Assistant Agent - auto-merges PRs (SHA-locked, MergePolicy-gated) and manages pipelines, conflicts and advisory reviews. */
+import { isPaused } from "../../insight/pause.ts";
 import { AutonomyPolicy } from "../../config/autonomy.ts";
 import type { PR } from "../../github/client.ts";
 import { DEFAULT_OLLAMA_MODEL } from "../../config/settings.ts";
@@ -72,6 +73,7 @@ export class PRAssistantAgent extends BaseAgent {
     await this.resolveBotLogin();
     await this.tgActions.collect();
     const results: Results = { ...emptyResults(), timestamp: new Date().toISOString() };
+    if (isPaused()) { this.log("Bot paused: skipping this PR Assistant round"); return results; }
     const prs = await this.getPrsToProcess();
     const queue = [...prs];
     const worker = async () => {

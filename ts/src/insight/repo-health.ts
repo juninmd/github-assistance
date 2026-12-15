@@ -1,0 +1,76 @@
+/** Per-repository health card: joins signals that otherwise live in separate agents (AGENTS.md gate, README rubric, CI, stale PRs, queue). */
+import { DEFAULT_MIN_SCORE, scoreReadme } from "../agents/readme_curator/scoring.ts";
+import { mapLimit } from "../agents/core/utils.ts";
+import { RepositoryAllowlist } from "../config/allowlist.ts";
+import type { Settings } from "../config/settings.ts";
+import { GithubClient } from "../github/client.ts";
+import { listJobs } from "../queue/read.ts";
+import { JobStore } from "../queue/store.ts";
+
+export const MAX_REPOS = 40;
+const CACHE_MS = 5 * 60_000, STALE_MS = 24 * 3_600_000;
+export type CiState = "ok" | "failing" | "none" | "unknown";
+export type RepoHealth = {
+  repo: string; agents_md: boolean | null; readme_score: number | null; readme_missing: string[];
+  ci: CiState; stale_prs: number; open_prs: number; blocked_jobs: number; problems: string[];
+};
+
+/** Plain-language reasons, in the order the owner should fix them; empty means healthy. */
+export function problemsOf(h: Omit<RepoHealth, "problems">): string[] {
+  const p: string[] = [];
+  if (h.agents_md === false) p.push("AGENTS.md ausente: o bot não aprova nem mescla PRs aqui");
+  if (h.readme_score !== null && h.readme_score < DEFAULT_MIN_SCORE) p.push(`README com nota ${h.readme_score}/100 (mínimo ${DEFAULT_MIN_SCORE})`);
+  if (h.ci === "failing") p.push("CI com falha nas últimas 24 h");
+  if (h.blocked_jobs) p.push(`${h.blocked_jobs} PR(s) bloqueados na fila`);
+  if (h.stale_prs) p.push(`${h.stale_prs} PR(s) sem atualização há mais de 24 h`);
+  return p;
+}
+
+export function ciState(runs: { conclusion?: string | null; created_at: string }[], now = Date.now()): CiState {
+  if (!runs.length) return "none";
+  return runs.some((r) => r.conclusion === "failure" && now - Date.parse(r.created_at) < STALE_MS) ? "failing" : "ok";
+}
+
+/** `undefined` = the call failed (unknown); `null`/`false` are real answers (no README, no AGENTS.md). */
+const attempt = async <T>(fn: () => Promise<T>): Promise<T | undefined> => { try { return await fn(); } catch { return undefined; } };
+let cache: { key: string; at: number; value: RepoHealth[] } | null = null;
+export const clearRepoHealthCache = () => { cache = null; };
+
+export async function repoHealth(s: Settings, gh?: GithubClient, now = Date.now()): Promise<RepoHealth[]> {
+  const key = s.githubOwner.toLowerCase();
+  if (cache && cache.key === key && now - cache.at < CACHE_MS) return cache.value;
+  const client = gh ?? new GithubClient(s.githubToken), owner = key;
+  const mine = (await client.getUserRepos({ limit: null })).filter((r) => r.owner?.login?.toLowerCase() === owner && !r.archived && !r.fork);
+  const names = new Set<string>(mine.map((r) => r.full_name));
+  for (const r of new RepositoryAllowlist(s.repositoryAllowlistPath, true).listRepositories()) if (r.toLowerCase().startsWith(`${owner}/`)) names.add(r);
+  const repos = [...names].sort((a, b) => a.localeCompare(b)).slice(0, MAX_REPOS);
+
+  const open = (await client.searchPrs(`is:pr is:open archived:false user:${s.githubOwner}`)) as any[];
+  const prs = new Map<string, { open: number; stale: number }>();
+  for (const it of open) {
+    const repo = String(it.repository_url ?? "").replace(/.*repos\//, "").toLowerCase();
+    const c = prs.get(repo) ?? { open: 0, stale: 0 };
+    c.open++; if (now - Date.parse(it.updated_at) > STALE_MS) c.stale++;
+    prs.set(repo, c);
+  }
+  new JobStore(s.webhookDatabasePath).initialize();
+  const blocked = new Map<string, number>();
+  for (const j of listJobs(s.webhookDatabasePath, { kind: "pr", limit: 1000 })) if ((j.status === "blocked" || j.status === "failed") && j.repo) blocked.set(j.repo.toLowerCase(), (blocked.get(j.repo.toLowerCase()) ?? 0) + 1);
+
+  const value = await mapLimit(repos, 4, async (repo): Promise<RepoHealth> => {
+    const [agents, readme, runs] = await Promise.all([
+      attempt(() => client.pathExists(repo, "AGENTS.md")), attempt(() => client.getReadme(repo)),
+      attempt(() => client.getWorkflowRuns(repo, { status: "completed", limit: 20 })),
+    ]);
+    const score = readme === undefined ? null : scoreReadme(readme?.content);
+    const c = prs.get(repo.toLowerCase());
+    const base = {
+      repo, agents_md: agents ?? null, readme_score: score ? score.score : null, readme_missing: score?.missing ?? [],
+      ci: (runs === undefined ? "unknown" : ciState(runs, now)) as CiState, stale_prs: c?.stale ?? 0, open_prs: c?.open ?? 0, blocked_jobs: blocked.get(repo.toLowerCase()) ?? 0,
+    };
+    return { ...base, problems: problemsOf(base) };
+  });
+  value.sort((a, b) => b.problems.length - a.problems.length || a.repo.localeCompare(b.repo));
+  cache = { key, at: now, value };
+  return value;
+}

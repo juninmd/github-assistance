@@ -46,11 +46,13 @@
       <a class="tab" href="#overview" data-view="overview">Visão geral</a>
       <a class="tab" href="#jobs" data-view="jobs">Fila</a>
       <a class="tab" href="#prs" data-view="prs">PRs</a>
+      <a class="tab" href="#repos" data-view="repos">Repositórios</a>
       <a class="tab" href="#fleet" data-view="fleet">Frota</a>
       <a class="tab" href="#cost" data-view="cost">Custo</a>
     </nav>
     <div class="topbar-actions">
       <span id="mode-badge" class="pill" hidden></span>
+      <button id="pause" class="live" type="button" hidden>Pausar 1 h</button>
       <button id="live" class="live" type="button" aria-live="polite" title="Atualizar agora">
         <span class="live-dot" aria-hidden="true"></span><span id="live-text">Conectando…</span>
       </button>
@@ -73,6 +75,7 @@
     <section id="view-overview" class="view" aria-labelledby="overview-title" hidden></section>
     <section id="view-jobs" class="view" aria-labelledby="jobs-title" hidden></section>
     <section id="view-prs" class="view" aria-labelledby="prs-title" hidden></section>
+    <section id="view-repos" class="view" aria-labelledby="repos-title" hidden></section>
     <section id="view-fleet" class="view" aria-labelledby="fleet-title" hidden></section>
     <section id="view-cost" class="view" aria-labelledby="cost-title" hidden></section>
   </main>
