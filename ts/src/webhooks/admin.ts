@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { summarize, summarizeSkills } from "../insight/cost.ts";
 import { explainPr } from "../insight/explain.ts";
 import { MAX_PAUSE_HOURS, pauseStore } from "../insight/pause.ts";
+import { repoHealth } from "../insight/repo-health.ts";
 import { MAX_BOARD_PRS, openPrBoard } from "../insight/open-prs.ts";
 import { fleetStatus } from "../agents/fleet.ts";
 import type { Settings } from "../config/settings.ts";
@@ -101,6 +102,10 @@ async function admin(req: Request, url: URL, ip: string): Promise<Response> {  c
     if (limit === null) return fail(422, "invalid limit");
     try { return ok({ prs: await openPrBoard(config, limit) }); }
     catch (e: any) { log.warning("PR board unavailable", { error: String(e?.message ?? e) }); return fail(502, "GitHub unavailable"); }
+  }
+  if (path === "/repos" && method === "GET") {
+    try { return ok({ repos: await repoHealth(config) }); }
+    catch (e: any) { log.warning("Repository health unavailable", { error: String(e?.message ?? e) }); return fail(502, "GitHub unavailable"); }
   }
   const ex = path.match(/^\/prs\/([^/]+)\/([^/]+)\/(\d+)\/explain$/);
   if (ex && method === "GET") return ok(await explainPr(config, `${ex[1]}/${ex[2]}#${ex[3]}`));

@@ -164,6 +164,8 @@ configured, every `/api/*` route answers 403.
 | `GET /api/agents` | Fleet status: why each agent can or cannot run |
 | `GET /api/prs?limit=` | Open PRs of `GITHUB_OWNER` (one GitHub search plus the queue), grouped as hold/blocked/draft/running/waiting |
 | `GET /api/cost?hours=` | Estimated LLM tokens per agent and skill usage from the `AI_USAGE_LOG` ledger |
+| `GET /api/repos` | Health card per repository (AGENTS.md, README score, CI in 24 h, stale PRs, blocked jobs); cached 5 min, at most 40 repos |
+| `GET /api/pause`, `POST /api/pause?hours=N`, `POST /api/pause/resume` | Global pause switch (1 to 24 h). While paused the worker claims nothing, the PR Assistant skips its round and no PR is merged. Also on the dashboard and as Telegram buttons on the "merges sem revisão" alert |
 | `GET /api/prs/{owner}/{repo}/{number}/explain` | Why a PR was (not) merged: pipeline state, decision, reasons, job history |
 
 `GET /metrics` (cluster-internal) also exposes `github_assistance_merge_decisions_24h{kind}`:
@@ -198,6 +200,14 @@ Inspect any decision with:
 bun ts/src/cli/insight.ts explain --pr owner/repo#N
 # or GET /api/prs/{owner}/{repo}/{number}/explain
 ```
+
+Telegram balance of the last 7 days (merges, jobs, AI tokens), safe to schedule weekly; a second trigger inside the window is skipped:
+
+```bash
+bun ts/src/cli/insight.ts weekly --send [--hours 168]   # without --send it only prints
+```
+
+The branch cleaner records the SHA of every branch it deletes for 30 days and the Telegram report carries a "Restaurar" button per branch (answered on the next PR Assistant round). `BRANCH_CLEANER_DRY_RUN=true` only reports what it would delete.
 
 The queue is designed for **one replica** (single SQLite writer). Health probes
 are `GET /health/live` and `GET /health/ready`. States, retry bounds and the

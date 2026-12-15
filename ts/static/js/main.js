@@ -7,10 +7,11 @@ import { initTheme } from "./theme.js";
 import { createCost } from "./views/cost.js";
 import { createFleet } from "./views/fleet.js";
 import { createJobs } from "./views/jobs.js";
+import { createRepos } from "./views/repos.js";
 import { createPrs } from "./views/prs.js";
 import { createOverview } from "./views/overview.js";
 
-const VIEWS = ["overview", "jobs", "prs", "fleet", "cost"];
+const VIEWS = ["overview", "jobs", "prs", "repos", "fleet", "cost"];
 const $ = (id) => document.getElementById(id);
 const live = $("live");
 const banner = $("banner");
@@ -25,6 +26,7 @@ const overview = createOverview($("view-overview"), {
 });
 const jobs = createJobs($("view-jobs"));
 const prs = createPrs($("view-prs"));
+const repos = createRepos($("view-repos"));
 const fleet = createFleet($("view-fleet"));
 const cost = createCost($("view-cost"), { onRange: () => refresh() });
 
@@ -60,6 +62,7 @@ function paintService(service) {
 async function load(signal) {
   const view = currentView();
   if (view === "jobs") return jobs.load(signal);
+  if (view === "repos") return repos.update(await api("/repos", { signal }));
   if (view === "fleet") return fleet.update(await api("/agents", { signal }));
   if (view === "prs") return prs.update(await api("/prs", { signal }));
   if (view === "cost") return cost.update(await api(`/cost?hours=${cost.hours()}`, { signal }));
