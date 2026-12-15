@@ -1,11 +1,13 @@
 #!/usr/bin/env bun
-/** `pr-insight explain|history|cost` — queryable view over PR merge decisions and LLM cost. */
+/** `pr-insight explain|history|cost|weekly` — queryable view over PR merge decisions and LLM cost, plus the Telegram balance. */
 import { parseArgs } from "node:util";
 import { settingsFromEnv } from "../config/settings.ts";
 import { explainPr, jobHistory } from "../insight/explain.ts";
 import { summarize, summarizeSkills } from "../insight/cost.ts";
+import { buildReport, markSent, recentlySent } from "../insight/weekly-report.ts";
+import { TelegramNotifier } from "../notifications/telegram.ts";
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { pr: { type: "string" }, json: { type: "boolean" }, limit: { type: "string" }, hours: { type: "string" } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { pr: { type: "string" }, json: { type: "boolean" }, limit: { type: "string" }, hours: { type: "string" }, send: { type: "boolean" } } });
 const cmd = positionals[0];
 const out = (o: unknown) => console.log(JSON.stringify(o, (_, v) => v, 2));
 if (cmd === "cost") {
@@ -17,6 +19,14 @@ if (cmd === "cost") {
     for (const r of rows) console.log(`${r.agent.padEnd(28)} runs=${String(r.runs).padEnd(4)} calls=${String(r.calls).padEnd(5)} tokens~${String(r.tokens).padEnd(9)} saved~${r.tokens_saved} (cache hits ${r.cache_hits})`);
     for (const r of skills) console.log(`${r.harness.padEnd(22)} skill=${r.skill.padEnd(24)} runs=${r.runs}`);
   }
+} else if (cmd === "weekly") {
+  const hours = values.hours === undefined ? 168 : Number(values.hours);
+  if (!(Number.isInteger(hours) && hours >= 1 && hours <= 720)) { console.error("--hours must be an integer from 1 to 720"); process.exit(2); }
+  const s = await settingsFromEnv();
+  const text = buildReport({ hours, queuePath: s.webhookDatabasePath, usageLog: process.env.AI_USAGE_LOG });
+  if (!values.send) console.log(text);
+  else if (recentlySent("weekly", hours)) console.log("Balanço já enviado nesta janela; nada a fazer.");
+  else { const ok = await new TelegramNotifier(s.telegramBotToken, s.telegramChatId).sendMessage(text, "HTML", undefined, "attention"); if (ok) markSent("weekly"); console.log(ok ? "Balanço enviado." : "Telegram não configurado ou falhou."); if (!ok) process.exit(1); }
 } else if (cmd === "explain" || cmd === "history") {
   const s = await settingsFromEnv();
   if (cmd === "explain") {
@@ -29,4 +39,4 @@ if (cmd === "cost") {
     if (values.json) out({ history: rows });
     else for (const r of rows as any[]) console.log(`${Math.round(r.created_at)} ${String(r.status).padEnd(9)} attempts=${r.attempts} decision=${r.decision || "-"} next=${r.next_action || "-"} ${r.key}`);
   }
-} else { console.error("usage: pr-insight <explain --pr owner/repo#N | history [--pr ..] | cost [--hours N]> [--json]"); process.exit(2); }
+} else { console.error("usage: pr-insight <explain --pr owner/repo#N | history [--pr ..] | cost [--hours N] | weekly [--hours N] [--send]> [--json]"); process.exit(2); }
