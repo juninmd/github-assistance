@@ -1,6 +1,7 @@
 /** Telegram buttons on a blocked review: "merge anyway" (same weight as the owner's `/merge`, pinned to the head SHA) and "hold". */
 import { createHash } from "node:crypto";
 import type { GithubClient, PR } from "../../github/client.ts";
+import { collectBranchRestores } from "../../notifications/telegram-branches.ts";
 import { collectPauseTaps } from "../../notifications/telegram-pause.ts";
 import { callbackAuthorized, TelegramInbox, type CallbackQuery } from "../../notifications/telegram-inbox.ts";
 
@@ -42,6 +43,7 @@ export class PrTelegramActions {
   async collect(): Promise<void> {
     if (!this.enabled) return;
     await collectPauseTaps(this.creds, this.log, this.fetchFn);
+    await collectBranchRestores(this.gh, this.creds, this.log, this.fetchFn);
     try {
       const inbox = this.inbox();
       if (!(await inbox.sync(this.creds.token!, this.fetchFn))) return;

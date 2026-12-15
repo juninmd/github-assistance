@@ -1,27 +1,19 @@
 /** Global pause switch: a deadline in SQLite that the worker, the PR Assistant and the merge path all honor. */
-import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import type { Database } from "bun:sqlite";
 import { getLogger } from "../utils/logger.ts";
+import { openSideDb, sideDbPath } from "../utils/side-db.ts";
 
 const log = getLogger("pause");
 export const MAX_PAUSE_HOURS = 24;
 export type PauseState = { paused: boolean; until: number | null };
 
-export function resolvePausePath(): string {
-  const webhookDb = process.env.WEBHOOK_DATABASE_PATH?.trim();
-  return webhookDb && webhookDb !== ":memory:" ? join(dirname(webhookDb), "pause.db") : ":memory:";
-}
+export const resolvePausePath = (): string => sideDbPath("pause.db");
 
 export class PauseStore {
   private db: Database | null = null;
   constructor(path = resolvePausePath()) {
     try {
-      if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-      this.db = new Database(path, { create: true, strict: true });
-      this.db.exec("PRAGMA busy_timeout=30000");
-      if (path !== ":memory:") { try { this.db.exec("PRAGMA journal_mode=WAL"); } catch { /* memory FS */ } }
-      this.db.exec("CREATE TABLE IF NOT EXISTS pause (id INTEGER PRIMARY KEY CHECK (id = 1), until REAL NOT NULL)");
+      this.db = openSideDb(path, "CREATE TABLE IF NOT EXISTS pause (id INTEGER PRIMARY KEY CHECK (id = 1), until REAL NOT NULL)");
     } catch (e) { log.warning("Pause switch unavailable", { error: String((e as Error)?.message ?? e) }); this.db = null; }
   }
   /** Pauses for `hours` (clamped to 1 minute..24 h) and returns the deadline in epoch ms. */
@@ -50,5 +42,5 @@ export function pauseStore(path = resolvePausePath()): PauseStore {
 }
 export const isPaused = (): boolean => pauseStore().state().paused;
 export function formatUntil(until: number): string {
-  return new Date(until).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: process.env.TZ || "America/Sao_Paulo" });
+  return new Date(until).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 }

@@ -15,8 +15,9 @@ async function answer(cq: CallbackQuery, text: string, creds: Creds, fetchFn: ty
 }
 
 /** Applies pending pause/resume taps. Safe to call from any poller: it only takes the `pz:` callbacks. */
-export async function collectPauseTaps(creds: Creds, log: Log, fetchFn: typeof fetch = fetch, store: PauseStore = pauseStore(), inbox = new TelegramInbox()): Promise<void> {
-  if (!creds.token || !creds.chatId) { inbox.close(); return; }
+export async function collectPauseTaps(creds: Creds, log: Log, fetchFn: typeof fetch = fetch, store: PauseStore = pauseStore(), inboxArg?: TelegramInbox): Promise<void> {
+  if (!creds.token || !creds.chatId) return;
+  const inbox = inboxArg ?? new TelegramInbox();
   try {
     if (!(await inbox.sync(creds.token, fetchFn))) return;
     for (const cq of inbox.take("pz:")) {
@@ -28,5 +29,5 @@ export async function collectPauseTaps(creds: Creds, log: Log, fetchFn: typeof f
       await answer(cq, `Bot pausado até ${formatUntil(until)}.`, creds, fetchFn);
       log(`Bot paused from Telegram until ${new Date(until).toISOString()}`);
     }
-  } catch (e: any) { log(`Telegram pause buttons unavailable: ${e?.message ?? e}`, "WARNING"); } finally { inbox.close(); }
+  } catch (e: any) { log(`Telegram pause buttons unavailable: ${e?.message ?? e}`, "WARNING"); } finally { if (!inboxArg) inbox.close(); }
 }

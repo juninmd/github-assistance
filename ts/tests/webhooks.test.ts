@@ -121,7 +121,7 @@ test("admin API: disabled without token, 401, filters, detail, reprocess, bulk, 
   const ov = await (await get(app, "/api/overview?hours=48")).json();
   expect(ov.window_hours).toBe(48);
   expect(ov.deliveries).toEqual([{ label: "pull_request", value: 2 }]);
-  expect(ov.service).toEqual({ mode: "observe", simulation: false, worker_enabled: false, worker_alive: false, poll_interval_seconds: 15 });
+  expect(ov.service).toEqual({ mode: "observe", simulation: false, worker_enabled: false, worker_alive: false, poll_interval_seconds: 15, paused_until: null });
   expect((await get(app, "/api/overview?hours=0")).status).toBe(422);
   expect((await get(app, "/api/overview?hours=9999")).status).toBe(422);
   const fleet = await (await get(app, "/api/agents")).json();

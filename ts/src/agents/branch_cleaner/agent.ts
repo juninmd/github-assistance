@@ -2,6 +2,9 @@
 import { BaseAgent } from "../base-agent.ts";
 import type { AgentOpts } from "../agent-types.ts";
 import { GithubError } from "../../github/client.ts";
+import { BranchDeletions } from "../../insight/branch-deletions.ts";
+import { restoreKeyboard } from "../../notifications/telegram-branches.ts";
+import { enabled } from "../pr_assistant/review-flags.ts";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
 
 const esc = TelegramNotifier.escapeHtml;
@@ -13,6 +16,8 @@ export class BranchCleanerAgent extends BaseAgent {
   async run() {
     const repos = await this.getAllowedRepositories();
     const results = { processed_repos: 0, deleted_branches: [] as string[], failed_branches: [] as string[], skipped_repos: [] as string[] };
+    const dryRun = enabled("BRANCH_CLEANER_DRY_RUN", false);
+    const deletions = new BranchDeletions(), restorable: { id: string; repo: string; branch: string }[] = [];
     this.log(`Starting branch cleaning for ${repos.length} repositories...`);
     for (const name of repos) {
       try {
@@ -35,8 +40,13 @@ export class BranchCleanerAgent extends BaseAgent {
           try {
             const cmp = await this.githubClient.compare(name, def, b.name);
             if (cmp.ahead_by === 0) {
+              if (dryRun) { this.log(`[DRY RUN] would delete merged branch: ${b.name} from ${name}`); results.deleted_branches.push(`${name}#${b.name}`); continue; }
               this.log(`Deleting merged branch: ${b.name} from ${name}`);
+              // Record the tip first: once the ref is gone this is the only way back.
+              const sha: string | undefined = b.commit?.sha;
+              const id = sha ? deletions.record(name, b.name, sha) : null;
               await this.githubClient.deleteBranch(name, b.name);
+              if (id) restorable.push({ id, repo: name, branch: b.name });
               results.deleted_branches.push(`${name}#${b.name}`); deletedHere++;
             } else this.log(`Branch ${b.name} is NOT merged (ahead by ${cmp.ahead_by}), skipping.`);
           } catch (e) {
@@ -54,8 +64,9 @@ export class BranchCleanerAgent extends BaseAgent {
       }
     }
     this.log(`Branch cleaning finished. Total deleted: ${results.deleted_branches.length}`);
-    const lines = ["🌿 <b>BRANCH CLEANER</b>", "──────────────────────", `🗑️ <b>Branches deletadas:</b> <code>${results.deleted_branches.length}</code>`, `❌ <b>Falhas:</b> <code>${results.failed_branches.length}</code>`, ...results.deleted_branches.slice(0, 10).map((b) => `  └ <code>${esc(b)}</code>`)];
-    await this.telegram.sendMessage(lines.join("\n"), "HTML");
+    deletions.close();
+    const lines = ["🌿 <b>BRANCH CLEANER</b>" + (dryRun ? " — SIMULAÇÃO (nada foi apagado)" : ""), "──────────────────────", `🗑️ <b>${dryRun ? "Seriam deletadas" : "Branches deletadas"}:</b> <code>${results.deleted_branches.length}</code>`, `❌ <b>Falhas:</b> <code>${results.failed_branches.length}</code>`, ...results.deleted_branches.slice(0, 10).map((b) => `  └ <code>${esc(b)}</code>`)];
+    await this.telegram.sendMessage(lines.join("\n"), "HTML", restoreKeyboard(restorable));
     return results;
   }
 }
