@@ -3,9 +3,6 @@ import { KINDS, MergeDecisions } from "../insight/decisions.ts";
 import { Priorities } from "../config/priorities.ts";
 import { settingsFromEnv, type Settings } from "../config/settings.ts";
 import { JobStore } from "../queue/store.ts";
-import { collectPauseTaps } from "../notifications/telegram-pause.ts";
-import { collectCeiling } from "../notifications/telegram-ceiling.ts";
-import { collectCommands } from "../notifications/telegram-commands.ts";
 import { isPaused } from "../insight/pause.ts";
 import { QueueWorker } from "../queue/worker.ts";
 import { runAgent } from "../run-agent.ts";
@@ -18,6 +15,7 @@ import { AuthThrottle } from "./throttle.ts";
 import { createAdminHandler } from "./admin.ts";
 import { err, json } from "./http.ts";
 import { serveStatic } from "./static-files.ts";
+import { startTelegramTick } from "./telegram-tick.ts";
 import { TelegramNotifier } from "../notifications/telegram.ts";
 import { queueOverview } from "../queue/overview.ts";
 
@@ -151,8 +149,7 @@ export function createApp(config: Settings): App {
         workerAlive = true;
         // The worker stops claiming while paused, so the Telegram "pause/resume" taps are polled here too.
         const tapCreds = { token: config.telegramBotToken, chatId: config.telegramChatId, approverIds: (process.env.TELEGRAM_APPROVER_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean) };
-        const tgLog = (m: string, l?: string) => (l === "WARNING" ? log.warning(m) : log.info(m));
-        tapTimer = setInterval(() => { void collectPauseTaps(tapCreds, tgLog).then(() => collectCommands(tapCreds, { settings: config }, tgLog)).then(() => collectCeiling(tapCreds, tgLog)); }, 30_000);
+        tapTimer = startTelegramTick(config, tapCreds, (m, l) => (l === "WARNING" ? log.warning(m) : log.info(m)));
         void worker.run(config.queuePollIntervalSeconds).finally(() => { workerAlive = false; });
         log.info("Durable queue worker started", { db: config.webhookDatabasePath });
       }
