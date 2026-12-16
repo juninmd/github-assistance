@@ -62,7 +62,7 @@ export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, co
   const [ok, msg] = await gh.mergePr(pr, "squash", expected);
   if (ok) {
     results.merged.push({ action: "merged", pr: pr.number, title: pr.title, repository: repo, sha: expected });
-    await recordMergeDecisions(a, pr, { waived, billingBlocked: billing.isBillingBlocked(status) });
+    await recordMergeDecisions(a, pr, { waived, billingBlocked: billing.isBillingBlocked(status), sha: expected });
     if (!a.simulationMode) await notify.notifyMerged(gh, pr, comments);
     await a.telegram.sendPrNotification(pr);
   } else {
