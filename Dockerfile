@@ -43,12 +43,15 @@ RUN arch="$(dpkg --print-architecture)" \
 # Installed with Bun (already in the base image): the global bin lands in /usr/local/bin,
 # and bun blocks the postinstall that selects the native binary, so trust it explicitly.
 ARG OPENCODE_REFRESH=1
+# BuildKit revalidates a remote ADD (ETag/Last-Modified): a new npm release busts the cache by itself.
+ADD https://registry.npmjs.org/@opencode/cli/latest /tmp/opencode-latest.json
 RUN export BUN_INSTALL=/usr/local \
     && bun install -g @opencode/cli@latest \
     && bun pm -g trust @opencode/cli \
     && cd "$BUN_INSTALL/install/global/node_modules/@opencode" \
     && rm -rf ./cli-*-musl ./cli-*-baseline ./cli-*-baseline-musl \
     && rm -rf "$BUN_INSTALL/install/cache" \
+    && rm -f /tmp/opencode-latest.json \
     && opencode --version
 
 WORKDIR /app

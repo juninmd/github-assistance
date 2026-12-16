@@ -75,8 +75,7 @@ export async function sastScan(cloneDir: string, changedOverride?: Set<string>):
   const changed = changedOverride ?? (await changedFiles(root));
   const targets = [...(changed ?? [])].filter((f) => existsSync(join(root, f))).sort();
   if (changed && !targets.length) return [];
-  let found: F[] = [];
-  for (const t of tools) found.push(...(await runTool(t, root, ["semgrep", "trufflehog"].includes(t) ? targets : [])));
+  let found: F[] = (await Promise.all(tools.map((t) => runTool(t, root, ["semgrep", "trufflehog"].includes(t) ? targets : [])))).flat();
   if (changed) found = found.filter((f) => changed.has(f.file));
   return found;
 }

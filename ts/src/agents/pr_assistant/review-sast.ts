@@ -54,8 +54,8 @@ export async function prSastFindings(dir: string, baseRef: string): Promise<Find
     if (diff.code !== 0) return [];
     const added = parseDiff(diff.stdout), files = new Set(added.keys());
     if (!files.size) return [];
-    const raw: Raw[] = [...(await sastScan(dir, files))];
-    if (gitleaksEnabled()) raw.push(...(await gitleaksScan(dir)));
+    const [scanned, leaks] = await Promise.all([sastScan(dir, files), gitleaksEnabled() ? gitleaksScan(dir) : Promise.resolve([])]);
+    const raw: Raw[] = [...scanned, ...leaks];
     return toFindings(raw, added, addedText(diff.stdout));
   } catch (e) { log.warning(`sast scan failed: ${(e as Error).name}`); return []; }
 }

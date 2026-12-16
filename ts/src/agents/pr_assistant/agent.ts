@@ -60,7 +60,7 @@ export class PRAssistantAgent extends BaseAgent {
     const active = o.opencodeReviewActive ?? opencodeReviewEnabled();
     this.reviews = new ReviewRunner({
       gh: this.githubClient, log: this.log, forRepository: (r) => this.autonomy.forRepository(r),
-      active, budget: envInt("OPENCODE_REVIEW_MAX_PER_RUN", 4), waitSeconds: envInt("OPENCODE_REVIEW_WAIT_SECONDS", 120), reviewers: this.reviewers, telegram: this.telegram, buttons: (pr) => this.tgActions.keyboard(pr),
+      active, budget: envInt("OPENCODE_REVIEW_MAX_PER_RUN", 8), concurrency: envInt("OPENCODE_REVIEW_CONCURRENCY", 2), waitSeconds: envInt("OPENCODE_REVIEW_WAIT_SECONDS", 120), reviewers: this.reviewers, telegram: this.telegram, buttons: (pr) => this.tgActions.keyboard(pr),
     });
   }
   get persona() { return this.getInstructionsSection("## Persona"); }
