@@ -1,4 +1,5 @@
 /** Ephemeral clone + opencode execution for the advisory PR code review (shallow, temp, always removed). */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,13 +27,15 @@ export const REVIEW_PREFIX = "pr-review-";
 export const DEFAULT_TIMEOUT = 300;
 export const DEFAULT_DEADLINE = 900;
 // Total wall-clock budget for one PR review: models x packages x 300s would otherwise run for hours.
-let deadlineAt = 0;
-export function startDeadline(now = Date.now()): void {
+// Per-review state lives in AsyncLocalStorage so reviews can run concurrently without sharing deadline/trace.
+type ReviewState = { deadlineAt: number; trace: RunTrace | null };
+const als = new AsyncLocalStorage<ReviewState>();
+/** Run `fn` with its own deadline and trace. */
+export function withReviewScope<T>(fn: () => Promise<T>, now = Date.now()): Promise<T> {
   const n = parseInt(process.env.OPENCODE_REVIEW_DEADLINE || "", 10);
-  deadlineAt = now + (Number.isNaN(n) || !n ? DEFAULT_DEADLINE : n) * 1000;
+  return als.run({ deadlineAt: now + (Number.isNaN(n) || !n ? DEFAULT_DEADLINE : n) * 1000, trace: null }, fn);
 }
-export const clearDeadline = () => { deadlineAt = 0; };
-export const deadlineLeftSec = (now = Date.now()) => deadlineAt ? Math.floor((deadlineAt - now) / 1000) : Infinity;
+export const deadlineLeftSec = (now = Date.now()) => { const d = als.getStore()?.deadlineAt; return d ? Math.floor((d - now) / 1000) : Infinity; };
 
 export const opencodeCmd = () => Bun.which("opencode") ?? "opencode";
 export function reviewTimeout(): number {
@@ -80,9 +83,10 @@ export function withProviderConfig(env: Record<string, string | undefined>): voi
   current.provider = { ...(current.provider ?? {}), ...provider };
   env.OPENCODE_CONFIG_CONTENT = JSON.stringify(current);
 }
-let lastTraceValue: RunTrace | null = null;
-export const resetTrace = () => { lastTraceValue = null; };
-export const lastTrace = () => lastTraceValue;
+let fallbackTrace: RunTrace | null = null; // outside a review scope (e.g. the pipeline fixer)
+const setTrace = (t: RunTrace | null) => { const st = als.getStore(); if (st) st.trace = t; else fallbackTrace = t; };
+export const resetTrace = () => setTrace(null);
+export const lastTrace = () => (als.getStore() ? als.getStore()!.trace : fallbackTrace);
 
 /** Env for opencode inside the PR checkout: credentials never reach the plugin config. */
 export function reviewEnv(source: Record<string, string | undefined> = process.env): Record<string, string> {
@@ -115,7 +119,8 @@ export async function runOpencode(cloneDir: string, prompt: string, model: strin
   const [text, facts] = parseEvents(result.stdout);
   const version = await harnessVersion(opencodeCmd());
   const skills = contractLabel();
-  lastTraceValue = { harness: `opencode ${version}`.trim() + (skills ? ` + ${skills}` : ""), model, skills_available: availableSkills([cloneDir]), ...facts };
-  recordTrace(lastTraceValue);
+  const traceValue: RunTrace = { harness: `opencode ${version}`.trim() + (skills ? ` + ${skills}` : ""), model, skills_available: availableSkills([cloneDir]), ...facts };
+  setTrace(traceValue);
+  recordTrace(traceValue);
   return text;
 }

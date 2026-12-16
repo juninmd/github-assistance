@@ -23,14 +23,15 @@ export type ReviewOutcome = "approved" | "blocked" | "deferred" | "unreviewed" |
 
 export class ReviewRunner {
   active: boolean;
-  private slot = new Semaphore(1); // one opencode (Node) process at a time: 5 in parallel OOMKilled the pod
+  private slot: Semaphore; // concurrent opencode (Node) reviews: 5 in parallel OOMKilled the pod, so keep it small
   private started = 0;
   private brokenByFailures = false;
   private failures = 0; // consecutive model failures; infra errors (token, clone) never count
   private waived = 0;
-  constructor(private o: { gh: GithubClient; log: Log; forRepository: (r: string) => RepoAutonomy; active: boolean; budget: number; waitSeconds: number; reviewers?: string[];
+  constructor(private o: { gh: GithubClient; log: Log; forRepository: (r: string) => RepoAutonomy; active: boolean; budget: number; waitSeconds: number; concurrency?: number; reviewers?: string[];
     telegram?: { sendMessage(t: string, m?: string, markup?: object): Promise<boolean> }; buttons?: (pr: PR) => object | null; review?: (gh: GithubClient, pr: PR) => Promise<Verdict | null> }) {
     this.active = o.active;
+    this.slot = new Semaphore(Math.max(1, o.concurrency ?? 1));
   }
 
   /** opencode+skills review. Never throws, never affects merge. */

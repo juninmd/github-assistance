@@ -60,7 +60,7 @@ export class PRAssistantAgent extends BaseAgent {
     const active = o.opencodeReviewActive ?? opencodeReviewEnabled();
     this.reviews = new ReviewRunner({
       gh: this.githubClient, log: this.log, forRepository: (r) => this.autonomy.forRepository(r),
-      active, budget: envInt("OPENCODE_REVIEW_MAX_PER_RUN", 4), waitSeconds: envInt("OPENCODE_REVIEW_WAIT_SECONDS", 120), reviewers: this.reviewers, telegram: this.telegram, buttons: (pr) => this.tgActions.keyboard(pr),
+      active, budget: envInt("OPENCODE_REVIEW_MAX_PER_RUN", 8), concurrency: envInt("OPENCODE_REVIEW_CONCURRENCY", 2), waitSeconds: envInt("OPENCODE_REVIEW_WAIT_SECONDS", 120), reviewers: this.reviewers, telegram: this.telegram, buttons: (pr) => this.tgActions.keyboard(pr),
     });
   }
   get persona() { return this.getInstructionsSection("## Persona"); }
@@ -76,7 +76,10 @@ export class PRAssistantAgent extends BaseAgent {
     if (isPaused()) { this.log("Bot paused: skipping this PR Assistant round"); return results; }
     const prs = await this.getPrsToProcess();
     const queue = [...prs];
-    const worker = async () => {
+    const retry: PR[] = [];
+    // A review that could not run is parked and revisited once the other PRs are done, never retried back to back.
+    const RETRY_LATER = new Set(["review_pending", "review_unavailable"]);
+    const worker = async (second: boolean) => {
       for (let pr = queue.shift(); pr; pr = queue.shift()) {
         const local = emptyResults();
         try { await this.processPr(pr, local); }
@@ -88,10 +91,16 @@ export class PRAssistantAgent extends BaseAgent {
             await this.telegram.sendMessage(`❌ <b>PR ASSISTANT — ERRO</b>\n──────────────────────\n📦 <b>Repo:</b> <code>${esc(pr.base?.repo?.full_name ?? "unknown")}</code>  PR: <code>#${pr.number}</code>\n<pre>${esc(String(e?.message ?? e).slice(0, 300))}</pre>`, "HTML");
           } catch { /* best-effort */ }
         }
+        if (!second && local.skipped.some((x) => RETRY_LATER.has(String(x.reason)))) { retry.push(pr); continue; }
         for (const k of KEYS) results[k].push(...local[k]);
       }
     };
-    await Promise.all(Array.from({ length: Math.min(5, prs.length) }, worker));
+    await Promise.all(Array.from({ length: Math.min(5, prs.length) }, () => worker(false)));
+    if (retry.length) {
+      this.log(`Revisiting ${retry.length} PR(s) whose review failed, after the rest of the round`);
+      queue.push(...retry);
+      await Promise.all(Array.from({ length: Math.min(5, retry.length) }, () => worker(true)));
+    }
     await buildAndSendSummary(results as any, this.telegram, this.targetOwner);
     return results;
   }
