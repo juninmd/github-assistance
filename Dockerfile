@@ -1,7 +1,7 @@
 # Bun + TypeScript image (replaces ./Dockerfile at cutover). Same toolchain: gitleaks, trufflehog, semgrep, Node (npm in PR clones), opencode, skills.
 FROM ghcr.io/gitleaks/gitleaks:latest AS gitleaks
 
-FROM oven/bun:1.4-debian
+FROM oven/bun:1.4-slim
 
 # Copy gitleaks binary (platform-native — avoids hardcoded x86_64 tarball)
 COPY --from=gitleaks /usr/bin/gitleaks /usr/local/bin/gitleaks
