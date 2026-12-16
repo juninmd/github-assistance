@@ -11,10 +11,15 @@ import { resolveStatePath } from "./telegram-throttle-store.ts";
 
 const log = getLogger("telegram-inbox");
 export type CallbackQuery = { id: string; data: string; from?: { id?: number | string }; message?: { chat?: { id?: number | string; type?: string } } };
+export type TextMessage = { text: string; from?: { id?: number | string }; chat?: { id?: number | string; type?: string } };
 type Fetch = typeof fetch;
+/** Every poller must send the same list: Telegram keeps the one from the latest getUpdates call. */
+const ALLOWED = ["callback_query", "message"];
+const MAX_COMMAND_CHARS = 200;
 const KEEP_SECONDS = 24 * 3600; // Telegram itself drops unconfirmed updates after 24 h
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS tg_callbacks (update_id INTEGER PRIMARY KEY, data TEXT NOT NULL, cq TEXT NOT NULL, ts REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS tg_commands (update_id INTEGER PRIMARY KEY, msg TEXT NOT NULL, ts REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS tg_actions (id TEXT PRIMARY KEY, payload TEXT NOT NULL, ts REAL NOT NULL);
 `;
 
@@ -44,7 +49,7 @@ export class TelegramInbox {
     const call = (method: string, params: Record<string, unknown>) =>
       fetchFn(`https://api.telegram.org/bot${token}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(params), signal: AbortSignal.timeout(20_000) }).then((r) => r.json() as Promise<any>);
     try {
-      const res = await call("getUpdates", { timeout: 0, allowed_updates: ["callback_query"] });
+      const res = await call("getUpdates", { timeout: 0, allowed_updates: ALLOWED });
       if (!res?.ok) { log.warning("Telegram getUpdates refused", { description: String(res?.description ?? "unknown") }); return false; }
       let last = -1;
       const now = Date.now() / 1000;
@@ -52,9 +57,13 @@ export class TelegramInbox {
         last = Math.max(last, u.update_id);
         const cq = u.callback_query;
         if (cq && typeof cq.data === "string") this.db.query("INSERT OR IGNORE INTO tg_callbacks (update_id, data, cq, ts) VALUES (?, ?, ?, ?)").run(u.update_id, cq.data, JSON.stringify(cq), now);
+        const m = u.message;
+        // Only slash commands are kept: ordinary chat text is never stored.
+        if (m && typeof m.text === "string" && m.text.startsWith("/")) this.db.query("INSERT OR IGNORE INTO tg_commands (update_id, msg, ts) VALUES (?, ?, ?)").run(u.update_id, JSON.stringify({ ...m, text: m.text.slice(0, MAX_COMMAND_CHARS) }), now);
       }
-      if (last >= 0) await call("getUpdates", { offset: last + 1, timeout: 0, limit: 1, allowed_updates: ["callback_query"] });
+      if (last >= 0) await call("getUpdates", { offset: last + 1, timeout: 0, limit: 1, allowed_updates: ALLOWED });
       this.db.query("DELETE FROM tg_callbacks WHERE ts < ?").run(now - KEEP_SECONDS);
+      this.db.query("DELETE FROM tg_commands WHERE ts < ?").run(now - KEEP_SECONDS);
       return true;
     } catch (e: any) { log.warning("Telegram inbox unavailable", { error: String(e?.message ?? e) }); return false; }
   }
@@ -68,6 +77,17 @@ export class TelegramInbox {
       for (const r of rows) this.db.query("DELETE FROM tg_callbacks WHERE update_id = ?").run(r.update_id);
       this.db.exec("COMMIT");
       return rows.map((r) => JSON.parse(r.cq));
+    } catch (e) { try { this.db.exec("ROLLBACK"); } catch { /* no tx */ } throw e; }
+  }
+
+  /** Remove and return the stored slash commands, oldest first. */
+  takeCommands(): TextMessage[] {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const rows = this.db.query("SELECT update_id, msg FROM tg_commands ORDER BY update_id").all() as { update_id: number; msg: string }[];
+      this.db.query("DELETE FROM tg_commands").run();
+      this.db.exec("COMMIT");
+      return rows.map((r) => JSON.parse(r.msg));
     } catch (e) { try { this.db.exec("ROLLBACK"); } catch { /* no tx */ } throw e; }
   }
 

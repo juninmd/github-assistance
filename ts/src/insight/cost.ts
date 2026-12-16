@@ -32,6 +32,11 @@ function rows(path: string, sinceHours?: number): any[] {
   return out;
 }
 
+/** Tokens (in + out, estimated) recorded at or after `sinceSeconds`. */
+export function tokensSince(path: string, sinceSeconds: number): number {
+  return rows(path).filter((r) => (r.ts ?? 0) >= sinceSeconds).reduce((a, r) => a + (r.tokens_in ?? 0) + (r.tokens_out ?? 0), 0);
+}
+
 export function summarize(path: string, sinceHours?: number) {
   const t = new Map<string, any>();
   for (const r of rows(path, sinceHours)) {

@@ -4,6 +4,7 @@ import { promptToken } from "./components/auth.js";
 import { icon } from "./dom.js";
 import { transition } from "./motion.js";
 import { initTheme } from "./theme.js";
+import { createDecisions } from "./views/decisions.js";
 import { createCost } from "./views/cost.js";
 import { createFleet } from "./views/fleet.js";
 import { createJobs } from "./views/jobs.js";
@@ -11,7 +12,7 @@ import { createRepos } from "./views/repos.js";
 import { createPrs } from "./views/prs.js";
 import { createOverview } from "./views/overview.js";
 
-const VIEWS = ["overview", "jobs", "prs", "repos", "fleet", "cost"];
+const VIEWS = ["overview", "jobs", "prs", "repos", "decisions", "fleet", "cost"];
 const $ = (id) => document.getElementById(id);
 const live = $("live");
 const banner = $("banner");
@@ -27,6 +28,7 @@ const overview = createOverview($("view-overview"), {
 const jobs = createJobs($("view-jobs"));
 const prs = createPrs($("view-prs"));
 const repos = createRepos($("view-repos"));
+const decisions = createDecisions($("view-decisions"));
 const fleet = createFleet($("view-fleet"));
 const cost = createCost($("view-cost"), { onRange: () => refresh() });
 
@@ -63,6 +65,7 @@ async function load(signal) {
   const view = currentView();
   if (view === "jobs") return jobs.load(signal);
   if (view === "repos") return repos.update(await api("/repos", { signal }));
+  if (view === "decisions") return decisions.update(await api("/decisions?limit=100", { signal }));
   if (view === "fleet") return fleet.update(await api("/agents", { signal }));
   if (view === "prs") return prs.update(await api("/prs", { signal }));
   if (view === "cost") return cost.update(await api(`/cost?hours=${cost.hours()}`, { signal }));

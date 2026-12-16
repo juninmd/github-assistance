@@ -110,10 +110,12 @@ All configuration comes from environment variables — the annotated list is
 | AI | `ENABLE_AI`, `AI_PROVIDER` (`gemini`, `openai`, `ollama`, `litellm`), `AI_MODEL`, per-provider keys |
 | Agents | `*_ENABLED` (e.g. `PR_ASSISTANT_ENABLED`, `BUILDER_ENABLED`); former-agent toggles such as `PR_SLA_ENABLED` skip only that stage. `REPO_STANDARDS_MAX_PRS`, `README_MIN_SCORE` |
 | PR review and merge | `CHECKS_WAIT_ENABLED`, `CHECKS_WAIT_MAX_MINUTES`, `MERGE_REQUIRE_REVIEW`, `MERGE_LOCAL_CHECKS_ENABLED`, `REVIEW_GATE_MIN_SEVERITY`, `REVIEW_SAST_ENABLED`, `REVIEW_ADVISORIES`, `REVIEW_WAIVE_*` |
-| Notifications | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_APPROVER_IDS` |
+| Notifications | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_APPROVER_IDS`, `AI_DAILY_TOKEN_CEILING`, `WEEKLY_REPORT_DAY`, `WEEKLY_REPORT_HOUR` |
 | Webhooks and queue | `ADMIN_API_TOKEN`, `DASHBOARD_ENABLED`, `WEBHOOK_DATABASE_PATH`, `WORKER_ENABLED`, `MAX_CONCURRENT_WORKERS`, `QUEUE_*`, `WEBHOOK_RETENTION_DAYS` |
 | Behaviour | `AUTOMATION_MODE` (`observe` or `autonomous`), `SIMULATION_MODE`, `AUTONOMY_POLICY_PATH`, `PRIORITIES_PATH`, `AGENT_CONTRACT_REFRESH` |
 | opencode | `PIPELINE_FIX_ENABLED`, `PIPELINE_FIX_MAX_ATTEMPTS`, `OPENCODE_*_TIMEOUT_SECONDS`, `OPENCODE_ENV_DENY` |
+
+Telegram, answered only in the owner's private chat (or by `TELEGRAM_APPROVER_IDS`) while the queue worker runs: commands `/status`, `/pr dono/repo#N`, `/pausar [horas]` and `/retomar`; `AI_DAILY_TOKEN_CEILING` (tokens per São Paulo day, needs `AI_USAGE_LOG`) warns at 80%, pauses the bot at 100% and offers a `+50% hoje` button; `WEEKLY_REPORT_DAY` (0 = domingo) and `WEEKLY_REPORT_HOUR` make the server send the weekly balance itself, once per week.
 
 Repository scope is an allowlist in `config/repositories.json`
 (`REPOSITORY_ALLOWLIST_PATH`, enforced by `REPOSITORY_ALLOWLIST_ENFORCE`).
@@ -165,6 +167,7 @@ configured, every `/api/*` route answers 403.
 | `GET /api/prs?limit=` | Open PRs of `GITHUB_OWNER` (one GitHub search plus the queue), grouped as hold/blocked/draft/running/waiting |
 | `GET /api/cost?hours=` | Estimated LLM tokens per agent and skill usage from the `AI_USAGE_LOG` ledger |
 | `GET /api/repos` | Health card per repository (AGENTS.md, README score, CI in 24 h, stale PRs, blocked jobs); cached 5 min, at most 40 repos |
+| `GET /api/decisions?kind=&hours=&limit=` | Merge decisions with PR, SHA and reason (`merged`, `waived`, `billing_blocked`); newest first, at most 200. Also the "Decisões" tab |
 | `GET /api/pause`, `POST /api/pause?hours=N`, `POST /api/pause/resume` | Global pause switch (1 to 24 h). While paused the worker claims nothing, the PR Assistant skips its round and no PR is merged. Also on the dashboard and as Telegram buttons on the "merges sem revisão" alert |
 | `GET /api/prs/{owner}/{repo}/{number}/explain` | Why a PR was (not) merged: pipeline state, decision, reasons, job history |
 

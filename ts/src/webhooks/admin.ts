@@ -1,6 +1,7 @@
 /** Admin API (`/api/*`): bearer-token (or trusted oauth2-proxy login) gated job/overview/agents/PR-explain routes. */
 import { timingSafeEqual } from "node:crypto";
 import { summarize, summarizeSkills } from "../insight/cost.ts";
+import { KINDS, MergeDecisions, type MergeKind } from "../insight/decisions.ts";
 import { explainPr } from "../insight/explain.ts";
 import { MAX_PAUSE_HOURS, pauseStore } from "../insight/pause.ts";
 import { repoHealth } from "../insight/repo-health.ts";
@@ -96,6 +97,13 @@ async function admin(req: Request, url: URL, ip: string): Promise<Response> {  c
     return ok({ paused: true, until });
   }
   if (path === "/pause/resume" && method === "POST") { pauseStore().resume(); log.info("Admin resume"); return ok({ paused: false, until: null }); }
+  if (path === "/decisions" && method === "GET") {
+    const limit = intParam(url, "limit", 50, 1, 200), hours = intParam(url, "hours", 168, 1, MAX_WINDOW_HOURS);
+    const kind = url.searchParams.get("kind");
+    if (limit === null || hours === null || (kind && !(KINDS as readonly string[]).includes(kind))) return fail(422, "invalid query");
+    const store = new MergeDecisions();
+    try { return ok({ decisions: store.recent(limit, (kind as MergeKind | null) ?? undefined, Date.now() - hours * 3_600_000) }); } finally { store.close(); }
+  }
   if (path === "/agents" && method === "GET") return ok(fleetStatus(config));
   if (path === "/prs" && method === "GET") {
     const limit = intParam(url, "limit", 50, 1, MAX_BOARD_PRS);
