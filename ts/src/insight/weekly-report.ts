@@ -27,12 +27,21 @@ export function buildReport(i: ReportInput, decisions = new MergeDecisions()): s
 }
 
 const sentDb = () => openSideDb(sideDbPath("reports.db"), "CREATE TABLE IF NOT EXISTS report_sent (kind TEXT PRIMARY KEY, ts REAL NOT NULL)");
+/** Close the connection we opened ourselves so periodic tick checks do not leak SQLite handles. */
+function withSentDb<T>(db: Database | undefined, fn: (db: Database) => T): T {
+  const own = db === undefined, d = db ?? sentDb();
+  try { return fn(d); } finally { if (own) d.close(); }
+}
 /** Cron safety net: a second trigger inside the window (misfire, retry) must not send the same balance twice. */
-export function recentlySent(kind: string, hours: number, now = Date.now(), db: Database = sentDb()): boolean {
-  const r = db.query("SELECT ts FROM report_sent WHERE kind = ?").get(kind) as { ts: number } | null;
-  return !!r && now - r.ts < Math.max(hours - 1, 0) * 3_600_000;
+export function recentlySent(kind: string, hours: number, now = Date.now(), db?: Database): boolean {
+  return withSentDb(db, (d) => {
+    const r = d.query("SELECT ts FROM report_sent WHERE kind = ?").get(kind) as { ts: number } | null;
+    return !!r && now - r.ts < Math.max(hours - 1, 0) * 3_600_000;
+  });
 }
 /** Recorded only after Telegram accepted the message, so a failed send is retried by the next trigger. */
-export function markSent(kind: string, now = Date.now(), db: Database = sentDb()): void {
-  db.query("INSERT INTO report_sent (kind, ts) VALUES (?, ?) ON CONFLICT(kind) DO UPDATE SET ts = excluded.ts").run(kind, now);
+export function markSent(kind: string, now = Date.now(), db?: Database): void {
+  withSentDb(db, (d) => {
+    d.query("INSERT INTO report_sent (kind, ts) VALUES (?, ?) ON CONFLICT(kind) DO UPDATE SET ts = excluded.ts").run(kind, now);
+  });
 }

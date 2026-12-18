@@ -63,15 +63,26 @@ function paintService(service) {
 
 async function load(signal) {
   const view = currentView();
-  if (view === "jobs") return jobs.load(signal);
-  if (view === "repos") return repos.update(await api("/repos", { signal }));
-  if (view === "decisions") return decisions.update(await api("/decisions?limit=100", { signal }));
-  if (view === "fleet") return fleet.update(await api("/agents", { signal }));
-  if (view === "prs") return prs.update(await api("/prs", { signal }));
-  if (view === "cost") return cost.update(await api(`/cost?hours=${cost.hours()}`, { signal }));
-  const data = await api(`/overview?hours=${overview.hours()}`, { signal });
-  paintService(data.service);
-  overview.update(data);
+  if (view === "overview") {
+    const data = await api(`/overview?hours=${overview.hours()}`, { signal });
+    paintService(data.service);
+    overview.update(data);
+    return;
+  }
+  if (view === "jobs") {
+    const service = await jobs.load(signal);
+    if (service) paintService(service);
+    return;
+  }
+  const chrome = api("/overview?hours=1", { signal }).then((data) => paintService(data.service));
+  const update = async () => {
+    if (view === "repos") return repos.update(await api("/repos", { signal }));
+    if (view === "decisions") return decisions.update(await api("/decisions?limit=100", { signal }));
+    if (view === "fleet") return fleet.update(await api("/agents", { signal }));
+    if (view === "prs") return prs.update(await api("/prs", { signal }));
+    if (view === "cost") return cost.update(await api(`/cost?hours=${cost.hours()}`, { signal }));
+  };
+  await Promise.all([update(), chrome]);
 }
 
 function fail(error) {
