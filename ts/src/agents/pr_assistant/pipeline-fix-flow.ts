@@ -3,6 +3,7 @@ import type { GithubClient, PR } from "../../github/client.ts";
 import { commitsBehind } from "./branch-staleness.ts";
 import { getPipelineErrorLogs } from "./logs.ts";
 import { checkPipelineStatus } from "./pipeline.ts";
+import { hasLabel } from "../core/pr-options.ts";
 import { MANUAL_PIPELINE_LABEL, buildMarker, fixPipelineAutonomously, maxAttempts, pipelineFixEnabled, previousAttemptFailures, readAttemptState } from "./pipeline-fixer.ts";
 
 type Log = (m: string, level?: string) => void;
@@ -14,6 +15,7 @@ async function commentAttempt(pr: PR, gh: GithubClient, log: Log, msg: string, a
   try { await gh.commentOnPr(pr, body); } catch (e) { log(`Failed to comment pipeline attempt on PR #${pr.number}: ${e}`, "WARNING"); }
 }
 async function markManual(pr: PR, gh: GithubClient, log: Log, reason: string) {
+  if (hasLabel(pr, MANUAL_PIPELINE_LABEL)) return;
   try { await gh.addLabelToPr(pr, MANUAL_PIPELINE_LABEL); log(`PR #${pr.number} marked ${MANUAL_PIPELINE_LABEL}: ${reason}`, "WARNING"); }
   catch (e) { log(`Failed to label PR #${pr.number}: ${e}`, "WARNING"); }
 }

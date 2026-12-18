@@ -91,8 +91,8 @@ test("review gate: block → draft+failure; approve → success+ready", async ()
   const gh = fakeGh(pr()), log = () => {};
   await applyGate(pr(), gh, mkVerdict({ verdict: "REQUEST_CHANGES", summary: "x", findings: [mkFinding({ severity: "error", issue: "bad" })] }), true, log);
   expect(gh.calls.map((c: any) => c[0])).toEqual(["draft", "label", "status"]);
-  const gh2 = fakeGh(pr({ draft: true }));
-  await applyGate(pr({ draft: true }), gh2, mkVerdict({ verdict: "APPROVE", summary: "ok" }), true, log);
+  const gh2 = fakeGh(pr({ draft: true, labels: [{ name: "review/critical" }] }));
+  await applyGate(pr({ draft: true, labels: [{ name: "review/critical" }] }), gh2, mkVerdict({ verdict: "APPROVE", summary: "ok" }), true, log);
   expect(gh2.calls.map((c: any) => c[0])).toEqual(["status", "draft", "unlabel"]);
   const gh3 = fakeGh(pr());
   await applyGate(pr(), gh3, mkVerdict({ verdict: "APPROVE", summary: "ok" }), false, log);
@@ -195,7 +195,8 @@ test("review label: a new verdict removes the stale review/* labels", async () =
   const removed: string[] = [];
   const gh = fakeGh(pr(), { removeLabel: async (_p: any, l: string) => { removed.push(l); } });
   const rr = new ReviewRunner({ gh, log: () => {}, forRepository: () => ({}) as any, active: true, budget: 1, waitSeconds: 0 });
-  await rr.applyLabel(pr(), "review/approved");
+  const p = pr({ labels: [{ name: "review/critical" }, { name: "review/needs-changes" }] });
+  await rr.applyLabel(p, "review/approved");
   expect(removed.sort()).toEqual(["review/critical", "review/needs-changes"]);
 });
 test("review waived (REVIEW_WAIVE_AFTER_MINUTES=0): every model failed -> notice posted once per SHA and the merge goes on", async () => {

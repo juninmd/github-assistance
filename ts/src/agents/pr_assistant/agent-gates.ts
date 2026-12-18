@@ -10,6 +10,8 @@ import { markManualConflict } from "./conflict-flow.ts";
 import { OPENCODE_REVIEW_MARKER } from "./opencode-reviewer.ts";
 import { mergeBlockLabel } from "./merge-block.ts";
 import { withPrLock } from "./pr-lock.ts";
+import { hasLabel, withPrLabelLock } from "../core/pr-options.ts";
+import { pipelineFixEnabled } from "./pipeline-fixer.ts";
 import type { OwnerCommands } from "./owner-commands.ts";
 import type { PRAssistantAgent, Results } from "./agent.ts";
 
@@ -43,11 +45,15 @@ export function skipLabeled(a: PRAssistantAgent, pr: PR, r: Results, repo: strin
 }
 export function skipUntrusted(a: PRAssistantAgent, pr: PR, r: Results, repo: string) { if (a.isTrusted(pr.user?.login ?? "unknown")) return false; a.recordSkip(r, pr.number, pr.title, repo, "untrusted_author"); return true; }
 export async function tagNoCi(a: PRAssistantAgent, pr: PR) {
+  if (hasLabel(pr, NO_CI_LABEL)) return;
   try {
-    const repo = pr.base.repo.full_name;
-    if (!(await a.githubClient.getLabels(repo)).some((l: any) => l.name.toLowerCase() === NO_CI_LABEL.toLowerCase()))
-      await a.githubClient.createLabel(repo, { name: NO_CI_LABEL, color: NO_CI_LABEL_COLOR, description: "Repositório sem CI configurado" });
-    await a.githubClient.addLabelToPr(pr, NO_CI_LABEL);
+    await withPrLabelLock(pr, async () => {
+      if (hasLabel(pr, NO_CI_LABEL)) return;
+      const repo = pr.base.repo.full_name;
+      if (!(await a.githubClient.getLabels(repo)).some((l: any) => l.name.toLowerCase() === NO_CI_LABEL.toLowerCase()))
+        await a.githubClient.createLabel(repo, { name: NO_CI_LABEL, color: NO_CI_LABEL_COLOR, description: "Repositório sem CI configurado" });
+      await a.githubClient.addLabelToPr(pr, NO_CI_LABEL);
+    });
   } catch (e) { a.log(`Could not add '${NO_CI_LABEL}' label on PR #${pr.number}: ${e}`, "WARNING"); }
 }
 export async function tryAcceptSuggestions(a: PRAssistantAgent, pr: PR) {
@@ -65,8 +71,8 @@ export async function handlePipelineAndSkip(a: PRAssistantAgent, pr: PR, results
   status ||= await checkPipelineStatus(a.githubClient, pr);
   const state = status.state, repo = pr.base.repo.full_name;
   if (state === "failure" || state === "error") {
-    // Try to fix the pipeline at least once before just warning the author.
-    const fixed = await withPrLock(a.githubClient, pr, () => attemptPipelineFix(pr, a.githubClient, a.log));
+    // Try to fix the pipeline at least once before just warning the author. No lease label when fixing is off.
+    const fixed = pipelineFixEnabled() ? await withPrLock(a.githubClient, pr, () => attemptPipelineFix(pr, a.githubClient, a.log)) : false;
     if (fixed === null) { a.recordSkip(results, pr.number, pr.title, repo, "pr_busy"); return true; }
     if (fixed) { a.recordSkip(results, pr.number, pr.title, repo, "pipeline_fix_attempted"); return true; }
     await warnPipelineFailure(a, pr, status, results, comments);
