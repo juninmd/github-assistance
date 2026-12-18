@@ -109,6 +109,7 @@ export function createJobs(root) {
     summary.textContent = total ? `${num(state.offset + 1)}–${num(state.offset + jobs.length)} de ${num(total)}` : "0 jobs";
     previous.disabled = state.offset === 0;
     next.disabled = state.offset + jobs.length >= total;
+    return overview.service;
   }
 
   function filterBy(status) {

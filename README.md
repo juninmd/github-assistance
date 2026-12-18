@@ -62,18 +62,20 @@ Requires [Bun](https://bun.sh) 1.4+ (CI pins 1.4.4; `package.json` requires
 `>= 1.2`). Node.js is needed only on a host that runs `build_check` against
 `npm`-based repositories.
 
-```bash
-cd ts
-bun install
-cp ../.env.example ../.env      # fill in GITHUB_TOKEN, AI keys, Telegram...
+Run the CLI from the repository root so Bun loads `.env` from there and the default
+config paths (`config/repositories.json`, `config/priorities.json`) resolve:
 
-bun src/cli/run-agent.ts pr-assistant                     # one agent
-bun src/cli/run-agent.ts pr-assistant --pr owner/repo#42  # a single PR
-bun src/cli/run-agent.ts repo-standards --ai-provider gemini --ai-model gemini-2.5-flash
-bun src/cli/run-agent.ts all                              # all enabled agents, in dependency order
+```bash
+bun install --cwd ts
+cp .env.example .env            # fill in GITHUB_TOKEN, AI keys, Telegram...
+
+bun ts/src/cli/run-agent.ts pr-assistant                     # one agent
+bun ts/src/cli/run-agent.ts pr-assistant --pr owner/repo#42  # a single PR
+bun ts/src/cli/run-agent.ts repo-standards --ai-provider gemini --ai-model gemini-2.5-flash
+bun ts/src/cli/run-agent.ts all                              # all enabled agents, in dependency order
 ```
 
-Results are written to `results/*.json` (override with `RESULTS_DIR`) and
+Results are written to `results/*.json` at the repository root (override with `RESULTS_DIR`) and
 summarized on Telegram. `run-agent all` exits non-zero if any agent fails; a PR
 blocked by pending CI or by `observe` mode is not counted as a failure.
 
@@ -82,8 +84,10 @@ blocked by pending CI or by `observe` mode is not counted as a failure.
 The webhook server ships a control room at `/dashboard/`: queue health, outcome
 charts, a searchable job table with a detail drawer (reprocess a job, explain why
 a PR was not merged), an open-PR board that groups PRs by situation and explains
-each one on demand, a per-agent LLM cost view (needs `AI_USAGE_LOG`) and the agent fleet. It is plain HTML, CSS and ES modules —
-no build step, no CDN, strict CSP — and reads `/api/*` with `ADMIN_API_TOKEN`.
+each one on demand, a Repositórios tab with per-repository health, a Decisões
+audit of merge/waiver/billing decisions, a per-agent LLM cost view (needs
+`AI_USAGE_LOG`) and the agent fleet. It is plain HTML, CSS and ES modules — no
+build step, no CDN, strict CSP — and reads `/api/*` with `ADMIN_API_TOKEN`.
 
 ![Control-room dashboard](docs/assets/dashboard/overview-light.png)
 
