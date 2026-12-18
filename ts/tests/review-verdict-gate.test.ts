@@ -56,8 +56,10 @@ test("gate: disabled noop; critical drafts+failure; approve success+ready", asyn
   let g = gh(); await applyGate(prx(), g, verdict("error", rv.REQUEST_CHANGES), false, () => {}); expect(g.calls).toEqual([]);
   g = gh(); await applyGate(prx(), g, verdict("error", rv.REQUEST_CHANGES), true, () => {});
   expect(g.calls).toEqual([["draft", true], ["label", rv.LABEL_CRITICAL], ["status", "failure", rv.GATE_NAME]]);
-  g = gh(); await applyGate(prx(true), g, verdict("warn", rv.APPROVE), true, () => {});
+  g = gh(); await applyGate({ ...prx(true), labels: [{ name: rv.LABEL_CRITICAL }] } as any, g, verdict("warn", rv.APPROVE), true, () => {});
   expect(g.calls).toEqual([["status", "success", rv.GATE_NAME], ["draft", false], ["unlabel", rv.LABEL_CRITICAL]]);
+  g = gh(); await applyGate(prx(true), g, verdict("warn", rv.APPROVE), true, () => {});
+  expect(g.calls).toEqual([["status", "success", rv.GATE_NAME], ["draft", false]]);
 });
 test("gate: drafts even if status fails; min severity", async () => {
   const logs: string[] = [], g = gh({ createStatus: async () => { throw new Error("app only"); } });

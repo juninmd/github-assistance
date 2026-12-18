@@ -14,6 +14,7 @@ import { runReview } from "./review-flow.ts";
 import type { ReviewVerdict as Verdict } from "./review-verdict.ts";
 import { applyGate, gateEnabled } from "./review-gate.ts";
 import { inlineComments, prLines } from "./review-lines.ts";
+import { hasLabel, withPrLabelLock } from "../core/pr-options.ts";
 import { LABEL_COLORS, blocks, isApproved, buildReviewComment, verdictLabel, type ReviewVerdict } from "./review-verdict.ts";
 
 const MAX_FAILURES = 3;
@@ -116,13 +117,21 @@ export class ReviewRunner {
   }
   gateOn(pr: PR): boolean { return gateEnabled() && allowsWrite(this.o.forRepository(pr.base.repo.full_name)); }
   async applyLabel(pr: PR, label: string): Promise<void> {
-    try {
-      const repo = pr.base.repo.full_name;
-      const existing = new Set((await this.o.gh.getLabels(repo)).map((l: any) => l.name.toLowerCase()));
-      if (!existing.has(label.toLowerCase())) await this.o.gh.createLabel(repo, { name: label, color: LABEL_COLORS[label] ?? "ededed" });
-      await this.o.gh.addLabelToPr(pr, label);
-      // A new push gets a new verdict: drop the stale ones (the gate re-adds review/critical when it applies).
-      for (const old of Object.keys(LABEL_COLORS).filter((l) => l !== label)) await this.o.gh.removeLabel(pr, old);
-    } catch (e) { this.o.log(`Could not apply review label '${label}' on PR #${pr.number}: ${e}`, "WARNING"); }
+    await withPrLabelLock(pr, async () => {
+      try {
+        if (!hasLabel(pr, label)) {
+          const repo = pr.base.repo.full_name;
+          const existing = new Set((await this.o.gh.getLabels(repo)).map((l: any) => l.name.toLowerCase()));
+          if (!existing.has(label.toLowerCase())) await this.o.gh.createLabel(repo, { name: label, color: LABEL_COLORS[label] ?? "ededed" });
+          await this.o.gh.addLabelToPr(pr, label);
+          if (!hasLabel(pr, label) && Array.isArray(pr.labels)) pr.labels.push({ name: label }); // keep local state in sync for queued evaluations
+        }
+        // A new push gets a new verdict: drop only stale labels actually present (the gate re-adds review/critical when it applies).
+        for (const old of Object.keys(LABEL_COLORS).filter((l) => l !== label && hasLabel(pr, l))) {
+          await this.o.gh.removeLabel(pr, old);
+          if (Array.isArray(pr.labels)) pr.labels = pr.labels.filter((x: any) => (typeof x === "string" ? x : x?.name ?? "").toLowerCase() !== old.toLowerCase());
+        }
+      } catch (e) { this.o.log(`Could not apply review label '${label}' on PR #${pr.number}: ${e}`, "WARNING"); }
+    });
   }
 }

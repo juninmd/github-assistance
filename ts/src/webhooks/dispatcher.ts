@@ -11,12 +11,18 @@ import { GitHubAppAuth } from "./auth.ts";
 const TRANSIENT = ["mergeable_state_unknown", "refresh_failed"];
 const log = getLogger("webhook-dispatcher");
 const pullNumbers = (xs: any[] = []) => xs.map((x) => x?.number).filter((n) => Number.isInteger(n)) as number[];
+/** PR events that change content or lifecycle. Metadata events (labeled/unlabeled/assigned/...) are emitted by our own label writes and must not re-enqueue work. */
+const PR_ACTIONS = new Set(["opened", "reopened", "synchronize", "ready_for_review"]);
 
 export function extractPrRefs(event: string, payload: Record<string, any>): string[] {
   const repo = payload.repository?.full_name;
   if (!repo) return [];
   const nums = new Set<number>();
-  if (event === "pull_request" || event === "pull_request_review") {
+  if (event === "pull_request") {
+    if (payload.action && !PR_ACTIONS.has(String(payload.action).toLowerCase())) return [];
+    const n = payload.pull_request?.number || payload.number;
+    if (Number.isInteger(n)) nums.add(n);
+  } else if (event === "pull_request_review") {
     const n = payload.pull_request?.number || payload.number;
     if (Number.isInteger(n)) nums.add(n);
   } else if (event === "issue_comment" && payload.issue?.pull_request) {
