@@ -61,7 +61,7 @@ test("telegram: the 80% message carries the extension button and a stranger's ta
     const fn = (async (url: string, init: any) => { const b = JSON.parse(init.body); if (url.endsWith("/getUpdates")) { const r = updates; updates = []; return { json: async () => ({ ok: true, result: r }) }; } sent.push([url.split("/").pop(), b]); return { json: async () => ({ ok: true }) }; }) as any;
     const inbox = new TelegramInbox(":memory:");
     await inbox.sync("t", fn);
-    await collectCeiling({ token: "t", chatId: "1", approverIds: [] }, () => {}, fn, inbox);
+    await collectCeiling({ token: "t", chatId: "1", approverIds: [] }, () => {}, fn, inbox, NOON);
     expect(sent.find(([m]) => m === "answerCallbackQuery")![1].text).toBe("Sem permissão.");
     const msg = sent.find(([m]) => m === "sendMessage")![1];
     expect(msg.text).toContain("85%");
