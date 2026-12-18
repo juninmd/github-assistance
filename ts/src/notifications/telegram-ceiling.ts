@@ -13,16 +13,16 @@ export const ceilingMessage = (r: CeilingResult): string => r.action === "pause"
   : `⚠️ ${r.pct}% do teto diário de IA (${compact(r.used)} de ${compact(r.cap)} tokens).`;
 
 /** Checks the ledger, speaks once per threshold, and applies extension taps. Safe to call from the server tick. */
-export async function collectCeiling(creds: Creds, log: Log, fetchFn: typeof fetch = fetch, inboxArg?: TelegramInbox): Promise<void> {
+export async function collectCeiling(creds: Creds, log: Log, fetchFn: typeof fetch = fetch, inboxArg?: TelegramInbox, nowMs?: number): Promise<void> {
   const ceiling = ceilingTokens(), usageLog = process.env.AI_USAGE_LOG;
   if (!ceiling || !usageLog || !creds.token || !creds.chatId) return;
   const inbox = inboxArg ?? new TelegramInbox();
   try {
     for (const cq of inbox.take("bd:")) {
-      const text = !callbackAuthorized(cq, creds.approverIds, creds.chatId) ? "Sem permissão." : extendCeiling() ? `Teto de hoje +${EXTEND_PCT}%. Bot retomado.` : "Já está no limite máximo de extensão.";
+      const text = !callbackAuthorized(cq, creds.approverIds, creds.chatId) ? "Sem permissão." : extendCeiling({ nowMs }) ? `Teto de hoje +${EXTEND_PCT}%. Bot retomado.` : "Já está no limite máximo de extensão.";
       await post(creds, "answerCallbackQuery", { callback_query_id: cq.id, text }, fetchFn);
     }
-    const r = evaluateCeiling({ usageLog, ceiling });
+    const r = evaluateCeiling({ usageLog, ceiling, nowMs });
     if (r.action === "none") return;
     log(`AI ceiling ${r.action}: ${r.used}/${r.cap} tokens`, "WARNING");
     await post(creds, "sendMessage", { chat_id: creds.chatId, text: ceilingMessage(r), reply_markup: { inline_keyboard: [[{ text: `+${EXTEND_PCT}% hoje`, callback_data: `bd:+${EXTEND_PCT}` }]] } }, fetchFn);
