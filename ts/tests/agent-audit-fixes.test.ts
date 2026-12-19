@@ -41,7 +41,7 @@ describe("agent audit fixes", () => {
   });
 
   test("review-verdict has single horizontal rule before origin block", () => {
-    const body = buildReviewComment({ verdict: "APPROVE", summary: "ok", findings: [], skills_used: [], skills_checked: false, model: "m" }, "abcdef1234", "fp1");
+    const body = buildReviewComment({ verdict: "APPROVE", summary: "ok", findings: [], improvements: [], harness: "opencode", skills_used: [], skills_checked: false, model: "m" }, "abcdef1234", "fp1");
     expect(body).not.toContain("---\n\n---\n");
     expect(body).toContain("🤖 **Origem Automatizada**");
   });
