@@ -120,5 +120,6 @@ export async function runReview(gh: GithubClient, pr: PR): Promise<rv.ReviewVerd
   const token = process.env.GITHUB_TOKEN || process.env.GH_PAT || "";
   if (!token) throw new ReviewInfraError("GITHUB_TOKEN/GH_PAT ausente: sem token não há clone para revisar");
   const v = await ws.withReviewScope(() => viaClone(gh, pr, token));
-  return withEvidence(pr, await validated(gh, pr, v));
+  const checked = withEvidence(pr, await validated(gh, pr, v));
+  return checked ? rv.finalizeVerdict(checked, "error") : null;
 }

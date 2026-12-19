@@ -1,0 +1,64 @@
+{
+  "label": "run",
+  "bun": "1.4.4",
+  "latency_ms_per_api_call": 5,
+  "generated_at": "2026-12-19T16:47:08.690Z",
+  "main": {
+    "prs": 12,
+    "eligible_prs": 12,
+    "merged": 4,
+    "eligible_merged": 4,
+    "label_mutations": 8,
+    "flip_flops": 0,
+    "api_calls": 143,
+    "api_calls_by_method": {
+      "getCombinedStatus": 16,
+      "getCheckRuns": 16,
+      "getIssueComments": 16,
+      "acceptReviewSuggestions": 12,
+      "getPull": 24,
+      "getFiles": 16,
+      "pathExists": 4,
+      "commentOnPr": 12,
+      "getLabels": 8,
+      "mergePr": 4,
+      "createLabel": 7,
+      "addLabelToPr": 8
+    },
+    "api_calls_per_pr": 11.92,
+    "wall_ms": 147.32
+  },
+  "loop": {
+    "prs": 4,
+    "evaluations": 20,
+    "label_mutations": 40,
+    "flip_flops": 16,
+    "api_calls": 210,
+    "wall_ms": 1078.37
+  },
+  "webhook": {
+    "events": 36,
+    "per_pr": 3,
+    "bot_loop_triggers": 36,
+    "legit_check_run_events_accepted": 0
+  },
+  "pipeline": {
+    "runs": 6,
+    "failing_prs": 2,
+    "label_mutations": 14,
+    "busy_label_mutations": 12,
+    "flip_flops": 4,
+    "api_calls": 50,
+    "wall_ms": 226.6
+  },
+  "totals": {
+    "label_mutations": 62,
+    "loop_flip_flop_count": 52,
+    "eligible_prs_merged": 4,
+    "eligible_prs_total": 12,
+    "api_calls_main": 143,
+    "api_calls_per_pr": 11.92,
+    "wall_ms_main": 147.32,
+    "wall_ms_total": 1452.29
+  }
+}

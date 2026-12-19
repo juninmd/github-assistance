@@ -2,7 +2,6 @@
 import type { PR } from "../../github/client.ts";
 import { assignOwner, requestReviewOwner } from "../core/utils.ts";
 import * as billing from "./billing-gate.ts";
-import { checkPipelineStatus } from "./pipeline.ts";
 import { mustWaitForChecks } from "./checks-wait.ts";
 import { clearManualConflictLabel } from "./conflict-flow.ts";
 import { hasLabel, KEEP_DRAFT_LABEL } from "../core/pr-options.ts";
@@ -10,13 +9,21 @@ import { laneAllowsMerge } from "./dependency-lane.ts";
 import { headCommitAt, mergeCommandValid, ownerCommands } from "./owner-commands.ts";
 import type { ReviewOutcome } from "./review-runner.ts";
 import type { PRAssistantAgent, Results } from "./agent.ts";
+import { withPrMutex } from "./pr-lock.ts";
 
-export async function processPr(a: PRAssistantAgent, pr: PR, results: Results): Promise<void> {  const repo = pr.base.repo.full_name;
+export async function processPr(a: PRAssistantAgent, pr: PR, results: Results): Promise<void> {
+  const done = await withPrMutex(pr, () => processPrUnlocked(a, pr, results));
+  if (done === null) a.recordSkip(results, pr.number, pr.title, pr.base.repo.full_name, "pr_busy");
+}
+async function processPrUnlocked(a: PRAssistantAgent, pr: PR, results: Results): Promise<void> {
+  const repo = pr.base.repo.full_name;
+  if (pr.merged_at || pr.merged || String(pr.state ?? "").toLowerCase() === "closed") { a.recordSkip(results, pr.number, pr.title, repo, "pr_not_open"); return; }
+  if (pr.draft && !hasLabel(pr, KEEP_DRAFT_LABEL)) { a.recordSkip(results, pr.number, pr.title, repo, "draft_pr"); return; }
   a.log(`Processing PR #${pr.number} in ${repo}`);
-  // Before any skip: PRs opened by other tools are never created by this app, so this is their only assignment point.
-  if (!a.simulationMode) await Promise.all([assignOwner(a.githubClient, pr, a.targetOwner, a.log), requestReviewOwner(a.githubClient, pr, a.targetOwner, a.log)]);
   if (a.skipYoung(pr, results, repo) || a.skipLabeled(pr, results, repo) || a.skipUntrusted(pr, results, repo)) return;
-  const [status, comments] = await Promise.all([checkPipelineStatus(a.githubClient, pr), a.githubClient.getIssueComments(repo, pr.number)]);
+  // PRs opened by other tools are assigned only after cheap skip gates, so held/untrusted PRs cost no write.
+  if (!a.simulationMode) await Promise.all([assignOwner(a.githubClient, pr, a.targetOwner, a.log), requestReviewOwner(a.githubClient, pr, a.targetOwner, a.log)]);
+  const [status, comments] = await Promise.all([a.pipelineStatus(pr), a.githubClient.getIssueComments(repo, pr.number)]);
   const cmds = ownerCommands(comments, a.targetOwner);
   if (cmds.hold) { a.recordSkip(results, pr.number, pr.title, repo, "owner_hold"); return; }
   // Owner `/review` or `/merge` skips the wait; otherwise no model work while any check of this head is still running.
@@ -50,18 +57,17 @@ export async function processPr(a: PRAssistantAgent, pr: PR, results: Results): 
   if (review === "skipped") { // dependency bots: light lane instead of a model review
     const lane = await laneAllowsMerge(a.githubClient, pr, status);
     if (!lane.ok) { a.recordSkip(results, pr.number, pr.title, repo, lane.reason); return; }
-    await a.tryMerge(pr, results, comments, true); return;
+    await a.tryMerge(pr, results, comments, true, false, { status, commentsFresh: true }); return;
   }
   if (review === "waived") { // the breaker path never ran runReview's credential gate: scan here before merging unreviewed
     const leaks = await billing.scanAddedLines(a.githubClient, pr);
     if (leaks.length) { a.recordBlocked(results, pr, repo, `waived_credential_found: ${leaks.slice(0, 3).map((h) => `${h.file}:${h.line}`).join("; ")}`); return; }
-    await a.tryMerge(pr, results, comments, true, true); return;
+    await a.tryMerge(pr, results, comments, true, true, { status, commentsFresh: true }); return;
   }
   if (a.requireReview ? review !== "approved" : review === "blocked" || review === "deferred") {
     a.recordSkip(results, pr.number, pr.title, repo, { blocked: "review_blocked", deferred: "review_pending", unreviewed: "review_unavailable", waived: "review_unavailable", approved: "review_blocked", skipped: "review_skipped" }[review]); return;
   }
-  // The review may have pushed a fix; merge the PR as it is now, not the stale snapshot.
-  if (a.requireReview) { try { pr = await a.githubClient.getPull(repo, pr.number); } catch { /* tryMerge re-checks approval against this snapshot */ } }
-  await a.tryMerge(pr, results, comments);
+  // tryMerge refreshes the PR once (fresh labels/SHA) before using the already-evaluated status.
+  await a.tryMerge(pr, results, comments, false, false, { status, commentsFresh: true });
 }
 

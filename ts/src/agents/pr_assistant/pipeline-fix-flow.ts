@@ -4,6 +4,7 @@ import { commitsBehind } from "./branch-staleness.ts";
 import { getPipelineErrorLogs } from "./logs.ts";
 import { checkPipelineStatus } from "./pipeline.ts";
 import { hasLabel } from "../core/pr-options.ts";
+import { reconcileLabels } from "../core/label-reconcile.ts";
 import { buildOriginMetadata } from "../core/utils.ts";
 import { MANUAL_PIPELINE_LABEL, buildMarker, fixPipelineAutonomously, maxAttempts, pipelineFixEnabled, previousAttemptFailures, readAttemptState } from "./pipeline-fixer.ts";
 
@@ -17,8 +18,8 @@ async function commentAttempt(pr: PR, gh: GithubClient, log: Log, msg: string, a
 }
 async function markManual(pr: PR, gh: GithubClient, log: Log, reason: string) {
   if (hasLabel(pr, MANUAL_PIPELINE_LABEL)) return;
-  try { await gh.addLabelToPr(pr, MANUAL_PIPELINE_LABEL); log(`PR #${pr.number} marked ${MANUAL_PIPELINE_LABEL}: ${reason}`, "WARNING"); }
-  catch (e) { log(`Failed to label PR #${pr.number}: ${e}`, "WARNING"); }
+  const r = await reconcileLabels(gh, pr, [MANUAL_PIPELINE_LABEL], [MANUAL_PIPELINE_LABEL], {}, log);
+  if (r.added.length) log(`PR #${pr.number} marked ${MANUAL_PIPELINE_LABEL}: ${reason}`, "WARNING");
 }
 export const updateStaleBranchEnabled = () => ["1", "true", "yes", "on"].includes((process.env.PIPELINE_FIX_UPDATE_BRANCH ?? "true").toLowerCase());
 async function commentBranchUpdate(pr: PR, gh: GithubClient, log: Log, behind: number, baseRef: string) {
@@ -43,13 +44,13 @@ async function tryUpdateStaleBranch(pr: PR, gh: GithubClient, log: Log): Promise
   return true;
 }
 /** One bounded autonomous pipeline fix; true when a fix was pushed. */
-export async function attemptPipelineFix(pr: PR, gh: GithubClient, log: Log): Promise<boolean> {
+export async function attemptPipelineFix(pr: PR, gh: GithubClient, log: Log, knownStatus?: Record<string, any>, knownComments?: any[]): Promise<boolean> {
   if (!pipelineFixEnabled()) return false;
   try {
-    const status = await checkPipelineStatus(gh, pr);
+    const status = knownStatus ?? await checkPipelineStatus(gh, pr);
     if (!["failure", "error"].includes(status.state)) return false;
     if (await tryUpdateStaleBranch(pr, gh, log)) return true;
-    const comments = await gh.getIssueComments(pr.base.repo.full_name, pr.number);
+    const comments = knownComments ?? await gh.getIssueComments(pr.base.repo.full_name, pr.number);
     const [last] = readAttemptState(comments);
     const mx = maxAttempts();
     if (last >= mx) { await markManual(pr, gh, log, `still failing after ${last} attempts`); return false; }

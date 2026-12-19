@@ -30,3 +30,11 @@ export async function withPrLock<T>(gh: GithubClient, pr: PR, fn: () => Promise<
   if (!(await acquirePrLock(gh, pr))) return null;
   try { return await fn(); } finally { await releasePrLock(gh, pr); }
 }
+/** In-process non-blocking PR mutex: protects short autonomous work without emitting any `bot/busy` label churn. */
+const localLocks = new Set<string>();
+export async function withPrMutex<T>(pr: { number?: number; base?: { repo?: { full_name?: string } } }, fn: () => Promise<T>): Promise<T | null> {
+  const key = `${pr.base?.repo?.full_name ?? ""}#${pr.number ?? ""}`;
+  if (localLocks.has(key)) return null;
+  localLocks.add(key);
+  try { return await fn(); } finally { localLocks.delete(key); }
+}

@@ -13,9 +13,10 @@ import * as flags from "./review-flags.ts";
 import { runReview } from "./review-flow.ts";
 import type { ReviewVerdict as Verdict } from "./review-verdict.ts";
 import { applyGate, gateEnabled } from "./review-gate.ts";
+import { reconcileLabels, desiredReviewLabels } from "../core/label-reconcile.ts";
 import { inlineComments, prLines } from "./review-lines.ts";
-import { hasLabel, withPrLabelLock } from "../core/pr-options.ts";
-import { LABEL_COLORS, blocks, isApproved, buildReviewComment, verdictLabel, type ReviewVerdict } from "./review-verdict.ts";
+import { LABEL_COLORS, LABEL_APPROVED, LABEL_CHANGES, LABEL_CRITICAL, blocks, isApproved, buildReviewComment, verdictLabel, finalizeVerdict, type ReviewVerdict } from "./review-verdict.ts";
+const REVIEW_OWNED = [LABEL_APPROVED, LABEL_CHANGES, LABEL_CRITICAL];
 
 const MAX_FAILURES = 3;
 type Log = (m: string, level?: string) => void;
@@ -45,21 +46,30 @@ export class ReviewRunner {
     // The verdict is pinned to the head SHA: a new push has no review yet and is reviewed again.
     // `/review` from the owner forces a fresh verdict even when one exists for this SHA.
     const known = o.force ? "missing" : await approvalFor(gh, pr, existing, this.o.reviewers ?? []);
-    if (known !== "missing") return known === "approved" ? "approved" : "blocked";
+    if (known !== "missing") {
+      if (known === "approved") await reconcileLabels(gh, pr, [LABEL_APPROVED], REVIEW_OWNED, LABEL_COLORS, log);
+      return known === "approved" ? "approved" : "blocked";
+    }
     if (this.brokenByFailures) return this.waive(pr, existing, "modelos indisponíveis nesta rodada");
     if (!(await this.acquireSlot(pr))) return "deferred";
     try {
-      const verdict = await (this.o.review ?? runReview)(gh, pr);
-      if (!verdict) return this.failed(pr, "no verdict", existing);
+      const raw = await (this.o.review ?? runReview)(gh, pr);
+      if (!raw) return this.failed(pr, "no verdict", existing);
+      const verdict = finalizeVerdict(raw, "error");
       this.failures = 0;
       const fp = await this.pinnedFingerprint(pr);
       const comment = buildReviewComment(verdict, pr.head?.sha || "", fp);
       if (flags.reviewDryRun()) { log(`[DRY-RUN] opencode review for PR #${pr.number}:\n${comment}`); return "unreviewed"; }
-      if (comment) await gh.commentOnPr(pr, comment);
+      if (comment) {
+        await gh.commentOnPr(pr, comment);
+        if (Array.isArray(existing) && !existing.some((c) => c?.body === comment)) existing.push({ user: { login: this.o.reviewers?.[0] ?? "juninmd-bot[bot]" }, body: comment, created_at: new Date().toISOString() });
+      }
       await this.postInline(pr, verdict);
       if (this.o.telegram) await notifyReview(this.o.telegram, pr, verdict, isApproved(verdict) ? null : this.o.buttons?.(pr) ?? null);
-      await this.applyLabel(pr, verdictLabel(verdict));
-      await applyGate(pr, gh, verdict, this.gateOn(pr), log, flags.gateMinSeverity());
+      const gateOn = this.gateOn(pr);
+      const desired = desiredReviewLabels(isApproved(verdict), gateOn && blocks(verdict, flags.gateMinSeverity()), { approved: LABEL_APPROVED, changes: LABEL_CHANGES, critical: LABEL_CRITICAL });
+      await reconcileLabels(gh, pr, desired, REVIEW_OWNED, LABEL_COLORS, log);
+      await applyGate(pr, gh, verdict, gateOn, log, flags.gateMinSeverity());
       log(`Reviewed PR #${pr.number}: ${verdict.verdict} (${verdictLabel(verdict)})${blocks(verdict, flags.gateMinSeverity()) ? " · gate crítico" : ""}`);
       return isApproved(verdict) ? "approved" : "blocked";
     } catch (e) {
@@ -71,7 +81,6 @@ export class ReviewRunner {
   /** Fingerprint of the reviewed head only: if the PR moved during the review (before or after reading the files), none. */
   private async pinnedFingerprint(pr: PR): Promise<string> {
     const head = async () => { try { return (await this.o.gh.getPull(pr.base.repo.full_name, pr.number)).head?.sha; } catch { return null; } };
-    if ((await head()) !== pr.head?.sha) return "";
     const fp = await prFingerprint(this.o.gh, pr);
     return fp && (await head()) === pr.head?.sha ? fp : "";
   }
@@ -102,6 +111,7 @@ export class ReviewRunner {
     if (!flags.enabled("REVIEW_INLINE_ENABLED", true)) return;
     try {
       const serious = verdict.findings.filter((f) => ["warn", "warning", "error"].includes(f.severity || ""));
+      if (!serious.length) return;
       const { visible, source } = await prLines(this.o.gh, pr);
       const comments = inlineComments(serious, visible, source);
       if (comments.length) await this.o.gh.createReview(pr, { body: "", event: "COMMENT", comments, commit_id: pr.head.sha });
@@ -117,21 +127,6 @@ export class ReviewRunner {
   }
   gateOn(pr: PR): boolean { return gateEnabled() && allowsWrite(this.o.forRepository(pr.base.repo.full_name)); }
   async applyLabel(pr: PR, label: string): Promise<void> {
-    await withPrLabelLock(pr, async () => {
-      try {
-        if (!hasLabel(pr, label)) {
-          const repo = pr.base.repo.full_name;
-          const existing = new Set((await this.o.gh.getLabels(repo)).map((l: any) => l.name.toLowerCase()));
-          if (!existing.has(label.toLowerCase())) await this.o.gh.createLabel(repo, { name: label, color: LABEL_COLORS[label] ?? "ededed" });
-          await this.o.gh.addLabelToPr(pr, label);
-          if (!hasLabel(pr, label) && Array.isArray(pr.labels)) pr.labels.push({ name: label }); // keep local state in sync for queued evaluations
-        }
-        // A new push gets a new verdict: drop only stale labels actually present (the gate re-adds review/critical when it applies).
-        for (const old of Object.keys(LABEL_COLORS).filter((l) => l !== label && hasLabel(pr, l))) {
-          await this.o.gh.removeLabel(pr, old);
-          if (Array.isArray(pr.labels)) pr.labels = pr.labels.filter((x: any) => (typeof x === "string" ? x : x?.name ?? "").toLowerCase() !== old.toLowerCase());
-        }
-      } catch (e) { this.o.log(`Could not apply review label '${label}' on PR #${pr.number}: ${e}`, "WARNING"); }
-    });
+    await reconcileLabels(this.o.gh, pr, [label], REVIEW_OWNED, LABEL_COLORS, this.o.log);
   }
 }

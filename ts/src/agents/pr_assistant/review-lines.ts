@@ -2,6 +2,7 @@
 import type { GithubClient } from "../../github/client.ts";
 import { sourceFromFiles, suggestionBlock, type Source } from "./review-suggestions.ts";
 import type { Finding } from "./review-verdict.ts";
+import { cachedPrFiles } from "./pr-read-cache.ts";
 
 const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 const FILE = /^\+\+\+ (.+)$/;
@@ -74,11 +75,11 @@ export const inlineComments = (findings: Iterable<Finding>, visible: Map<string,
   });
 /** Visible new-side lines per file from the PR's file patches. */
 export async function visibleFromPr(gh: GithubClient, pr: any): Promise<Map<string, Set<number>>> {
-  const files = await gh.getFiles(pr.base.repo.full_name, pr.number);
+  const files = await cachedPrFiles(gh, pr);
   return new Map(files.map((f: any) => [f.filename, parsePatch(f.patch ?? "")]));
 }
 /** Visible lines and their raw text from a single files call. */
 export async function prLines(gh: GithubClient, pr: any): Promise<{ visible: Map<string, Set<number>>; source: Source }> {
-  const files = await gh.getFiles(pr.base.repo.full_name, pr.number);
+  const files = await cachedPrFiles(gh, pr);
   return { visible: new Map(files.map((f: any) => [f.filename, parsePatch(f.patch ?? "")])), source: sourceFromFiles(files) };
 }

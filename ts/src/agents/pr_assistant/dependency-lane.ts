@@ -6,6 +6,7 @@
 import type { GithubClient, PR } from "../../github/client.ts";
 import { scanAddedLines } from "./billing-gate.ts";
 import { isLockfile } from "./lockfiles.ts";
+import { cachedPrFiles } from "./pr-read-cache.ts";
 
 type R = Record<string, any>;
 export const isDependencyBot = (login?: string | null) => /^(app\/)?(dependabot|renovate)(\[bot\])?$/i.test((login ?? "").trim());
@@ -23,7 +24,7 @@ export function realPassedChecks(status: R): number {
 export type LaneResult = { ok: boolean; reason: string };
 export async function laneCheck(gh: GithubClient, pr: PR): Promise<LaneResult> {
   let files: R[];
-  try { files = await gh.getFiles(pr.base.repo.full_name, pr.number); } catch (e) { return { ok: false, reason: `dependency_lane_unavailable: ${e}` }; }
+  try { files = await cachedPrFiles(gh, pr); } catch (e) { return { ok: false, reason: `dependency_lane_unavailable: ${e}` }; }
   const paths = files.flatMap((f) => [f.filename as string, f.previous_filename as string | undefined].filter((p): p is string => !!p));
   const odd = paths.filter((f) => !isDependencyFile(f));
   if (odd.length) return { ok: false, reason: `dependency_lane_unexpected_files: ${odd.slice(0, 5).join(", ")}` };

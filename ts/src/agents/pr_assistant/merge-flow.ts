@@ -2,15 +2,17 @@
 import type { GithubClient, PR } from "../../github/client.ts";
 import type { PRAssistantAgent, Results } from "./agent.ts";
 import * as billing from "./billing-gate.ts";
-import * as notify from "./notifications.ts";
 import { checkPipelineStatus } from "./pipeline.ts";
+import * as notify from "./notifications.ts";
 import { agentsMdState, noteAgentsMdMissing } from "./agents-md-gate.ts";
 import { approvalFor } from "./review-approval.ts";
 import { mergeBlockLabel } from "./merge-block.ts";
 import { recordMergeDecisions } from "./merge-decisions.ts";
 import { isPaused } from "../../insight/pause.ts";
+import { memo } from "./run-cache.ts";
 
-export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, comments: any[], reviewExempt = false, waived = false): Promise<void> {
+export type MergeOpts = { status?: Record<string, any>; commentsFresh?: boolean };
+export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, comments: any[], reviewExempt = false, waived = false, opts: MergeOpts = {}): Promise<void> {
   const repo = pr.base.repo.full_name, gh: GithubClient = a.githubClient;
   const autonomy = a.autonomy.forRepository(repo);
   const [should, reason] = await a.evaluateComments(pr, comments);
@@ -20,14 +22,15 @@ export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, co
   if (!(autonomy.merge && autonomy.mode === "merge")) { a.recordBlocked(results, pr, repo, `autonomy_mode:${autonomy.mode}`); return; }
   // Last line of defence: whatever path got here, merge only on an explicit APPROVE pinned to this exact head SHA.
   const approvedSha = pr.head.sha;
-  if (a.requireReview && !reviewExempt && !(await reviewApproved(a, pr))) { a.recordBlocked(results, pr, repo, "review_not_approved", approvedSha); return; }
+  if (a.requireReview && !reviewExempt && !(await reviewApproved(a, pr, opts.commentsFresh ? comments : undefined))) { a.recordBlocked(results, pr, repo, "review_not_approved", approvedSha); return; }
   // Owner rule, applies to every PR (even unrelated code, dependabot, owner /merge): no AGENTS.md in the repo, no merge.
-  const agentsMd = await agentsMdState(gh, repo);
+  const agentsMd = await memo((a as any).runCache, `agents-md:${repo}`, () => agentsMdState(gh, repo));
   if (agentsMd !== "present") {
     if (agentsMd === "missing" && !a.simulationMode) await noteAgentsMdMissing(gh, pr, comments);
     a.recordBlocked(results, pr, repo, agentsMd === "missing" ? "agents_md_missing" : "agents_md_check_failed", approvedSha); return;
   }
   if (a.simulationMode) { a.log(`[SIMULATION] would merge PR #${pr.number} in ${repo}`); results.skipped.push({ pr: pr.number, title: pr.title, reason: "simulation", repository: repo }); return; }
+  if (pr.draft) { a.recordBlocked(results, pr, repo, "draft_pr", approvedSha); return; }
   const ms = pr.mergeable_state;
   if (ms === null || ms === undefined || ms === "unknown") { a.recordBlocked(results, pr, repo, "mergeable_state_unknown"); return; }
   let newSha = "";
@@ -43,9 +46,12 @@ export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, co
   // Labels on the fresh PR: a hold label added while the review ran still wins.
   const held = mergeBlockLabel(pr);
   if (held) { a.recordBlocked(results, pr, repo, `merge_block_label: ${held}`, pr.head.sha); return; }
+  if (pr.draft) { a.recordBlocked(results, pr, repo, "draft_pr", pr.head.sha); return; }
+  if (pr.mergeable === false) { a.recordBlocked(results, pr, repo, "merge_conflict", pr.head.sha); return; }
   if (!newSha && pr.head.sha !== approvedSha) { a.recordBlocked(results, pr, repo, "sha_changed_after_review", pr.head.sha); return; }
   const expected = newSha || pr.head.sha;
-  const status = await checkPipelineStatus(gh, pr);
+  const freshEnough = !opts.status?._fetchedAt || Date.now() - Number(opts.status._fetchedAt) < 60_000;
+  const status = !newSha && opts.status && freshEnough && pr.head.sha === approvedSha ? opts.status : await (typeof a.pipelineStatus === "function" ? a.pipelineStatus(pr) : checkPipelineStatus(gh, pr));
   const decision = a.mergePolicy.evaluate({ status, expectedSha: expected, currentSha: pr.head.sha, autonomy });
   if (decision.action !== "merge") { a.recordBlocked(results, pr, repo, decision.reasons.join("|"), expected); return; }
   let local = "";
@@ -59,7 +65,7 @@ export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, co
     if (leaks.length) { a.recordBlocked(results, pr, repo, `billing_blocked_credential_found: ${leaks.slice(0, 5).map((h) => `${h.file}:${h.line} -> ${h.rule_id}`).join("; ")}`, expected); return; }
     await postBillingDisclaimer(a, pr, status, expected, comments, local);
   }
-  const [ok, msg] = await gh.mergePr(pr, "squash", expected);
+  const [ok, msg] = await gh.mergePr(pr, "squash", expected, { skipRefresh: true });
   if (ok) {
     results.merged.push({ action: "merged", pr: pr.number, title: pr.title, repository: repo, sha: expected });
     await recordMergeDecisions(a, pr, { waived, billingBlocked: billing.isBillingBlocked(status), sha: expected });
@@ -70,9 +76,11 @@ export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, co
     results.skipped.push({ pr: pr.number, title: pr.title, reason: "merge_failed", error: msg, repository: repo });
   }
 }
-export async function reviewApproved(a: PRAssistantAgent, pr: PR): Promise<boolean> {
-  try { return (await approvalFor(a.githubClient, pr, await a.githubClient.getIssueComments(pr.base.repo.full_name, pr.number), a.reviewers)) === "approved"; }
-  catch (e) { a.log(`Could not verify review approval on PR #${pr.number}: ${e}`, "WARNING"); return false; }
+export async function reviewApproved(a: PRAssistantAgent, pr: PR, comments?: any[]): Promise<boolean> {
+  try {
+    const list = comments ?? (await a.githubClient.getIssueComments(pr.base.repo.full_name, pr.number));
+    return (await approvalFor(a.githubClient, pr, list, a.reviewers)) === "approved";
+  } catch (e) { a.log(`Could not verify review approval on PR #${pr.number}: ${e}`, "WARNING"); return false; }
 }
 export async function postBillingDisclaimer(a: PRAssistantAgent, pr: PR, status: Record<string, any>, sha: string, comments?: any[], local = "") {
   try {
