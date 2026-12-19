@@ -8,6 +8,9 @@ export function blockedReason(s: AgentSpec, st: Settings): string | null {
   return null;
 }
 
+const truthy = (v: string | undefined, d = true) =>
+  v === undefined || v.trim() === "" ? d : ["1", "true", "yes", "on"].includes(v.trim().toLowerCase());
+
 export function fleetStatus(st: Settings) {
   return {
     agents: AGENT_CATALOG.map((s) => {
@@ -17,6 +20,16 @@ export function fleetStatus(st: Settings) {
         requires_ai: s.requiresAi, notifies_telegram: s.notifiesTelegram,
         accepts_pr_ref: s.acceptsPrRef, depends_on: s.dependsOn, in_batch: s.inBatch,
         toggle_env: s.toggleEnv ?? null, runnable: reason === null, blocked_reason: reason,
+        stages: s.stages.map((stage) => {
+          const toggleEnabled = truthy(stage.toggleEnv ? process.env[stage.toggleEnv] : undefined, true);
+          const aiBlocked = Boolean(stage.requiresAi && !st.enableAi);
+          return {
+            name: stage.name,
+            toggle_env: stage.toggleEnv ?? null,
+            requires_ai: Boolean(stage.requiresAi),
+            enabled: toggleEnabled && !aiBlocked,
+          };
+        }),
       };
     }),
     ai: { enabled: st.enableAi, provider: st.aiProvider, model: st.aiModel },

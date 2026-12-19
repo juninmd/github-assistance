@@ -65,8 +65,9 @@ export class OpencodeRunner {
     // Progress notices (iniciando/no_changes/…) are info and fold into the digest;
     // real failures are alerts and send immediately (deduped by the gate).
     const priority = ["iniciando", "no_changes"].includes(status) ? "info" : "critical";
-    let text = `${emoji} <b>github-assistance audit</b>\n──────────────────────\n📦 <b>Repo:</b> <code>${repository}</code>\n🏷 <b>Tarefa:</b> ${title}\n📊 <b>Status:</b> <code>${status}</code>`;
-    if (detail) text += `\n⚠️ <pre>${detail.slice(0, 300)}</pre>`;
+    const esc = TelegramNotifier.escapeHtml;
+    let text = `${emoji} <b>github-assistance audit</b>\n──────────────────────\n📦 <b>Repo:</b> <code>${esc(repository)}</code>\n🏷 <b>Tarefa:</b> ${esc(title)}\n📊 <b>Status:</b> <code>${esc(status)}</code>`;
+    if (detail) text += `\n⚠️ <pre>${esc(detail.slice(0, 300))}</pre>`;
     return this.telegram.sendMessage(text, "HTML", undefined, priority);
   }
 
@@ -84,7 +85,13 @@ export class OpencodeRunner {
       const cloneFail = cloneErr ?? (clone && clone.code !== 0 ? redactSecrets(clone.stderr) : null);
       if (cloneFail !== null) { this.log(`[${title}] git clone failed: ${cloneFail}`, "ERROR"); await this.audit("❌", "clone_failed", repository, title, cloneFail.slice(0, 300)); return { status: "clone_failed", error: cloneFail.slice(0, 300) }; }
       await setupGitConfig(tmp);
-      await run(["git", "checkout", "-b", branch], { cwd: tmp });
+      const [checkout, checkoutErr] = await this.safeRun(["git", "checkout", "-b", branch], this.cloneTimeout, tmp);
+      const checkoutFail = checkoutErr ?? (checkout && checkout.code !== 0 ? redactSecrets(checkout.stderr || checkout.stdout) : null);
+      if (checkoutFail !== null) {
+        const err = checkoutFail.slice(0, 300);
+        this.log(`[${title}] git checkout failed: ${err}`, "ERROR"); await this.audit("❌", "checkout_failed", repository, title, err);
+        return { status: "checkout_failed", error: err };
+      }
       this.log(`[${title}] Warming up opencode...`);
       const [, warmErr] = await this.safeRun(["opencode", "run", "--model", model, "ping"], this.warmupTimeout, tmp);
       if (warmErr) this.log(`[${title}] warmup skipped: ${warmErr}`, "WARNING");
@@ -99,7 +106,7 @@ export class OpencodeRunner {
         else if (res && res.code === 0) { runResult = res; usedModel = current; break; }
         else { lastError = redactSecrets(res?.stderr || res?.stdout || `opencode returned exit code ${res?.code}`).slice(0, 300); lastStatus = "opencode_failed"; this.log(`[${title}] opencode failed (rc=${res?.code}): ${lastError}`, "WARNING"); }
       }
-      if (!runResult) { await this.audit("❌", lastStatus, repository, title, lastError.slice(0, 300)); return { status: lastStatus, stderr: lastError.slice(0, 300), model: usedModel }; }
+      if (!runResult) { const e = lastError.slice(0, 300); await this.audit("❌", lastStatus, repository, title, e); return { status: lastStatus, error: e, stderr: e, model: usedModel }; }
       await run(["git", "add", "-A"], { cwd: tmp });
       const staged = await run(["git", "status", "--porcelain"], { cwd: tmp });
       if (staged.code === 0 && !staged.stdout.trim()) { this.log(`[${title}] opencode made no changes.`); await this.audit("ℹ️", "no_changes", repository, title); return { status: "no_changes" }; }
@@ -108,7 +115,7 @@ export class OpencodeRunner {
         const detail = findings.slice(0, 8).map((h) => `${h.file}:${h.line} -> ${h.rule_id}`).join("; ");
         this.log(`[${title}] Push blocked: secret found in generated content: ${detail}`, "ERROR");
         await this.audit("⛔", "push_blocked_secret", repository, title, detail);
-        return { status: "push_blocked_secret", findings: detail };
+        return { status: "push_blocked_secret", error: `secret found: ${detail}`, findings: detail };
       }
       const commit = await run(["git", "commit", "-m", semanticMessage("feat", agentName, title, `Applied by github-assistance agent \`${agentName}\` via opencode (${usedModel}).`)], { cwd: tmp });
       if (commit.code !== 0) {
@@ -120,10 +127,17 @@ export class OpencodeRunner {
       const pushFail = pushErr ?? (push && push.code !== 0 ? redactSecrets(push.stderr) : null);
       if (pushFail !== null) { this.log(`[${title}] git push failed: ${pushFail}`, "ERROR"); await this.audit("❌", "push_failed", repository, title, pushFail.slice(0, 300)); return { status: "push_failed", error: pushFail.slice(0, 300) }; }
     } finally { rmSync(tmp, { recursive: true, force: true }); }
-    const prUrl = await this.openPullRequest(repository, branch, title, (runResult as RunResult | null)?.stdout ?? "", agentName, usedModel, prOptions);
-    this.log(`[${title}] PR opened: ${prUrl}`);
-    await this.audit("✅", "pr_aberto", repository, title, prUrl);
-    return { status: "success", branch, pr_url: prUrl, model: usedModel, agent: agentName };
+    try {
+      const prUrl = await this.openPullRequest(repository, branch, title, (runResult as RunResult | null)?.stdout ?? "", agentName, usedModel, prOptions);
+      this.log(`[${title}] PR opened: ${prUrl}`);
+      await this.audit("✅", "pr_aberto", repository, title, prUrl);
+      return { status: "success", branch, pr_url: prUrl, model: usedModel, agent: agentName };
+    } catch (e: any) {
+      const err = redactSecrets(String(e?.message ?? e)).slice(0, 300);
+      this.log(`[${title}] openPullRequest failed: ${err}`, "ERROR");
+      await this.audit("❌", "pr_failed", repository, title, err);
+      return { status: "pr_failed", error: err, branch, model: usedModel, agent: agentName };
+    }
   }
 
   async openPullRequest(repository: string, branch: string, title: string, output: string, agentName = "agent", model = "opencode", prOptions: PrOptions = DEFAULT_PR_OPTIONS): Promise<string> {

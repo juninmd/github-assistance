@@ -113,8 +113,12 @@ export class PRAssistantAgent extends BaseAgent {
   }
   async getPrsToProcess(): Promise<PR[]> {
     if (this.prRef) {
-      try { const i = this.prRef.lastIndexOf("#"); return [await this.githubClient.getPull(this.prRef.slice(0, i), parseInt(this.prRef.slice(i + 1), 10))]; }
-      catch (e) { this.log(`Could not resolve PR ref ${this.prRef}: ${e}`, "ERROR"); return []; }
+      try {
+        const i = this.prRef.lastIndexOf("#");
+        const num = parseInt(this.prRef.slice(i + 1), 10);
+        if (i <= 0 || !Number.isInteger(num) || num <= 0) throw new Error(`invalid PR ref: ${this.prRef}`);
+        return [await this.githubClient.getPull(this.prRef.slice(0, i), num)];
+      } catch (e) { this.log(`Could not resolve PR ref ${this.prRef}: ${e}`, "ERROR"); return []; }
     }
     const issues = await this.githubClient.searchPrs(`is:open is:pr archived:false user:${this.targetOwner}`);
     const resolved = await mapLimit(issues, 8, async (issue) => {

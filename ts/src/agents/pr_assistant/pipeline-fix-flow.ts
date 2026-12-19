@@ -4,6 +4,7 @@ import { commitsBehind } from "./branch-staleness.ts";
 import { getPipelineErrorLogs } from "./logs.ts";
 import { checkPipelineStatus } from "./pipeline.ts";
 import { hasLabel } from "../core/pr-options.ts";
+import { buildOriginMetadata } from "../core/utils.ts";
 import { MANUAL_PIPELINE_LABEL, buildMarker, fixPipelineAutonomously, maxAttempts, pipelineFixEnabled, previousAttemptFailures, readAttemptState } from "./pipeline-fixer.ts";
 
 type Log = (m: string, level?: string) => void;
@@ -11,7 +12,7 @@ type Log = (m: string, level?: string) => void;
 async function commentAttempt(pr: PR, gh: GithubClient, log: Log, msg: string, attempt: number, mx: number, sha: string, success: boolean) {
   const author = pr.user?.login ?? "contributor";
   const outcome = success ? "apliquei uma correção automática no pipeline" : "tentei corrigir o pipeline, mas a tentativa falhou";
-  const body = `**Tentativa ${attempt}/${mx} de corrigir o pipeline**\n\nOlá @${author}, ${outcome}.\n\n**Detalhes:** ${msg}\n\n${buildMarker(attempt, sha)}`;
+  const body = `**Tentativa ${attempt}/${mx} de corrigir o pipeline**\n\nOlá @${author}, ${outcome}.\n\n**Detalhes:** ${msg}\n\n${buildMarker(attempt, sha)}\n\n${buildOriginMetadata("pr-assistant", "opencode")}`;
   try { await gh.commentOnPr(pr, body); } catch (e) { log(`Failed to comment pipeline attempt on PR #${pr.number}: ${e}`, "WARNING"); }
 }
 async function markManual(pr: PR, gh: GithubClient, log: Log, reason: string) {
@@ -24,7 +25,8 @@ async function commentBranchUpdate(pr: PR, gh: GithubClient, log: Log, behind: n
   const body = "**Pipeline: branch desatualizado**\n\n" +
     `O PR estava **${behind}** commit(s) atrás de \`${baseRef}\`. O CI valida um merge ` +
     "desatualizado, que pode falhar sem existir erro no código deste PR — nenhuma edição de arquivo resolveria.\n\n" +
-    `**Ação:** atualizei o branch a partir de \`${baseRef}\`. O CI vai rodar de novo.`;
+    `**Ação:** atualizei o branch a partir de \`${baseRef}\`. O CI vai rodar de novo.\n\n` +
+    buildOriginMetadata("pr-assistant", null);
   try { await gh.commentOnPr(pr, body); } catch (e) { log(`Failed to comment branch update on PR #${pr.number}: ${e}`, "WARNING"); }
 }
 async function tryUpdateStaleBranch(pr: PR, gh: GithubClient, log: Log): Promise<boolean> {

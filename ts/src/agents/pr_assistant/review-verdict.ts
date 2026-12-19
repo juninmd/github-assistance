@@ -112,6 +112,6 @@ export function buildReviewComment(v: ReviewVerdict, headSha = "", fingerprint =
   if (v.diagram) parts.splice(3, 0, "### 🗺️ Diagrama", "```mermaid\n" + v.diagram + "\n```");
   if (v.improvements?.length) parts.push("### 💡 Melhorias", v.improvements.map((s) => `- ${s}`).join("\n"));
   if (isCritical(v)) parts.push("### 🚨 Crítico", `Achados de severidade \`error\` bloqueiam o merge (draft + check \`${GATE_NAME}\`) até serem corrigidos por um novo commit.`);
-  parts.push(`**Veredito:** \`${v.verdict}\` · label \`${verdictLabel(v)}\``, blocks(v) ? "*Achados bloqueantes impedem o merge até serem corrigidos.*" : "*Comentário consultivo — não bloqueia o merge.*", footer, "---", buildOriginMetadata("pr_assistant", v.model || "cloud/auto"));
+  parts.push(`**Veredito:** \`${v.verdict}\` · label \`${verdictLabel(v)}\``, blocks(v) ? "*Achados bloqueantes impedem o merge até serem corrigidos.*" : "*Comentário consultivo — não bloqueia o merge.*", footer, buildOriginMetadata("pr_assistant", v.model || "cloud/auto"));
   return parts.filter(Boolean).join("\n\n");
 }

@@ -4,9 +4,9 @@ import { BaseAgent } from "../base-agent.ts";
 import type { AgentOpts } from "../agent-types.ts";
 import { AGENTS_BY_NAME, type StageSpec } from "../catalog.ts";
 import { agentDir } from "./utils.ts";
+import { isFailureResult } from "./failure.ts";
 
 type Result = Record<string, any>;
-const failed = (r: Result) => "error" in r || r.status === "failed";
 const truthy = (v: string | undefined, d: boolean) => (v === undefined || v.trim() === "" ? d : ["1", "true", "yes", "on"].includes(v.trim().toLowerCase()));
 
 export abstract class CompositeAgent extends BaseAgent {
@@ -51,7 +51,8 @@ export abstract class CompositeAgent extends BaseAgent {
   async run(): Promise<Result> {
     if (this.onlyStage) {
       const stage = this.stages.find((s) => s.name === this.onlyStage)!;
-      // Honour the stage toggle; the alias has no earlier results, so stage-dependency checks do not apply.
+      // Honour the stage toggle and AI requirement; the alias has no earlier results, so stage-dependency checks do not apply.
+      if (stage.requiresAi && !this.opts.ai) return { skipped: "ENABLE_AI=false" };
       const off = truthy(stage.toggleEnv ? process.env[stage.toggleEnv] : undefined, true) ? null : `${stage.toggleEnv}=false`;
       return off ? { skipped: off } : this.runStage(stage);
     }
@@ -62,7 +63,7 @@ export abstract class CompositeAgent extends BaseAgent {
       done[stage.name] = await this.runStage(stage);
     }
     const out: Result = { agent: this.name, stages: done, skipped_stages: skipped };
-    const bad = Object.entries(done).filter(([, r]) => failed(r)).map(([n]) => n);
+    const bad = Object.entries(done).filter(([, r]) => isFailureResult(r)).map(([n]) => n);
     if (bad.length) out.error = `stage(s) failed: ${bad.join(", ")}`;
     return out;
   }

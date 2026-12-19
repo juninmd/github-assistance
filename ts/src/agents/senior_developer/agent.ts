@@ -49,7 +49,7 @@ export class SeniorDeveloperAgent extends BaseAgent {
     if (failed) lines.push(`❌ <b>Falhas:</b> <code>${failed}</code>`);
     const prs: [string, string][] = [];
     for (const k of TASK_KEYS) for (const it of r[k] ?? []) if (it.opencode?.task_url) prs.push([it.repository ?? "?", it.opencode.task_url]);
-    if (prs.length) { lines.push("──────────────────────", "🔗 <b>PRs abertas:</b>"); for (const [repo, url] of prs.slice(0, 8)) lines.push(`  └ <a href="${url}">${TelegramNotifier.escapeHtml(repo)}</a>`); }
+    if (prs.length) { lines.push("──────────────────────", "🔗 <b>PRs abertas:</b>"); for (const [repo, url] of prs.slice(0, 8)) lines.push(`  └ <a href="${TelegramNotifier.escapeHtml(url)}">${TelegramNotifier.escapeHtml(repo)}</a>`); }
     await this.telegram.sendMessage(lines.join("\n"), "HTML");
   }
 
@@ -63,7 +63,7 @@ export class SeniorDeveloperAgent extends BaseAgent {
         if (i < repos.length - 1) await sleep(Number(process.env.SENIOR_DEVELOPER_REPO_DELAY_MS ?? 1000));
       } catch (e: any) {
         this.log(`Failed to process ${repo}: ${e?.message ?? e}`, "ERROR"); results.failed.push({ repository: repo, error: String(e?.message ?? e) });
-        await this.telegram.sendMessage(`❌ <b>SENIOR DEVELOPER — ERRO</b>\n──────────────────────\n📦 <b>Repo:</b> <code>${repo}</code>\n<pre>Verifique os logs para detalhes.</pre>`, "HTML");
+        await this.telegram.sendMessage(`❌ <b>SENIOR DEVELOPER — ERRO</b>\n──────────────────────\n📦 <b>Repo:</b> <code>${TelegramNotifier.escapeHtml(repo)}</code>\n<pre>Verifique os logs para detalhes.</pre>`, "HTML");
       }
     }
     return results;

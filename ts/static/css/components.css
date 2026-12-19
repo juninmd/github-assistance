@@ -81,9 +81,12 @@
 .empty { display: grid; justify-items: center; gap: 6px; padding: 40px 16px; text-align: center; color: var(--ink-2); }
 .empty strong { color: var(--ink); font-size: 15px; }
 
-.agent { gap: 10px; }
-.agent-head { display: flex; align-items: center; gap: 10px; }
-.agent-emoji { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--surface-sunken); font-size: 18px; }
+.agent { gap: 10px; min-width: 0; }
+.agent-head { display: flex; align-items: flex-start; gap: 10px; }
+.agent-head > div { min-width: 0; }
+.agent-head .pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; border-radius: 10px; }
+.agent-head .card-tools { flex-shrink: 0; }
+.agent-emoji { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 10px; background: var(--surface-sunken); font-size: 18px; }
 .agent-name { font-family: var(--mono); font-weight: 650; }
 .agent-tags { display: flex; flex-wrap: wrap; gap: 5px; }
 .agent[data-runnable="false"] .agent-emoji { filter: grayscale(1); opacity: 0.6; }

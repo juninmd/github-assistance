@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import type { GithubClient } from "../../github/client.ts";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
 import { callbackAuthorized, TelegramInbox } from "../../notifications/telegram-inbox.ts";
+import { buildOriginMetadata } from "../core/utils.ts";
 import { configuredBotLogin, DEFAULT_BOT_LOGIN } from "../pr_assistant/bot-identity.ts";
 
 type Log = (m: string, level?: string) => void;
@@ -61,7 +62,8 @@ function issueBody(id: string, findings: Finding[]): string {
     `O secret-guard classificou ${findings.length} achado(s) como segredo real (regras: ${rules}). Os arquivos e linhas estão na mensagem privada do Telegram.`, "",
     CONSENT, "",
     "**Para aprovar:** comente `/aprovar` aqui (só o dono do repositório conta) ou toque em **Aprovar** na mensagem do Telegram.",
-    "Sem aprovação nada é reescrito. Rotacione o segredo de qualquer forma: removê-lo do histórico não o invalida."].join("\n");
+    "Sem aprovação nada é reescrito. Rotacione o segredo de qualquer forma: removê-lo do histórico não o invalida.", "",
+    buildOriginMetadata("secret-guard", null)].join("\n");
 }
 const telegramList = (findings: Finding[]) => findings.slice(0, 15).map((f) => `  └ <code>${esc(String(f.file ?? "?"))}</code> linha ${f.line ?? 0} · ${esc(String(f.rule_id ?? f.RuleID ?? "?"))}`).join("\n");
 
@@ -79,7 +81,7 @@ export class ApprovalGate {
     try {
       const issue = (await this.openIssues(repo)).find((i) => (i.body ?? "").includes(marker(id)));
       if (this.telegramApproved.has(id)) {
-        if (issue) await this.gh.post(`/repos/${repo}/issues/${issue.number}/comments`, { body: `${telegramMarker(id)}\n✅ Aprovado pelo dono via Telegram.` }).catch(() => {});
+        if (issue) await this.gh.post(`/repos/${repo}/issues/${issue.number}/comments`, { body: `${telegramMarker(id)}\n✅ Aprovado pelo dono via Telegram.\n\n${buildOriginMetadata("secret-guard", null)}` }).catch(() => {});
         return { approved: true, via: "telegram", issue: issue?.number ?? null };
       }
       if (!issue) return { approved: false, via: null, issue: null };
@@ -113,7 +115,7 @@ export class ApprovalGate {
 
   async close(repo: string, issue: number, note: string): Promise<void> {
     try {
-      await this.gh.post(`/repos/${repo}/issues/${issue}/comments`, { body: note });
+      await this.gh.post(`/repos/${repo}/issues/${issue}/comments`, { body: `${note}\n\n${buildOriginMetadata("secret-guard", null)}` });
       await this.gh.patch(`/repos/${repo}/issues/${issue}`, { state: "closed", state_reason: "completed" });
     } catch (e: any) { this.log(`Could not close approval issue #${issue} in ${repo}: ${e?.message ?? e}`, "WARNING"); }
   }

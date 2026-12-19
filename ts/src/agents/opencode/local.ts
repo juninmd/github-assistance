@@ -40,7 +40,7 @@ export async function runOpencodeTask(o: { githubClient: GithubClient; repositor
   } catch (e: any) { log(`open-PR check failed for ${repository}: ${e?.message ?? e}`, "WARNING"); return result("failed", repository, { error: "open-PR check failed" }); }
   await ensureContract(log);
   const tmp = mkdtempSync(join(tmpdir(), "oc-"));
-  let usedModel = "";
+  let usedModel = "", ocOutput = "";
   try {
     const dir = join(tmp, "repo");
     await git(["git", ...authConfigArgs(token), "clone", "--depth=1", githubCloneUrl(repository), dir], tmp);
@@ -57,7 +57,7 @@ export async function runOpencodeTask(o: { githubClient: GithubClient; repositor
       log(`Running opencode (${attempt + 1}/${maxAttempts}; model: ${usedModel})`, "INFO");
       oc = await run([opencodeCmd(), "run", "--model", usedModel, instructions], { cwd: dir, env, timeoutMs: OPENCODE_TIMEOUT_MS });
       if (oc.timedOut) throw Object.assign(new Error("timeout"), { timedOut: true });
-      if (oc.code === 0) break;
+      if (oc.code === 0) { ocOutput = redact(oc.stdout); break; }
       log(`opencode failed with ${usedModel}: ${redact(oc.stderr).slice(0, 200)}`, "WARNING");
     }
     if (!oc || oc.code !== 0) { log(`opencode failed for ${repository}: ${redact(oc?.stderr ?? "unknown").slice(0, 300)}`, "WARNING"); return result("opencode_failed", repository, { error: "opencode run failed" }); }
@@ -69,7 +69,7 @@ export async function runOpencodeTask(o: { githubClient: GithubClient; repositor
     if (findings.length) {
       const detail = findings.slice(0, 8).map((h) => `${h.file}:${h.line} -> ${h.rule_id}`).join("; ");
       log(`Push blocked for ${repository}: secret found: ${detail}`, "ERROR");
-      return result("push_blocked_secret", repository, { findings: detail });
+      return result("push_blocked_secret", repository, { error: `secret found: ${detail}`, findings: detail });
     }
     await git(["git", "-c", "core.hooksPath=/dev/null", "commit", "-m", semanticMessage("chore", "opencode", title)], dir);
     await git(["git", "-c", "core.hooksPath=/dev/null", ...authConfigArgs(token), "push", "origin", branch], dir);
@@ -81,7 +81,7 @@ export async function runOpencodeTask(o: { githubClient: GithubClient; repositor
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 
   try {
-    const pr = await createAgentPull(githubClient, repository, { title, body: buildPrBody(agentName, title, instructions, usedModel), head: branch, base: baseBranch }, o.prOptions ?? DEFAULT_PR_OPTIONS, log);
+    const pr = await createAgentPull(githubClient, repository, { title, body: buildPrBody(agentName, title, ocOutput, usedModel), head: branch, base: baseBranch }, o.prOptions ?? DEFAULT_PR_OPTIONS, log);
     await assignOwner(githubClient, pr, undefined, log);
     await requestReviewOwner(githubClient, pr, undefined, log);
     log(`Opened PR #${pr.number} for ${repository} via opencode`, "INFO");

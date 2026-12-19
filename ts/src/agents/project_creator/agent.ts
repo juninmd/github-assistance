@@ -50,7 +50,12 @@ export class ProjectCreatorAgent extends BaseAgent {
       const url = `https://github.com/${full}`;
       await this.notifyCreated(full, projectIdea, url);
       return { status: "task_created", repository: full, idea: projectIdea, pr_url: task.task_url ?? null, repo_url: url, roadmap_issues: roadmapIssues };
-    } catch (e: any) { this.log(`Project Creator failed: ${e?.message ?? e}`, "ERROR"); await this.notifyFailed(String(e?.message ?? e)); return { status: "failed" }; }
+    } catch (e: any) {
+      const msg = String(e?.message ?? e).slice(0, 300);
+      this.log(`Project Creator failed: ${msg}`, "ERROR");
+      await this.notifyFailed(msg);
+      return { status: "failed", error: msg };
+    }
   }
 
   private async safeSend(text: string, label: string, replyMarkup?: object) {

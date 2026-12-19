@@ -71,8 +71,8 @@ export async function handlePipelineAndSkip(a: PRAssistantAgent, pr: PR, results
   status ||= await checkPipelineStatus(a.githubClient, pr);
   const state = status.state, repo = pr.base.repo.full_name;
   if (state === "failure" || state === "error") {
-    // Try to fix the pipeline at least once before just warning the author. No lease label when fixing is off.
-    const fixed = pipelineFixEnabled() ? await withPrLock(a.githubClient, pr, () => attemptPipelineFix(pr, a.githubClient, a.log)) : false;
+    // Try to fix the pipeline at least once before just warning the author. No lease label when fixing is off or simulating.
+    const fixed = !a.simulationMode && pipelineFixEnabled() ? await withPrLock(a.githubClient, pr, () => attemptPipelineFix(pr, a.githubClient, a.log)) : false;
     if (fixed === null) { a.recordSkip(results, pr.number, pr.title, repo, "pr_busy"); return true; }
     if (fixed) { a.recordSkip(results, pr.number, pr.title, repo, "pipeline_fix_attempted"); return true; }
     await warnPipelineFailure(a, pr, status, results, comments);

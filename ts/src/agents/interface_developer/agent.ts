@@ -64,7 +64,7 @@ export class InterfaceDeveloperAgent extends BaseAgent {
 
   async analyzeUiNeeds(repository: string): Promise<{ has_ui_work: boolean; improvements: string[] }> {
     const info = await this.getRepositoryInfo(repository);
-    if (!info) return { has_ui_work: false, improvements: [] };
+    if (!info || !FRONTEND.includes(info.language)) return { has_ui_work: false, improvements: [] };
     const issues = await this.githubClient.getOpenIssues(repository, 30);
     const ui = issues.filter((i) => UI_KEYWORD_RE.test(`${i.title}\n${i.body ?? ""}`));
     // Issue titles are untrusted: quote them as data (single line, bounded) before they reach an agent prompt.
@@ -72,7 +72,7 @@ export class InterfaceDeveloperAgent extends BaseAgent {
     // Only a confirmed 404 means missing; on other API errors skip this suggestion rather than file a false one.
     const hasDesign = await this.githubClient.pathExists(repository, "DESIGN.md").catch(() => true);
     if (!hasDesign) improvements.push("Create DESIGN.md with design system documentation");
-    return { has_ui_work: FRONTEND.includes(info.language) && improvements.length > 0, improvements };
+    return { has_ui_work: improvements.length > 0, improvements };
   }
 
   async createUiImprovementIssue(repository: string, a: { improvements: string[] }): Promise<{ repository: string; issue_number: number; issue_url: string } | null> {

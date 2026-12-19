@@ -10,9 +10,17 @@ const envInt = (n: string, d: number) => { const v = parseInt(process.env[n] || 
 
 export class ReadmeCuratorAgent extends BaseAgent {
   private dates = new Map<string, number>();
+  private readmeCache = new Map<string, any>();
   constructor(o: AgentOpts) { super("readme_curator", { ...o, enforceRepositoryAllowlist: false }); }
   get persona() { return this.getInstructionsSection("## Persona"); }
   get mission() { return this.getInstructionsSection("## Mission"); }
+
+  private async fetchReadme(name: string): Promise<any> {
+    if (this.readmeCache.has(name)) return this.readmeCache.get(name);
+    const r = await this.githubClient.getReadme(name);
+    this.readmeCache.set(name, r);
+    return r;
+  }
 
   async run() {
     await this.checkRateLimit();
@@ -39,7 +47,7 @@ export class ReadmeCuratorAgent extends BaseAgent {
     this.log(`Checking README quality for ${name}`);
     let needs: boolean, reason: string;
     try {
-      const readme = await this.githubClient.getReadme(name);
+      const readme = await this.fetchReadme(name);
       if (!readme) { needs = true; reason = "missing"; }
       else { [needs, reason] = this.needsImprovement(readme.content); if (!needs) [needs, reason] = await this.isStale(repo); }
     } catch (e: any) { this.log(`Error checking README in ${name}: ${e?.message ?? e}`, "ERROR"); results.failed.push({ repository: name, error: String(e?.message ?? e) }); return; }
@@ -74,7 +82,7 @@ export class ReadmeCuratorAgent extends BaseAgent {
     if (repo.archived || repo.fork) return Infinity;
     let last: number;
     try {
-      const readme = await this.githubClient.getReadme(name);
+      const readme = await this.fetchReadme(name);
       if (!readme) last = -Infinity;
       else { const [c] = await this.githubClient.getPathCommits(name, readme.path, 1); last = c ? Date.parse(c.commit.committer.date) : -Infinity; }
     } catch (e: any) { this.log(`Could not read README history for ${name}: ${e?.message ?? e}`, "WARNING"); last = Infinity; }
@@ -89,7 +97,7 @@ export class ReadmeCuratorAgent extends BaseAgent {
 
   private async sendSummary(r: { processed: any[]; skipped: any[]; failed: any[] }) {
     const esc = TelegramNotifier.escapeHtml;
-    const lines = ["📚 <b>README CURATOR AGENT</b>", "──────────────────────", `✅ <b>Atualizados (PRs abertos):</b> <code>${r.processed.length}</code>`, `skip <b>Pulados:</b> <code>${r.skipped.length}</code>  ❌ <b>Falhas:</b> <code>${r.failed.length}</code>`];
+    const lines = ["📚 <b>README CURATOR AGENT</b>", "──────────────────────", `✅ <b>Atualizados (PRs abertos):</b> <code>${r.processed.length}</code>`, `⏭️ <b>Pulados:</b> <code>${r.skipped.length}</code>  ❌ <b>Falhas:</b> <code>${r.failed.length}</code>`];
     for (const it of r.processed.slice(0, 5)) lines.push(it.pr_url ? `  └ <a href="${esc(it.pr_url)}">${esc(it.repository)}</a> (${esc(it.reason ?? "unknown")})` : `  └ <code>${esc(it.repository)}</code> (${esc(it.reason ?? "unknown")})`);
     await this.telegram.sendMessage(lines.join("\n"), "HTML");
   }

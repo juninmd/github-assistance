@@ -53,6 +53,7 @@ export class PRSLAAgent extends BaseAgent {
     const lines = ["⏱️ <b>PR SLA AGENT</b>", `📅 <code>${esc(new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC")}</code>`, `👤 <b>Owner:</b> <code>${esc(this.targetOwner)}</code>`, "──────────────────────",
       `🕒 <b>PRs sem atualização (&gt;24h):</b> <code>${stale.length}</code>`, `💬 <b>Nudges enviados:</b> <code>${nudged.length}</code>`];
     for (const it of stale.slice(0, 20)) lines.push(`${Number(it.hours_without_update) >= 72 ? "🔴" : "🟡"} <a href="${esc(it.url)}">${esc(it.repo)} #${it.number}</a> — <b>${esc(it.hours_without_update)}h</b> — <i>${esc(it.title)}</i>`);
+    if (stale.length > 20) lines.push(`<i>… e mais ${stale.length - 20} PR(s) parada(s).</i>`);
     await this.telegram.sendMessage(lines.join("\n"), "HTML");
   }
 }

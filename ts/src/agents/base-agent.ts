@@ -34,9 +34,14 @@ export abstract class BaseAgent {
   }
   abstract run(): Promise<Record<string, any>>;
 
-  log = (message: string, level = "INFO"): void => { (this.logger as any)[level.toLowerCase() === "warn" ? "warning" : level.toLowerCase()]?.(message); };
+  log = (message: string, level = "INFO"): void => {
+    const key = level.toLowerCase();
+    const method = key === "warn" ? "warning" : key;
+    const fn = this.logger[method as keyof StructuredLogger];
+    if (typeof fn === "function") (fn as (msg: string) => void).call(this.logger, message);
+  };
 
-  loadInstructions(): string { return (this.instructionsCache ||= utils.loadInstructions(this.name, this.log)); }
+  loadInstructions(): string { return (this.instructionsCache ??= utils.loadInstructions(this.name, this.log)); }
   loadTaskInstructions(template = "task-instructions.md", vars?: Record<string, unknown>) { return utils.loadTaskInstructions(this.name, template, vars, this.log); }
   getInstructionsSection(header: string) { return utils.getInstructionsSection(this.loadInstructions(), header); }
   getAllowedRepositories() { return this.repoMgr.getAllowedRepositories(this.enforceRepositoryAllowlist); }
