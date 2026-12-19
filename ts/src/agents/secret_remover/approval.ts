@@ -96,6 +96,10 @@ export class ApprovalGate {
   /** Open (once per finding set) the approval issue and send the Telegram button. Older requests are superseded.
    *  Without an issue (issues disabled, API error) the button is still sent on every run, so a real secret is never silent. */
   async request(repo: string, id: string, findings: Finding[]): Promise<{ issue: number | null; created: boolean }> {
+    if (["1", "true", "yes", "on"].includes((process.env.SIMULATION_MODE ?? "").trim().toLowerCase())) {
+      this.log(`[SIMULATION] would open an approval issue and send the Telegram button for ${repo}`, "INFO");
+      return { issue: null, created: false };
+    }
     let issue: { number: number; html_url: string } | null = null;
     try {
       const open = await this.openIssues(repo), existing = open.find((i) => (i.body ?? "").includes(marker(id)));

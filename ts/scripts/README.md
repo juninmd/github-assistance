@@ -1,34 +1,29 @@
 # Scripts
 
-This directory contains utility scripts for development and maintenance.
+Utility scripts for development and maintenance, run from the repository root or `ts/`.
 
-## lint.sh
+## Quality gates
 
-Runs code quality checks (linting and type checking).
+- `bun run typecheck` (run from `ts/`): TypeScript strict checking via `tsc --noEmit`.
+- `bun test` (run from `ts/`): Bun test suite.
+- `bun ts/scripts/check-no-cron.ts --repo-dir .`: rejects scheduled GitHub Actions workflows.
 
-**Usage:**
-```bash
-./scripts/lint.sh
-```
+## `benchmark.ts`
 
-**What it does:**
-1. Runs `ruff` linter on `src/` and `tests/` directories
-2. Runs `pyright` type checker on the entire codebase
-
-**Requirements:**
-- Project dependencies must be installed (`uv sync --dev`)
-
-**CI Integration:**
-This script runs the same checks as the CI workflow, so running it locally before committing can help catch issues early.
-
-## `benchmark.py`
-
-Micro-benchmarks for the durable queue, the webhook API and CLI cold start.
+Micro-benchmarks for the durable queue, the webhook API and cold start.
 `--out file.json` measures the current checkout; `--compare base.json head.json`
-prints a markdown table. Method and latest results: [docs/BENCHMARK.md](../docs/BENCHMARK.md).
+prints a markdown table. Method and latest results: [docs/BENCHMARK.md](../../docs/BENCHMARK.md).
 
-## `seed_demo_queue.py`
+## `seed-demo-queue.ts`
 
 Creates a throwaway SQLite queue with deterministic demo data to explore the
 dashboard locally (`--db /tmp/demo/webhooks.db`). Refuses to run on a database
 that already has jobs.
+
+## Other scripts
+
+- `review-dry-run.ts` — inspect review decisions without writing externally.
+- `dependency-dry-run.ts` — detect dependency ecosystems without creating PRs.
+- `readme-score.ts` — score README files against the rubric.
+- `fetch-top-repos.ts`, `repo-listing.ts` — portfolio discovery helpers.
+- `generate-missing-docs.ts`, `missing-docs.ts` — documentation gap reports.

@@ -10,6 +10,18 @@ export function newCorrelationId(): string {
   currentCid = randomUUID().replace(/-/g, "").slice(0, 8);
   return currentCid;
 }
+/** Run `fn` with an isolated correlation id (safe across concurrent runs). */
+export function withCorrelationId<T>(fn: () => T): T;
+export function withCorrelationId<T>(cid: string, fn: () => T): T;
+export function withCorrelationId<T>(cidOrFn: string | (() => T), fn?: () => T): T {
+  if (typeof cidOrFn === "function") { const cid = newCorrelationId(); return storage.run({ cid }, cidOrFn); }
+  return storage.run({ cid: cidOrFn }, fn!);
+}
+/** Generate a fresh correlation id and run `fn` inside its async scope. */
+export function withNewCorrelation<T>(fn: (cid: string) => T): T {
+  const cid = newCorrelationId();
+  return storage.run({ cid }, () => fn(cid));
+}
 export function getCorrelationId(): string {
   return storage.getStore()?.cid ?? currentCid;
 }
@@ -27,7 +39,7 @@ export class StructuredLogger {
     const parts = [`[${now}]`, `[${level}]`, `[${this.name}]`];
     const cid = getCorrelationId();
     if (cid) parts.push(`[cid:${cid}]`);
-    parts.push(msg);
+    parts.push(redactSecrets(msg));
     if (extra && Object.keys(extra).length) {
       parts.push("| " + Object.entries(extra).map(([k, v]) => `${k}=${redactSecrets(JSON.stringify(v))}`).join(" "));
     }

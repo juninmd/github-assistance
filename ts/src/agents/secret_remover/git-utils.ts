@@ -3,12 +3,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { run, runChecked } from "../../utils/proc.ts";
-import { authConfigArgs } from "../../utils/secure-git.ts";
+import { authConfigArgs, disableHooks, gitGuardEnv } from "../../utils/secure-git.ts";
 import { assignOwner, buildPrBody, requestReviewOwner } from "../core/utils.ts";
 import type { GithubClient } from "../../github/client.ts";
 
 type Log = (m: string, level?: string) => void;
-const git = (args: string[], cwd: string, timeoutMs?: number) => runChecked(["git", ...args], { cwd, timeoutMs });
+const git = (args: string[], cwd: string, timeoutMs?: number) => runChecked(disableHooks(["git", ...args]), { cwd, timeoutMs, env: gitGuardEnv() });
 
 const repoSlug = (repo: string) => repo.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "");
 
@@ -18,7 +18,7 @@ export function buildSecurityBranch(repo: string, now = new Date()): string {
 }
 
 export async function getRemoteUrl(cloneDir: string): Promise<string> {
-  try { const r = await run(["git", "remote", "get-url", "origin"], { cwd: cloneDir, timeoutMs: 10_000 }); return r.code === 0 ? r.stdout.trim() : ""; } catch { return ""; }
+  try { const r = await run(disableHooks(["git", "remote", "get-url", "origin"]), { cwd: cloneDir, timeoutMs: 10_000, env: gitGuardEnv() }); return r.code === 0 ? r.stdout.trim() : ""; } catch { return ""; }
 }
 
 // gitleaks reads allowlist paths as regexes; a literal file name must be escaped to match itself.
@@ -73,7 +73,9 @@ export function buildAllowlistToml(existing: string, findings: Record<string, an
   return (existing.trimEnd() + "\n\n" + blocks.join("\n\n")).trim() + "\n";
 }
 
+const simEnabled = () => ["1", "true", "yes", "on"].includes((process.env.SIMULATION_MODE ?? "").trim().toLowerCase());
 export async function applyAllowlistLocally(gh: GithubClient, repo: string, findings: Record<string, any>[], cloneDir: string, token: string, log: Log, defaultBranch = "main"): Promise<boolean> {
+  if (simEnabled()) { log(`[SIMULATION] would open an allowlist PR for ${repo} (${findings.length} finding(s))`, "INFO"); return false; }
   const toml = join(cloneDir, ".gitleaks.toml");
   const ignorePath = join(cloneDir, ".gitleaksignore");
   const existingToml = existsSync(toml) ? readFileSync(toml, "utf8") : "";
@@ -132,9 +134,9 @@ export async function fetchAllBranchesLocally(cloneDir: string): Promise<void> {
 
 /** Compara refs locais (heads/tags) com o remoto via ls-remote; false se qualquer SHA divergir ou a consulta falhar (#182). */
 export async function verifyPushedRefs(cloneDir: string, token?: string): Promise<boolean> {
-  const localRes = await run(["git", "for-each-ref", "--format=%(objectname)%09%(refname)", "refs/heads", "refs/tags"], { cwd: cloneDir, timeoutMs: 30_000 });
+  const localRes = await run(disableHooks(["git", "for-each-ref", "--format=%(objectname)%09%(refname)", "refs/heads", "refs/tags"]), { cwd: cloneDir, timeoutMs: 30_000, env: gitGuardEnv() });
   if (localRes.code !== 0) return false;
-  const remoteRes = await run(["git", ...authConfigArgs(token), "ls-remote", "origin", "refs/heads/*", "refs/tags/*"], { cwd: cloneDir, timeoutMs: 120_000 });
+  const remoteRes = await run(disableHooks(["git", ...authConfigArgs(token), "ls-remote", "origin", "refs/heads/*", "refs/tags/*"]), { cwd: cloneDir, timeoutMs: 120_000, env: gitGuardEnv() });
   if (remoteRes.code !== 0) return false;
   const remoteRefs = new Map<string, string>();
   for (const line of remoteRes.stdout.split(/\r?\n/)) {
@@ -151,6 +153,7 @@ export async function verifyPushedRefs(cloneDir: string, token?: string): Promis
 export async function removeSecretFromHistory(repo: string, finding: Record<string, any>, cloneDir: string, log: Log, token?: string): Promise<boolean> {
   const file = finding.file ?? "";
   if (!file) { log(`Cannot remove secret: missing file path for ${repo}`, "ERROR"); return false; }
+  if (simEnabled()) { log(`[SIMULATION] would rewrite history and force-push to remove ${repo}/${file}`, "INFO"); return false; }
   const remote = await getRemoteUrl(cloneDir);
   if (!remote) { log(`Cannot remove secret: no remote URL for ${repo}`, "ERROR"); return false; }
   try {
@@ -161,11 +164,11 @@ export async function removeSecretFromHistory(repo: string, finding: Record<stri
     const bundlePath = join(backupDir, `${repoSlug(repo)}-${new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14)}.bundle`);
     await git(["bundle", "create", bundlePath, "--all"], cloneDir, 120_000);
     log(`Backup bundle created before history rewrite: ${bundlePath}`);
-    const r = await run(["git-filter-repo", "--path", file, "--invert-paths", "--force"], { cwd: cloneDir, timeoutMs: 300_000 });
+    const r = await run(["git-filter-repo", "--path", file, "--invert-paths", "--force"], { cwd: cloneDir, timeoutMs: 300_000, env: gitGuardEnv() });
     if (r.timedOut) { log(`Timeout removing secret from ${repo}/${file}`, "ERROR"); return false; }
     if (r.code !== 0) { log(`git-filter-repo failed for ${repo}/${file}`, "ERROR"); return false; }
     if (process.env.SECRET_REMOVER_DRY_RUN === "true") {
-      const count = await run(["git", "rev-list", "--count", "HEAD"], { cwd: cloneDir, timeoutMs: 30_000 });
+      const count = await run(disableHooks(["git", "rev-list", "--count", "HEAD"]), { cwd: cloneDir, timeoutMs: 30_000, env: gitGuardEnv() });
       log(`SECRET_REMOVER_DRY_RUN: rewrite is local only for ${repo}/${file} (${count.stdout.trim()} commits); nothing pushed`, "WARNING");
       return false;
     }

@@ -7,6 +7,7 @@ import { runReview, verifyPendingFix } from "../src/agents/pr_assistant/review-f
 import { resetModelCache } from "../src/agents/pr_assistant/review-models.ts";
 import { clonePrHead, cleanupStaleReviewDirs, litellmBase, localDiff, resetTrace, lastTrace, reviewEnv, reviewModel, reviewTimeout, runOpencode } from "../src/agents/pr_assistant/review-workspace.ts";
 import { REQUEST_CHANGES } from "../src/agents/pr_assistant/review-verdict.ts";
+import { DEFAULT_LITELLM_API_BASE } from "../src/config/settings.ts";
 import { fakeExecutable, installFakeWhich, prependPath, resetFakeWhich, tmp } from "./helpers.ts";
 import { existsSync, readFileSync, utimesSync } from "node:fs";
 
@@ -141,6 +142,21 @@ test.skipIf(WIN32)("verifyPendingFix: approved / rejected / unavailable honours 
 });
 
 // --- workspace -----------------------------------------------------------
+test("workspace: litellmBase falls back to the default on empty or invalid values", () => {
+  process.env.LITELLM_API_BASE = "";
+  expect(litellmBase()).toBe(DEFAULT_LITELLM_API_BASE);
+  delete process.env.LITELLM_API_BASE;
+  expect(litellmBase()).toBe(DEFAULT_LITELLM_API_BASE);
+  for (const bad of ["   ", '""', "/"]) {
+    process.env.LITELLM_API_BASE = bad;
+    expect(litellmBase()).toBe(DEFAULT_LITELLM_API_BASE);
+  }
+  process.env.LITELLM_API_BASE = "http://x:4000";
+  expect(litellmBase()).toBe("http://x:4000/v1");
+  process.env.LITELLM_API_BASE = "http://x:4000/v1/";
+  expect(litellmBase()).toBe("http://x:4000/v1");
+});
+
 test("workspace: stale cleanup, base normalisation, defaults, config, diff truncation, clone failure", async () => {
   const root = tmp(); mkdirSync(join(root, "pr-review-old")); mkdirSync(join(root, "pr-review-new"));
   utimesSync(join(root, "pr-review-old"), 0, 0);

@@ -25,13 +25,17 @@ export class SecretRemoverAgent extends BaseAgent {
     const approvers = (process.env.TELEGRAM_APPROVER_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     this.telegramApprovals = o.telegramApprovals ?? new TelegramApprovals(this.telegram.botToken, this.telegram.chatId, approvers, this.log);
     const gate = new ApprovalGate(this.githubClient, this.telegram, this.targetOwner, this.approved, this.log);
-    this.processor = new FindingProcessor(o.aiClient ?? makeAi(ai).client, this.telegram, this.githubClient, this.log, o.approvalGate === undefined ? gate : o.approvalGate);
+    this.processor = new FindingProcessor(o.aiClient ?? makeAi(ai).client, this.telegram, this.githubClient, this.log, o.approvalGate === undefined ? gate : o.approvalGate, undefined, this.simulationMode);
   }
   get persona() { return this.getInstructionsSection("## Persona"); }
   get mission() { return this.getInstructionsSection("## Mission"); }
 
   async run() {
     this.log("Starting Secret Remover workflow");
+    if (this.simulationMode) {
+      this.log("[SIMULATION] would run the Secret Remover workflow without polling approvals, rewriting history, opening allowlist PRs or notifying", "INFO");
+      return { total_repos_processed: 0, actions_taken: [], errors: [], simulation: true, timestamp: new Date().toISOString() };
+    }
     const latest = this.scanResults ?? findLatestResults(this.log, RESULTS_GLOB);
     if (!latest) {
       const msg = "No security scanner results found in results/.";

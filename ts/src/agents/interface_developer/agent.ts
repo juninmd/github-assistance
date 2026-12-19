@@ -35,6 +35,10 @@ export class InterfaceDeveloperAgent extends BaseAgent {
         const a = await this.analyzeUiNeeds(repo);
         if (!a.has_ui_work) { this.log(`No UI work needed for ${repo}`); continue; }
         if ((await this.githubClient.getOpenIssues(repo, 100)).some((i) => i.title === ISSUE_TITLE)) { this.log(`UI issue already open for ${repo}, skipping`); continue; }
+        if (this.simulationMode) {
+          this.log(`[SIMULATION] would create UI issue and open PR for ${repo}`, "INFO");
+          results.ui_issues_created.push({ repository: repo, issue_url: null, improvements: a.improvements, simulation: true }); continue;
+        }
         const issue = await this.createUiImprovementIssue(repo, a);
         if (!issue) { results.failed.push({ repository: repo, error: "issue creation failed" }); continue; }
         const entry: Record<string, any> = { repository: repo, issue_url: issue?.issue_url ?? null, improvements: a.improvements };
@@ -76,6 +80,7 @@ export class InterfaceDeveloperAgent extends BaseAgent {
   }
 
   async createUiImprovementIssue(repository: string, a: { improvements: string[] }): Promise<{ repository: string; issue_number: number; issue_url: string } | null> {
+    if (this.simulationMode) { this.log(`[SIMULATION] would create UI issue in ${repository}`, "INFO"); return null; }
     const text = a.improvements.map((i) => `- ${i}`).join("\n");
     const fallback = `## Objective\nImprove the UI/UX per the points below.\n\n${text}`;
     let body = fallback;

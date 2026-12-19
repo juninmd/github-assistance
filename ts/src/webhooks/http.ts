@@ -5,7 +5,7 @@ export const err = (status: number, detail: string, headers: Record<string, stri
 
 export function intParam(u: URL, name: string, d: number, min: number, max: number): number | null {
   const raw = u.searchParams.get(name);
-  if (raw === null) return d;
+  if (raw === null || raw.trim() === "") return d;
   const n = Number(raw);
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
 }

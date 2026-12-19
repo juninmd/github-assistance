@@ -16,7 +16,8 @@ export class BranchCleanerAgent extends BaseAgent {
   async run() {
     const repos = await this.getAllowedRepositories();
     const results = { processed_repos: 0, deleted_branches: [] as string[], failed_branches: [] as string[], skipped_repos: [] as string[] };
-    const dryRun = enabled("BRANCH_CLEANER_DRY_RUN", false) || enabled("SIMULATION_MODE", false);
+    const sim = this.simulationMode || enabled("SIMULATION_MODE", false);
+    const dryRun = enabled("BRANCH_CLEANER_DRY_RUN", false) || sim;
     const deletions = new BranchDeletions(), restorable: { id: string; repo: string; branch: string }[] = [];
     this.log(`Starting branch cleaning for ${repos.length} repositories...`);
     try {
@@ -42,7 +43,7 @@ export class BranchCleanerAgent extends BaseAgent {
               const cmp = await this.githubClient.compare(name, def, b.name);
               const isBehind = cmp.status ? cmp.status === "behind" : cmp.ahead_by === 0;
               if (isBehind && cmp.ahead_by === 0) {
-                if (dryRun) { this.log(`[DRY RUN] would delete merged branch: ${b.name} from ${name}`); results.deleted_branches.push(`${name}#${b.name}`); continue; }
+                if (dryRun) { this.log(`${sim ? "[SIMULATION]" : "[DRY RUN]"} would delete merged branch: ${b.name} from ${name}`); results.deleted_branches.push(`${name}#${b.name}`); continue; }
                 this.log(`Deleting merged branch: ${b.name} from ${name}`);
                 // Record the tip first: once the ref is gone this is the only way back.
                 const sha: string | undefined = b.commit?.sha;

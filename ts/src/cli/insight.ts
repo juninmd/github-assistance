@@ -1,13 +1,18 @@
 #!/usr/bin/env bun
 /** `pr-insight explain|history|cost|weekly` — queryable view over PR merge decisions and LLM cost, plus the Telegram balance. */
 import { parseArgs } from "node:util";
-import { settingsFromEnv } from "../config/settings.ts";
+import { parsePositiveInt, settingsFromEnv } from "../config/settings.ts";
 import { explainPr, jobHistory } from "../insight/explain.ts";
 import { summarize, summarizeSkills } from "../insight/cost.ts";
 import { buildReport, markSent, recentlySent } from "../insight/weekly-report.ts";
 import { TelegramNotifier } from "../notifications/telegram.ts";
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { pr: { type: "string" }, json: { type: "boolean" }, limit: { type: "string" }, hours: { type: "string" }, send: { type: "boolean" } } });
+let limit = 50;
+if (values.limit !== undefined) {
+  try { limit = parsePositiveInt(values.limit, 50, "--limit"); }
+  catch (e: any) { console.error(`Invalid --limit: ${e?.message ?? "must be a positive integer"}`); process.exit(2); }
+}
 const cmd = positionals[0];
 const out = (o: unknown) => console.log(JSON.stringify(o, (_, v) => v, 2));
 if (cmd === "cost") {
@@ -35,7 +40,7 @@ if (cmd === "cost") {
     if (values.json) out(r);
     else { console.log(`PR: ${r.pr_ref}  state=${r.state} merged=${r.merged}`); console.log(`autonomy=${r.autonomy_mode} pipeline=${r.pipeline_state}`); console.log("reasons:"); for (const x of r.reasons ?? []) console.log(`  - ${x}`); }
   } else {
-    const rows = jobHistory(s, values.pr, values.limit ? Number(values.limit) : 50);
+    const rows = jobHistory(s, values.pr, limit);
     if (values.json) out({ history: rows });
     else for (const r of rows as any[]) console.log(`${Math.round(r.created_at)} ${String(r.status).padEnd(9)} attempts=${r.attempts} decision=${r.decision || "-"} next=${r.next_action || "-"} ${r.key}`);
   }

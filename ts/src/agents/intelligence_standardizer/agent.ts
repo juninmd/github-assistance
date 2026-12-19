@@ -5,7 +5,7 @@ import type { AgentOpts } from "../agent-types.ts";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
 
 const CHECKS: Record<string, string> = {
-  missing_agents_md: "AGENTS.md", missing_agents_dir: ".agents", missing_standard_workflow: ".github/workflows/standard.yml",
+  missing_agents_md: "AGENTS.md", missing_agents_dir: ".agents",
   missing_contributing: "CONTRIBUTING.md", missing_license: "LICENSE",
 };
 
@@ -65,6 +65,10 @@ export class IntelligenceStandardizerAgent extends BaseAgent {
       this.log(`Repository ${name} is already standardized.`); results.skipped.push({ repository: name, reason: "already_standardized" }); return false;
     }
     if (await this.hasOpenPr(name)) { results.skipped.push({ repository: name, reason: "pr_already_open" }); return false; }
+    if (this.simulationMode) {
+      this.log(`[SIMULATION] would standardize ${name}`, "INFO");
+      results.skipped.push({ repository: name, reason: "simulation" }); return false;
+    }
     const instructions = this.loadTaskInstructions("task-instructions.md", { repository_name: name, ...a });
     const oc = await this.runOpencodeOnRepo(name, instructions, `${TITLE_PREFIX}${repo.name} Quality & Intelligence`);
     if (oc.status === "no_changes") { results.skipped.push({ repository: name, reason: "no_changes" }); return false; }

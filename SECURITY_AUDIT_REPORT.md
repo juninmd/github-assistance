@@ -26,7 +26,7 @@ Policy and reporting live in [SECURITY.md](SECURITY.md).
 - **CodeQL**: no CodeQL workflow. SAST runs through `sast.yml`.
 - **Scheduled secret scan**: none in GitHub Actions, because the repository forbids
   `schedule` triggers. Periodic scans run as Kubernetes CronJobs of `secret-guard`.
-- **pip-audit and `uv` lockfile checks**: not applicable, the project no longer uses Python.
+- **Dependency audit**: the `dependency-manager` agent detects outdated packages and CVEs and opens one grouped, tested PR; dependencies are pinned in `ts/bun.lock`.
 
 ## Recommendations
 

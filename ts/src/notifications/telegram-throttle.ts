@@ -15,6 +15,7 @@
 import { createHash } from "node:crypto";
 import { getLogger } from "../utils/logger.ts";
 import { openThrottleStore, type ThrottleStore } from "./telegram-throttle-store.ts";
+import { isPaused } from "../insight/pause.ts";
 
 const log = getLogger("telegram-throttle");
 
@@ -90,16 +91,25 @@ export class SafeSender {
       .trim();
   }
 
-  /** True when an identical message was already sent inside the dedupe window. */
-  duplicate(text: string): boolean {
+  /** True when an identical message was already sent inside the dedupe window (read-only). */
+  private isDuplicate(text: string): boolean {
     const cfg = this.config();
     if (cfg.dedupeTtlMs <= 0) return false;
+    const at = this.store.seenAt(SafeSender.key(SafeSender.normalize(text)));
+    return at != null && this.now() - at < cfg.dedupeTtlMs;
+  }
+  /** Record the dedupe entry only after the message was really delivered. */
+  private markSeen(text: string, now = this.now()): void {
+    const cfg = this.config();
+    if (cfg.dedupeTtlMs <= 0) return;
     const k = SafeSender.key(SafeSender.normalize(text));
-    const now = this.now();
-    const at = this.store.seenAt(k);
-    if (at != null && now - at < cfg.dedupeTtlMs) return true;
     this.store.recordSeen(k, now);
     this.store.pruneSeen(now - cfg.dedupeTtlMs);
+  }
+  /** Backwards-compatible check-and-record helper. */
+  duplicate(text: string): boolean {
+    if (this.isDuplicate(text)) return true;
+    this.markSeen(text);
     return false;
   }
 
@@ -131,14 +141,18 @@ export class SafeSender {
   }
 
   private async deliver(text: string, post: PostFn): Promise<boolean> {
-    if (this.duplicate(text)) {
-      log.info("Telegram message suppressed (duplicate)");
-      return true;
-    }
     return this.serialized(async () => {
+      if (this.isDuplicate(text)) {
+        log.info("Telegram message suppressed (duplicate)");
+        return true;
+      }
       await this.waitSlot();
       const ok = await post(text);
-      if (ok) this.store.recordSend(this.now());
+      if (ok) {
+        const now = this.now();
+        this.store.recordSend(now);
+        this.markSeen(text, now);
+      }
       return ok;
     });
   }
@@ -151,21 +165,23 @@ export class SafeSender {
 
   /** One merged message for everything held in the quiet window (across processes). */
   async flushDigest(post?: PostFn): Promise<boolean> {
+    if (isPaused()) { log.info("Telegram digest flush skipped: bot paused"); return false; }
     if (this.digestTimer) { clearTimeout(this.digestTimer); this.digestTimer = null; }
     const items = this.store.digestTakeAll();
     if (!items.length) return true;
-    const poster = post ?? this.lastPost;
-    if (!poster) {
-      // No way to deliver right now: put the items back for the next sender.
+    const restore = () => {
       const now = this.now();
       for (const t of items) this.store.digestPush(t, now);
       this.scheduleDigest();
       return false;
-    }
+    };
+    const poster = post ?? this.lastPost;
+    if (!poster) return restore();
     if (post) this.lastPost = post;
     const preview = items.slice(0, 8).join("\n\n");
     const extra = items.length > 8 ? `\n\n<i>…e mais ${items.length - 8} atualizações no período.</i>` : "";
-    return this.deliver(`📬 <b>Resumo do período</b> (${items.length} atualizações)\n\n${preview}${extra}`, poster);
+    const ok = await this.deliver(`📬 <b>Resumo do período</b> (${items.length} atualizações)\n\n${preview}${extra}`, poster);
+    return ok ? true : restore();
   }
 
   get pendingDigest(): number { return this.store.digestCount(); }

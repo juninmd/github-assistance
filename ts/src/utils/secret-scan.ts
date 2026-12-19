@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, existsSync } 
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { run } from "./proc.ts";
-import { DEFAULT_ENV_DENY, WILDCARD } from "./secure-git.ts";
+import { DEFAULT_ENV_DENY, WILDCARD, hasEmbeddedCreds } from "./secure-git.ts";
 import { sastScan } from "./sast-scan.ts";
 
 const MAX_FILE_BYTES = 4 * 1024 * 1024;
@@ -22,9 +22,12 @@ export const SECRET_PATTERNS: [string, RegExp][] = [
 
 export function knownSecrets(env: Record<string, string | undefined> = process.env): string[] {
   return Object.entries(env)
-    .filter(([n]) => DEFAULT_ENV_DENY.includes(n.toUpperCase()) || WILDCARD.test(n.toUpperCase()))
+    .filter(([n, v]) => {
+      const K = n.toUpperCase();
+      return DEFAULT_ENV_DENY.includes(K) || WILDCARD.test(K) || hasEmbeddedCreds(v);
+    })
     .map(([, v]) => v ?? "")
-    .filter((v) => v.length >= 20 && !v.startsWith("http"));
+    .filter((v) => v.length >= 20 && (!v.startsWith("http") || hasEmbeddedCreds(v)));
 }
 
 export function scanText(text: string, o: { known?: string[]; env?: Record<string, string | undefined> } = {}): Finding[] {
