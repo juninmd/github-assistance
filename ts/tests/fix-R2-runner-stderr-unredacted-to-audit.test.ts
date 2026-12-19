@@ -22,7 +22,7 @@ test("opencode failure stderr is redacted in logs and audit", async () => {
     stderr: `fatal x-access-token:${token}@github.com`,
   } as RunResult;
   runner.safeRun = async (cmd: string[]) => {
-    if (cmd.includes("clone")) return [ok, null];
+    if (cmd.includes("clone") || cmd.includes("checkout")) return [ok, null];
     if (cmd[0] === "opencode" && cmd[1] === "run" && cmd.includes("ping")) return [ok, null];
     return [failed, null];
   };

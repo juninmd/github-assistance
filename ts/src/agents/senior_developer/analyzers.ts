@@ -7,9 +7,17 @@ const json = (s: string): R | null => { const m = /\{[\s\S]*\}/.exec(s); return 
 const hasLabel = (i: any, names: string[]) => (i.labels ?? []).some((l: any) => names.includes((l.name ?? "").toLowerCase()));
 
 export class SeniorDeveloperAnalyzer {
+  private treeCache = new Map<string, any[]>();
   constructor(private agent: BaseAgent, private ai: () => AIClient | null) {}
   private info(repo: string) { return this.agent.getRepositoryInfo(repo); }
   private async text(repo: string, path: string): Promise<string | null> { return (await this.agent.githubClient.getContents(repo, path))?.content ?? null; }
+  private async tree(repo: string, branch: string): Promise<any[]> {
+    const key = `${repo}@${branch}`;
+    if (this.treeCache.has(key)) return this.treeCache.get(key)!;
+    const t = await this.agent.githubClient.getTree(repo, branch);
+    this.treeCache.set(key, t);
+    return t;
+  }
 
   async analyzeSecurity(repo: string): Promise<R> {
     if (!(await this.info(repo))) return { needs_attention: false };
@@ -64,7 +72,7 @@ export class SeniorDeveloperAnalyzer {
     const items: string[] = [];
     try {
       if (!info.default_branch) return { needs_attention: false };
-      const tree = await this.agent.githubClient.getTree(repo, info.default_branch);
+      const tree = await this.tree(repo, info.default_branch);
       for (const i of tree) if (/\.(py|js|ts|go)$/.test(i.path) && i.size && i.size > 20480) items.push(`Large file detected: \`${i.path}\` (potential high complexity)`);
       const utils = tree.filter((i) => i.path.toLowerCase().includes("utils"));
       if (utils.length > 5) items.push(`High number of utility files (${utils.length})`);
@@ -78,7 +86,7 @@ export class SeniorDeveloperAnalyzer {
     const needs: string[] = [];
     try {
       if (!info.default_branch) return { needs_modernization: false };
-      const tree = await this.agent.githubClient.getTree(repo, info.default_branch);
+      const tree = await this.tree(repo, info.default_branch);
       const hasTs = tree.some((i) => i.path.endsWith(".ts")), js = tree.filter((i) => i.path.endsWith(".js")).map((i) => i.path);
       if (js.length && hasTs) needs.push("Mixed JS/TS codebase - complete TypeScript migration");
       else if (js.length) needs.push("Legacy JavaScript codebase - consider TypeScript migration");
@@ -97,7 +105,7 @@ export class SeniorDeveloperAnalyzer {
     const obs: string[] = [];
     try {
       try { if ((await this.text(repo, "package.json"))?.includes("lodash")) obs.push("Using heavy utility library (lodash)"); } catch (e: any) { if (!e?.status) throw e; }
-      if (info.default_branch && (await this.agent.githubClient.getTree(repo, info.default_branch)).length > 200) obs.push("Large codebase - perform general performance audit");
+      if (info.default_branch && (await this.tree(repo, info.default_branch)).length > 200) obs.push("Large codebase - perform general performance audit");
     } catch (e: any) { if (!e?.status) this.agent.log(`Error in performance analysis for ${repo}: ${e?.message ?? e}`, "WARNING"); }
     return { needs_optimization: obs.length > 0, details: obs.map((o) => `- ${o}`).join("\n") };
   }

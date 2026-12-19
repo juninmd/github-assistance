@@ -5,6 +5,7 @@ import { AGENTS_WITH_AI } from "./registry.ts";
 import type { Settings } from "../config/settings.ts";
 import { getLogger } from "../utils/logger.ts";
 import { isFailureResult as isFailure } from "./core/failure.ts";
+import { redactSecrets } from "../utils/secure-git.ts";
 
 const log = getLogger("batch-runner");
 const MAX_PARALLEL = 10;
@@ -21,20 +22,23 @@ export async function runAll(s: Settings, runOne: RunOne, o: { provider?: string
   for (const [i, batch] of batches.entries()) {
     console.log(`\n${"=".repeat(60)}\nBatch ${i + 1}/${batches.length}: ${batch.join(", ")}\n${"=".repeat(60)}`);
     const pending: Promise<void>[] = [];
-    let running = 0; const queue = [...batch];
+    const queue = [...batch];
     const worker = async () => {
       for (let name = queue.shift(); name; name = queue.shift()) {
         const missing = blockedDeps(orch, name, ok);
         if (missing.length) { results[name] = { status: "blocked", error: `dependency failed: ${missing.join(", ")}` }; log.error(`Agent ${name} blocked by failed dependency ${JSON.stringify(missing)}`); continue; }
         let r: Record<string, any>;
-        try { r = await runOne(name, s, o); } catch { r = { error: "agent execution failed" }; log.error(`Agent ${name} failed`); }
+        try { r = await runOne(name, s, o); } catch (e: any) {
+          const msg = redactSecrets(String(e?.message ?? e ?? "agent execution failed")).slice(0, 300);
+          r = { error: msg };
+          log.error(`Agent ${name} failed: ${msg}`);
+        }
         results[name] = r;
         if (!isFailure(r)) ok.add(name);
       }
     };
     for (let w = 0; w < Math.min(batch.length, MAX_PARALLEL); w++) pending.push(worker());
     await Promise.all(pending);
-    void running;
   }
   return results;
 }

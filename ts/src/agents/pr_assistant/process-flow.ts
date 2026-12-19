@@ -14,7 +14,7 @@ import type { PRAssistantAgent, Results } from "./agent.ts";
 export async function processPr(a: PRAssistantAgent, pr: PR, results: Results): Promise<void> {  const repo = pr.base.repo.full_name;
   a.log(`Processing PR #${pr.number} in ${repo}`);
   // Before any skip: PRs opened by other tools are never created by this app, so this is their only assignment point.
-  await Promise.all([assignOwner(a.githubClient, pr, a.targetOwner, a.log), requestReviewOwner(a.githubClient, pr, a.targetOwner, a.log)]);
+  if (!a.simulationMode) await Promise.all([assignOwner(a.githubClient, pr, a.targetOwner, a.log), requestReviewOwner(a.githubClient, pr, a.targetOwner, a.log)]);
   if (a.skipYoung(pr, results, repo) || a.skipLabeled(pr, results, repo) || a.skipUntrusted(pr, results, repo)) return;
   const [status, comments] = await Promise.all([checkPipelineStatus(a.githubClient, pr), a.githubClient.getIssueComments(repo, pr.number)]);
   const cmds = ownerCommands(comments, a.targetOwner);
@@ -29,13 +29,13 @@ export async function processPr(a: PRAssistantAgent, pr: PR, results: Results): 
     if (!a.simulationMode) await a.reviews.runOpencodeReview(pr, comments, { force: a.reviewForced(cmds, comments) });
     a.recordSkip(results, pr.number, pr.title, repo, "keep_draft"); return;
   }
-  if (status.no_ci) await a.tagNoCi(pr);
+  if (status.no_ci && !a.simulationMode) await a.tagNoCi(pr);
   await a.tryAcceptSuggestions(pr);
   await a.warnExposedSecrets(pr, comments);
   const resolved = await a.resolveMergeable(pr, repo);
   if (!resolved) { results.skipped.push({ pr: pr.number, title: pr.title, reason: "mergeable_unknown", repository: repo }); return; }
   pr = resolved;
-  await clearManualConflictLabel(a.githubClient, pr, a.log);
+  if (!a.simulationMode) await clearManualConflictLabel(a.githubClient, pr, a.log);
   if (pr.mergeable === false) { await a.handleConflicts(pr, results, comments); return; }
   // Cheap gates before the model: a red pipeline gets fixed (new SHA, new review) instead of reviewed now.
   if (["failure", "error"].includes(status.state)) { await a.handlePipelineAndSkip(pr, results, comments, status); return; }

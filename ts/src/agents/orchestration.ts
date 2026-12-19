@@ -11,8 +11,7 @@ export class AgentOrchestrator {
   private prio = (a: string) => this.priorities.get(a) ?? AgentPriority.MEDIUM;
 
   validate(agents: string[]): void {
-    const missing = new Set(agents.flatMap((a) => this.depsOf(a)).filter((d) => !this.deps.has(d)));
-    if (missing.size) throw new Error(`missing dependencies: ${[...missing].sort().join(", ")} are not registered`);
+    this.validateMissing(agents);
     this.order(agents);
   }
   order(agents: string[]): string[] {
