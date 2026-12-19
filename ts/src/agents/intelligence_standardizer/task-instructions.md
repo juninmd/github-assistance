@@ -11,7 +11,7 @@ Implement the "Intelligence System" (AGENTS.md and .agents folder) into the repo
    skills at https://github.com/juninmd/skills.
 2. **Directory**: Create a `.agents/` directory with `rules/` (project-specific constraints only) and, when useful,
    `workflows/` (step-by-step guides for operations such as deploy or release).
-3. **CI/CD**: Ensure the repository uses the centralized GitHub Actions from `juninmd/base-actions`.
+3. **CI/CD**: Document the existing pipeline. Do not create or modify `.github/workflows/` (execution policy).
 
 ## Validation 🧪
 - Read the repository before writing: every command you document must exist (package.json scripts, Makefile, etc.).
@@ -20,33 +20,6 @@ Implement the "Intelligence System" (AGENTS.md and .agents folder) into the repo
 
 {{#if missing_agents_md}}
 You are missing the root `AGENTS.md`. This is priority #1.
-{{/if}}
-
-{{#if missing_standard_workflow}}
-You are missing the `.github/workflows/standard.yml`.
-- Create it to call the reusable workflows from `juninmd/base-actions`.
-- It MUST include `security-scan` (which covers gitleaks), `commit-lint`, and optionally `node-ci` (if Node.js) and `release` (if master/main).
-- Example:
-```yaml
-name: Standard CI/CD
-on:
-  push:
-    branches: [main, master]
-  pull_request:
-
-jobs:
-  security-scan:
-    uses: juninmd/base-actions/.github/workflows/reusable-security-scan.yml@main
-  commit-lint:
-    uses: juninmd/base-actions/.github/workflows/reusable-commit-lint.yml@main
-  build:
-    uses: juninmd/base-actions/.github/workflows/reusable-node-ci.yml@main
-  release:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-    needs: [build, security-scan]
-    uses: juninmd/base-actions/.github/workflows/reusable-release.yml@main
-    secrets: inherit
-```
 {{/if}}
 
 {{#if missing_contributing}}

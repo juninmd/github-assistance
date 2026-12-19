@@ -1,19 +1,21 @@
 # Project Health
 
-This document records the repository improvement pass applied on 2026-05-17.
+This document records repository health findings and follow-ups.
 
 ## Detected Surface
 
-- Docker
-- GitHub Actions
+- Bun + TypeScript service and agents (`ts/`)
+- GitHub Actions workflows (`validate.yml`, `security.yml`, `sast.yml`, `deploy.yml`, `release-drafter.yml`)
+- Docker image (`Dockerfile`)
+- Durable SQLite job queue and Kubernetes CronJobs/Jobs
 
 ## Automation Added Or Confirmed
 
-- Security policy: Already present before this pass.
-- Dependabot: Already present before this pass.
-- EditorConfig: Already present before this pass.
-- Project Health workflow: Existing workflows were present; added a dedicated Project Health workflow.
-- Pull request quality checklist: Added in this pass.
+- Security policy: `SECURITY.md` present.
+- Dependabot: not configured (no `.github/dependabot.yml`); dependency updates run through the `dependency-manager` agent.
+- EditorConfig: `.editorconfig` present.
+- Pull request quality checklist: `.github/pull_request_template.md` present.
+- CI: `validate.yml` runs typecheck, tests and the no-cron guard; `security.yml` runs Gitleaks; `sast.yml` runs Semgrep; `deploy.yml` publishes the Docker image.
 
 ## Available Root Commands
 
@@ -21,33 +23,26 @@ This document records the repository improvement pass applied on 2026-05-17.
 
 ## Improvement Plan
 
-1. Keep dependency drift visible through weekly Dependabot pull requests.
-2. Keep runtime secrets out of git through the Project Health guardrail.
-3. Use .editorconfig to reduce formatting churn across agents and local editors.
+1. Keep dependency drift visible through the `dependency-manager` agent and grouped PRs.
+2. Keep runtime secrets out of git through the push guard and secret scanning.
+3. Use `.editorconfig` to reduce formatting churn across agents and local editors.
 4. Treat this file as the lightweight audit entry for future improvements.
 
 ## Suggested Next Improvements
 
-- Add project-specific tests to the Project Health workflow once the default branch is stable.
-- Add CodeQL or language-native security scanning where the repository has a supported build path.
-- Convert manual setup notes into reproducible scripts when setup steps are repeated.
-- Add structured logging and health endpoints to service repositories that expose long-running APIs.
+- Add project-specific workflow checks once the default branch is stable.
+- Keep security scanning enabled in CI (Gitleaks + Semgrep + push-guard tools).
+- Convert repeated manual setup notes into reproducible scripts.
+- Add structured logging and health endpoints to any new long-running services.
 
-## LLM-Assisted Improvement Pass (2026)
+## Configuration and Docs Parity Notes
 
-Applied on the default branch (`master`):
-
-- **Configuration**: `ts/src/config/settings.ts` is now the single source of truth for
+- `ts/src/config/settings.ts` is the source of truth for defaults such as
   `DEFAULT_LITELLM_API_BASE` and `DEFAULT_OLLAMA_MODEL`; agents import these instead
-  of repeating literals. `review_workspace.litellm_base()` no longer defaults to a
-  different, cluster-internal URL.
-- **Docs/code parity**: `.env.example` documented `ENABLE_*` toggles that settings.ts
-  never read; the file now lists the real names (including `CODE_REVIEWER_ENABLED`)
-  and a regression test fails if they drift again.
-- **Attribution**: the AGENTS.md origin footer is emitted exclusively through
-  `ts/src/agents/core/utils.ts::build_origin_metadata` (code_reviewer, interface_developer,
-  pr_sla no longer inline it).
-- **Logging**: `ts/src/config/repository-allowlist.ts` uses the structured logger instead
-  of `print()`.
-- **Known gap**: several modules still exceed the 150-line guideline; splitting them
-  requires touching many test patch targets and is tracked in `ROADMAP.md`.
+  of repeating literals.
+- `.env.example` documents the environment variables used by the code; a regression
+  test fails if variables drift again.
+- Attribution is emitted through `ts/src/agents/core/utils.ts` (`buildOriginMetadata`).
+- `ts/src/config/allowlist.ts` uses the structured logger.
+- Several modules still exceed the 150-line guideline; splitting them is tracked in
+  `ROADMAP.md`.

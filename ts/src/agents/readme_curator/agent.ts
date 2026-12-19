@@ -53,6 +53,10 @@ export class ReadmeCuratorAgent extends BaseAgent {
     } catch (e: any) { this.log(`Error checking README in ${name}: ${e?.message ?? e}`, "ERROR"); results.failed.push({ repository: name, error: String(e?.message ?? e) }); return; }
     if (!needs) { this.log(`README for ${name} is already high-quality.`); results.skipped.push({ repository: name, reason: "already_good" }); return; }
     this.log(`README in ${name} needs improvement because it is ${reason}`);
+    if (this.simulationMode) {
+      this.log(`[SIMULATION] would improve README for ${name}`, "INFO");
+      results.skipped.push({ repository: name, reason: "simulation" }); return;
+    }
     const r = await this.createOpencodeTask(name, ReadmeCuratorAgent.instructions(name, reason), `Improve README.md for ${repo.name}`, repo.default_branch);
     if (r.status === "pr_already_open" || r.status === "no_changes") { results.skipped.push({ repository: name, reason: r.status }); return; }
     if (r.status !== "task_created") { results.failed.push({ repository: name, error: String(r.error ?? r.status) }); return; }

@@ -37,6 +37,10 @@ export class ProjectCreatorAgent extends BaseAgent {
       if (!repoName || !projectIdea || !implPrompt) return { status: "failed", reason: "invalid_idea_format" };
       repoName = repoName.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/-+/g, "-").replace(/^-+|-+$/g, "");
       const full = `${this.targetOwner}/${repoName}`;
+      if (this.simulationMode) {
+        this.log(`[SIMULATION] would create repository ${full} and open the initial opencode task`, "INFO");
+        return { status: "simulation", repository: full, repo_url: null, roadmap_issues: [] };
+      }
       await this.notifyIdea(repoName, projectIdea, tech);
       const instructions = this.loadTaskInstructions("task-instructions.md", { repository_name: full, project_title: title, project_idea: projectIdea, tech_stack: tech, impl_prompt: implPrompt });
       const tagline = String(idea.tagline ?? "").trim();
@@ -77,6 +81,7 @@ export class ProjectCreatorAgent extends BaseAgent {
 
   /** Create a private GitHub repository for autonomous implementation. */
   async createGithubRepo(name: string, summary: string): Promise<R | null> {
+    if (this.simulationMode) { this.log(`[SIMULATION] would create repository ${this.targetOwner}/${name}`, "INFO"); return null; }
     const description = `${summary.slice(0, 250)} ${AUTONOMOUS_NOTICE}`.slice(0, 350);
     try { const repo = await this.githubClient.createUserRepo({ name, description, private: true, autoInit: true }); this.log(`Created repository: ${this.targetOwner}/${name}`); return repo; }
     catch (e: any) {
@@ -87,6 +92,7 @@ export class ProjectCreatorAgent extends BaseAgent {
 
   /** Implementation starts from master regardless of the account default branch. */
   async ensureMasterBranch(repo: R): Promise<boolean> {
+    if (this.simulationMode) { this.log(`[SIMULATION] would ensure master branch for ${repo.full_name ?? repo.name}`, "INFO"); return true; }
     const full = repo.full_name ?? `${this.targetOwner}/${repo.name}`;
     try {
       const def = repo.default_branch ?? "master";
@@ -111,6 +117,7 @@ export class ProjectCreatorAgent extends BaseAgent {
   /** One 'roadmap' issue per post-MVP feature. */
   async createRoadmapBacklog(repo: R, features: unknown[]): Promise<string[]> {
     if (!features.length) return [];
+    if (this.simulationMode) { this.log(`[SIMULATION] would create ${features.length} roadmap issue(s) for ${repo.full_name ?? repo.name}`, "INFO"); return []; }
     const full = repo.full_name ?? `${this.targetOwner}/${repo.name}`;
     await ensureLabel(this.githubClient, full, ROADMAP_LABEL, "0e8a16", "Backlog item for autonomous evolution", this.log);
     const urls: string[] = [];

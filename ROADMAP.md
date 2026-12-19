@@ -7,7 +7,7 @@
 
 ## 🚧 Phase 2: Refinement & Depth ✅
 - [x] Agent implementations (8 agents declared in `ts/src/agents/catalog.ts`, run via `run-agent`).
-- [x] Test suite above the 80% coverage gate (~970 tests, ~84% coverage).
+- [x] Broad Bun test suite (`bun test`) covering agents, queue, webhooks and git flows.
 - [x] Durable queue, non-bypassable safe-merge policy, and insight layer.
 
 ## 🚀 Phase 3: Polish & Scale (Current)
@@ -19,8 +19,8 @@
 - [x] **Single source of truth**: agent catalog drives registry, toggles,
       orchestration, entry points and the dashboard.
 - [x] **Visibility**: control-room dashboard + admin API over the durable queue.
-- [x] **Performance**: lazy AI SDK imports and an indexed, connection-cached
-      queue (see `docs/BENCHMARK.md`).
+- [x] **Performance**: lazy AI providers, indexed queue and cached SQLite connections
+      (see `docs/BENCHMARK.md`).
 - [x] **Release automation**: fully automated Docker image publish pipeline.
 
 ## 🎯 v1.0 Milestone

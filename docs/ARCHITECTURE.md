@@ -35,7 +35,7 @@ Webhook deliveries and their PR jobs are persisted **atomically** in SQLite
 - Cluster hom**o**logation is Kubernetes-only (CronJob/Job); never via
   `gh workflow run`.
 
-## 2. Safe merge policy (`ts/src/agents/pr_assistant/merge_policy.ts`)
+## 2. Safe merge policy (`ts/src/agents/pr_assistant/merge-policy.ts`)
 
 Centralized, non-bypassable decision logic. `MergePolicy.evaluate()` returns
 `merge | wait | blocked` with explicit reasons.
@@ -53,7 +53,7 @@ Centralized, non-bypassable decision logic. `MergePolicy.evaluate()` returns
   the new SHA, and `merge_pr(expected_sha=...)` refuses to merge if the head
   moved since validation.
 - Pipeline status lives in `ts/src/agents/pr_assistant/pipeline.ts`; log
-  collection for the AI fixer moved to `ts/src/agents/pr_assistant/pipeline-logs.ts`.
+  collection for the AI fixer moved to `ts/src/agents/pr_assistant/logs.ts`.
 
 ## 3. Autonomy model (`ts/src/config/autonomy.ts`)
 
@@ -68,7 +68,7 @@ default. Evaluator unavailability or an invalid/empty response → `wait`
 (reschedule). An explicit LLM `REJECT` → `blocked` with reason; the PR is **not
 closed** automatically.
 
-## 4. Orchestration (`ts/src/agents/core/orchestration.ts`, `batch_runner.ts`)
+## 4. Orchestration (`ts/src/agents/orchestration.ts`, `batch-runner.ts`)
 
 - Priorities, dependencies, toggles and capabilities come from the agent
   catalog (`ts/src/agents/catalog.ts`), the single source of truth.
@@ -91,7 +91,7 @@ closed** automatically.
 `run-agent all` exits non-zero when any agent failed; blocked PRs are reported
 in `RunResult`/queue decisions but do not fail the run.
 
-## 6. Insight / visibility (`ts/src/insight/`, `ts/src/webhooks/admin_api.ts`, `ts/src/dashboard/`)
+## 6. Insight / visibility (`ts/src/insight/`, `ts/src/webhooks/admin.ts`, `ts/static/`)
 
 - Admin API, all behind `Authorization: Bearer $ADMIN_API_TOKEN` (403 when unset):
   `GET /api/jobs` (`status`, `repo`, `q`, `limit`, `offset` → `{jobs, total}`),

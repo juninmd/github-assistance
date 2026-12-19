@@ -33,6 +33,7 @@ export class TelegramNotifier {
 
   /** Deliver everything held in the digest window right now (process exit, shutdown). */
   async flushDigest(): Promise<boolean> {
+    if (!this.enabled) return false;
     const { defaultSender } = await import("./telegram-throttle.ts");
     return defaultSender().flushDigest((t) => this.postAll(t, "HTML"));
   }

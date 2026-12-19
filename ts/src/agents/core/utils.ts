@@ -35,11 +35,26 @@ function readOr(file: string, log?: Log, level = "WARNING", what = "file"): stri
   try { return readFileSync(file, "utf8").replace(/\r\n/g, "\n"); } catch (e: any) { log?.(`Error loading ${what}: ${e?.message ?? e}`, "ERROR"); return null; }
 }
 export const loadInstructions = (agentName: string, log?: Log) => readOr(join(agentDir(agentName), "instructions.md"), log, "WARNING", "Instructions file") ?? "";
+const conditionTrue = (v: unknown): boolean => {
+  if (v === undefined || v === null || v === false || v === 0 || v === "") return false;
+  return !["false", "0", "no", "off"].includes(String(v).trim().toLowerCase());
+};
+/** Resolve `{{#if key}}...{{/if}}` blocks (inner first, so nesting works); false removes the whole block. */
+export function renderConditionals(template: string, vars: Record<string, unknown>): string {
+  const INNER = /\{\{#if\s+([A-Za-z0-9_]+)\s*\}\}((?:(?!\{\{#if\s|\{\{\s*\/if\s*\}\})[\s\S])*)\{\{\s*\/if\s*\}\}/g;
+  let out = template;
+  for (;;) {
+    const next = out.replace(INNER, (_m, k: string, body: string) => (conditionTrue(vars[k]) ? body : ""));
+    if (next === out) return out;
+    out = next;
+  }
+}
 export function loadTaskInstructions(agentName: string, templateName = "task-instructions.md", variables?: Record<string, unknown>, log?: Log): string {
   let t = readOr(join(agentDir(agentName), templateName), log, "ERROR", "Task instructions template");
   if (t === null) return "";
-  // Single pass: inserted values are never scanned for placeholders again.
+  // Conditionals first, then a single variable pass: inserted values are never re-expanded.
   const vars = variables ?? {};
+  t = renderConditionals(t, vars);
   t = t.replace(/\{\{(\w+)\}\}/g, (match, k: string) => (Object.hasOwn(vars, k) ? String(vars[k]) : match));
   return t + EXECUTION_POLICY_BLOCK;
 }
