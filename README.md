@@ -222,7 +222,7 @@ known limitations are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 ## Deployment
 
-The `Dockerfile` bundles Bun, Node.js, `opencode`, `gitleaks` and the toolchain,
+The `Dockerfile` bundles Bun, Node.js, `opencode`, `gitleaks`, `git-filter-repo` and the toolchain,
 runs as a non-root user (`appuser`) with `tini` as PID 1, and defaults to the
 `pr-assistant` agent. Periodic routines run as Kubernetes CronJobs/Jobs; GitHub
 Actions is used for CI and policy checks only.

@@ -16,10 +16,12 @@ type Log = (m: string, level?: string) => void;
 type Removal = { f: Record<string, any>; originalLine: string };
 type Notify = (f: Record<string, any>, action: string, originalLine: string) => Promise<unknown>;
 
+const envSimulation = () => ["1", "true", "yes", "on"].includes((process.env.SIMULATION_MODE ?? "").trim().toLowerCase());
 export class FindingProcessor {
   /** Without a gate nothing is ever rewritten: history rewrites always need the owner's approval. */
   constructor(private ai: AIClient, private telegram: TelegramNotifier, private gh: GithubClient, private log: Log, private gate: ApprovalGate | null = null,
-    private removeFn: typeof gitUtils.removeSecretFromHistory = gitUtils.removeSecretFromHistory) {}
+    private removeFn: typeof gitUtils.removeSecretFromHistory = gitUtils.removeSecretFromHistory, private simulationMode = false) {}
+  private get sim() { return this.simulationMode || envSimulation(); }
 
   /** On AI error returns NEEDS_REVIEW: never allowlisted and never rewritten, retried on the next run. */
   async analyze(finding: Record<string, any>): Promise<{ action: string; reason: string }> {
@@ -28,6 +30,10 @@ export class FindingProcessor {
 
   async processRepo(repo: string, findings: Record<string, any>[], defaultBranch: string) {
     this.log(`Analysing ${findings.length} finding(s) for ${repo}`);
+    if (this.sim) {
+      this.log(`[SIMULATION] would classify ${findings.length} finding(s) for ${repo} without rewriting history, push, allowlist PR or notification`, "INFO");
+      return { repository: repo, ignored: 0, to_remove: 0, awaiting_approval: 0, actions: [] };
+    }
     let ignored = 0, removed = 0, awaiting = 0;
     const actions: Record<string, any>[] = [], ignoredFindings: Record<string, any>[] = [];
     const token = process.env.GITHUB_TOKEN;
@@ -67,6 +73,7 @@ export class FindingProcessor {
   /** Real secrets: rewrite history only with the owner's approval for this exact finding set; otherwise ask for it. */
   async resolveRemovals(repo: string, toRemove: Removal[], cloneDir: string, token: string, notify: Notify, actions: Record<string, any>[]): Promise<{ removed: number; awaiting: number }> {
     let removed = 0, awaiting = 0;
+    if (this.sim) { if (toRemove.length) this.log(`[SIMULATION] would request approval and rewrite history for ${toRemove.length} finding(s) in ${repo}`, "INFO"); return { removed, awaiting }; }
     if (!toRemove.length) return { removed, awaiting };
     const id = approvalId(repo, toRemove.map((x) => x.f));
     const approval = this.gate ? await this.gate.check(repo, id) : { approved: false, via: null, issue: null };

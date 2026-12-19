@@ -4,8 +4,8 @@
 
 | Version | Supported          |
 | ------- | ------------------ |
-| 2.x     | :white_check_mark: |
-| < 2.0   | :x:                |
+| 3.x     | :white_check_mark: |
+| < 3.0   | :x:                |
 
 ## Reporting a Vulnerability
 
@@ -38,34 +38,31 @@ Please include:
 This project implements the following security measures:
 
 ### Secret Detection
-- **Gitleaks**: Automated scanning of all repositories every 2 days for leaked credentials; also runs on every push/PR to main branch
-- **Secret Remover Agent**: AI-powered identification and remediation of real secrets found by gitleaks
-- **All findings are sanitized**: Actual secret values are never exposed in reports or logs
-- **Comprehensive .gitignore**: Extensive secret exclusion patterns covering API keys, tokens, certificates, GPG/AGE keys, keystores, password databases, Docker/K8s secrets, Terraform state, and more
+- **Gitleaks**: CI scanning on push/PR; periodic portfolio scans run as Kubernetes CronJobs of `secret-guard` (no `schedule` workflow triggers)
+- **Secret Guard / Remover agents**: classify findings and remediate real secrets; history rewrites require the owner's explicit approval and create a backup bundle first
+- **Redaction**: tokens and URL credentials are scrubbed from logs, results, reports and child-process environments (`ts/src/utils/secure-git.ts`, `ts/src/utils/logger.ts`)
+- **Comprehensive .gitignore**: secret file patterns covering env files, keys, certificates, keystores, cloud credentials and more
 
 ### SAST & Code Quality
-- **CodeQL Analysis**: Weekly GitHub-native semantic code analysis for Python, detecting security vulnerabilities and code quality issues
-- **Ruff with Security Rules**: Static analysis using flake8-bandit (S) rules for security linting
-- **Pyright Type Checking**: Static type checking to catch type-related issues before runtime
+- **TypeScript strict type checking**: `tsc --noEmit` in CI
+- **Semgrep SAST**: shared `base-actions` reusable workflow (`.github/workflows/sast.yml`)
+- **Push-guard scanners**: Gitleaks, Trivy and Semgrep on agent PR clones; optional and fail-open for extra findings
+- **Tests**: `bun test` executes the Bun test suite in CI
 
 ### CI/CD Security
-- **Least-privilege permissions**: Each workflow uses minimal GitHub token scopes (read-only where possible)
-- **Dependency vulnerability scanning**: `pip-audit` runs in CI to detect known vulnerabilities in dependencies
-- **Lockfile verification**: `uv lock --check` ensures lockfile is up-to-date with pyproject.toml
-- **SAST scanning**: Static analysis via ruff with security-focused rule sets (bandit S rules)
-- **Automated dependency updates**: Dependabot configured for pip, Docker, and GitHub Actions
-- **No secrets in code**: All sensitive values via environment variables or GitHub Secrets
-- **No cron-scheduled workflows policy**: Scheduled (`on: schedule:` / `- cron:`) GitHub Actions are prohibited — they consume runner minutes continuously, even on idle repositories. Enforced locally by `scripts/check_no_cron_workflows.py` (CI + pre-commit) and portfolio-wide by the Security Scanner agent, which flags any cron workflow it finds. Use `workflow_dispatch` or event-driven triggers; route genuinely periodic work through the single central orchestrator.
+- **Least-privilege permissions**: workflows use minimal GitHub token scopes
+- **Dependency management**: `dependency-manager` agent opens grouped, tested upgrade PRs; `bun.lock` pins the Bun toolchain
+- **Docker image**: non-root `appuser`, `tini` as PID 1, pinned Bun base image, `git-filter-repo`, `gitleaks`, `opencode`, Node and Semgrep installed at build time (no runtime binary downloads)
+- **No secrets in code**: sensitive values come from environment variables or GitHub Secrets
+- **No cron-scheduled workflows policy**: scheduled (`on: schedule:` / `- cron:`) GitHub Actions are prohibited. Enforced in CI and pre-commit by `bun ts/scripts/check-no-cron.ts --repo-dir .` and portfolio-wide by the Security Scanner agent. Route periodic work through Kubernetes CronJobs/Jobs instead.
 
 ### Dependency Management
-- Automated dependency updates via Dependabot (weekly with grouped updates)
-- Dependency version pinning via `uv.lock` with minimum version constraints in `pyproject.toml`
-- Regular `uv sync` ensures reproducible builds
-- Dependency vulnerability auditing via `pip-audit` in CI pipeline
+- Automated updates through the `dependency-manager` agent and grouped PRs
+- Lockfile pinning with `bun.lock`
 
 ### Infrastructure
-- Non-root user (`appuser:appuser`, UID 1000) in Docker containers
-- Multi-stage Docker builds with minimal `python:3.14-slim` base image
+- Non-root user (`appuser`) in Docker containers
+- Minimal Debian-based `oven/bun:1.4-slim` image with only the required toolchain
 - Regular security updates for base images
 - Input validation on all user-facing endpoints
 
@@ -73,16 +70,16 @@ This project implements the following security measures:
 
 This project addresses the OWASP Top 10 (2021) as follows:
 
-1. **Broken Access Control** - Repository allowlist enforces scope; least-privilege CI tokens per workflow
+1. **Broken Access Control** - Repository allowlist enforces scope; least-privilege CI tokens per workflow; `/api/*` requires `ADMIN_API_TOKEN` or the proxy-injected `DASHBOARD_AUTH_USER`
 2. **Cryptographic Failures** - No custom crypto implementations; secrets handled exclusively via environment variables and GitHub Secrets
-3. **Injection** - No SQL/command injection vectors; all GitHub API calls use parameterized PyGithub client; input validation on user-facing endpoints
-4. **Insecure Design** - Security scanner agent proactively detects exposures; multi-layered defense (gitleaks + ruff + CodeQL + pip-audit)
-5. **Security Misconfiguration** - Hardened Dockerfile with non-root user; gitleaks and CodeQL configurations maintained; comprehensive .gitignore
-6. **Vulnerable and Outdated Components** - Dependabot tracks dependency health weekly; `pip-audit` runs in CI for real-time vulnerability detection; lockfile verification ensures integrity
-7. **Identification and Authentication Failures** - GitHub PAT-based authentication; all tokens loaded from environment (never hardcoded)
-8. **Software and Data Integrity Failures** - Supply-chain attacks mitigated via pinned dependencies in `uv.lock`; lockfile freshness verified in CI
-9. **Security Logging and Monitoring** - All agent actions logged; Telegram notifications for critical events; Gitleaks + CodeQL results monitored
-10. **SSRF** - No server-side request forgery vectors in agent architecture; all external calls are to well-defined API endpoints (GitHub, Ollama, Gemini)
+3. **Injection** - Parameterized SQLite queries and typed GitHub/HTTP clients; input validation on user-facing endpoints
+4. **Insecure Design** - Security scanner agent proactively detects exposures; policy gates fail closed (allowlist, autonomy, AGENTS.md and credential gates)
+5. **Security Misconfiguration** - Hardened Dockerfile with non-root user; strict CSP on the dashboard; comprehensive .gitignore
+6. **Vulnerable and Outdated Components** - Dependency manager tracks outdated packages and CVEs; Bun lockfile pins exact versions
+7. **Identification and Authentication Failures** - GitHub App authentication when configured, PAT fallback only with a warning; secrets loaded from environment
+8. **Software and Data Integrity Failures** - Supply-chain risk reduced by pinned lockfile and frozen installs in CI
+9. **Security Logging and Monitoring** - Structured logs with redaction and correlation IDs; Telegram notifications for critical events; health endpoints
+10. **SSRF** - Agent network calls target explicit GitHub, model-provider and Telegram endpoints; no user-controlled URL fetching in the server
 
 ## Security.txt
 

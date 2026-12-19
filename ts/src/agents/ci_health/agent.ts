@@ -48,6 +48,7 @@ export class CIHealthAgent extends BaseAgent {
     const fixActions: Record<string, any>[] = [];
     for (const [name, entry] of byRepo) {
       if (!this.remediate || (entry.repo.private ?? true) || !entry.failures.length) continue;
+      if (this.simulationMode) { this.log(`[SIMULATION] would remediate ${entry.failures.length} CI failure(s) in ${name}`, "INFO"); continue; }
       try { const a = await remediatePipeline(this, entry.repo, entry.failures); if (a) fixActions.push(a); }
       catch (e: any) { this.log(`Failed remediation for ${name}: ${e?.message ?? e}`, "WARNING"); }
     }

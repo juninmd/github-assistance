@@ -5,25 +5,24 @@ import { join, relative, resolve, sep } from "node:path";
 import { run } from "../../utils/proc.ts";
 import { authConfigArgs, githubCloneUrl } from "../../utils/secure-git.ts";
 import { detectCronWorkflows } from "./workflow-policy.ts";
-/** Binary used for scans: PATH `gitleaks`, or the auto-installed copy. */
+/** Binary used for scans: resolved from PATH once detected. */
 let gitleaksBin = "gitleaks";
 
 type Log = (m: string, level?: string) => void;
 
 export async function ensureGitleaksInstalled(log: Log): Promise<boolean> {
+  const found = Bun.which("gitleaks");
+  if (!found) {
+    log("Gitleaks not found in PATH. Install gitleaks or use the Docker image (which bundles it); runtime downloads are disabled for safety.", "ERROR");
+    return false;
+  }
+  gitleaksBin = found;
   try {
-    const r = await run(["gitleaks", "version"], { timeoutMs: 10_000 });
+    const r = await run([found, "version"], { timeoutMs: 10_000 });
     if (r.code === 0) { log(`Gitleaks is installed: ${r.stdout.trim()}`); return true; }
-  } catch { /* not installed */ }
-  log("Gitleaks not found in PATH.");
-  if (process.platform !== "linux" && process.platform !== "darwin") { log("Auto-install for gitleaks is only supported on Linux. Please install it manually.", "WARNING"); return false; }
-  log("Attempting to install gitleaks (Linux)...");
-  try {
-    const script = "cd /tmp && wget -q https://github.com/gitleaks/gitleaks/releases/download/v8.18.1/gitleaks_8.18.1_linux_x64.tar.gz && tar xzf gitleaks_8.18.1_linux_x64.tar.gz && chmod +x gitleaks && cp gitleaks /tmp/gitleaks_bin";
-    const r = await run(["sh", "-c", script], { timeoutMs: 60_000 });
-    if (r.code === 0) { gitleaksBin = "/tmp/gitleaks_bin"; log("Gitleaks downloaded to /tmp/gitleaks_bin"); return true; }
-    log(`Failed to install gitleaks: ${r.stderr}`, "ERROR"); return false;
-  } catch (e: any) { log(`Error installing gitleaks: ${e?.name} - ${e?.message ?? e}`, "ERROR"); return false; }
+    log(`Gitleaks at ${found} failed to run (exit ${r.code}). Install gitleaks or use the Docker image (which bundles it).`, "ERROR");
+  } catch (e: any) { log(`Gitleaks check failed (${e?.message ?? e}). Install gitleaks or use the Docker image (which bundles it).`, "ERROR"); }
+  return false;
 }
 
 /** Only safe metadata — NEVER Secret, Match or any credential data. */
@@ -61,7 +60,7 @@ export async function scanRepository(repo: string, defaultBranch: string, log: L
     } catch (e: any) { log(`Cron workflow check failed for ${repo}: ${e?.message ?? e}`, "WARNING"); }
     const report = join(tmp, "gitleaks-report.json");
     log(`Running gitleaks scan on ${repo}...`);
-    const g = await run([gitleaksBin, "detect", "--source", cloneDir, "--report-path", report, "--report-format", "json"], { timeoutMs: 300_000 });
+    const g = await run([gitleaksBin, "detect", "--redact", "--source", cloneDir, "--report-path", report, "--report-format", "json"], { timeoutMs: 300_000 });
     if (g.timedOut) { result.error = "Scan timeout exceeded"; return result; }
     if (g.code !== 0 && g.code !== 1) { result.error = `Gitleaks scan failed with exit code ${g.code}`; return result; }
     if (g.code === 1 && !existsSync(report)) { result.error = "Gitleaks reported findings but wrote no report"; return result; }

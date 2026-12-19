@@ -7,11 +7,19 @@ export class AuthThrottle {
     hits.length ? this.failures.set(c, hits) : this.failures.delete(c);
     return hits;
   }
+  /** Drop every expired client entry so an IP spray cannot grow the map without bound. */
+  private sweep(now: number): void {
+    for (const c of [...this.failures.keys()]) this.prune(c, now);
+  }
   retryAfter(c: string): number {
     const now = this.clock();
     const hits = this.prune(c, now);
     return hits.length < this.maxFailures ? 0 : Math.max(1, Math.floor(hits[0] + this.window - now) + 1);
   }
-  recordFailure(c: string) { this.failures.set(c, [...(this.failures.get(c) ?? []), this.clock()]); }
+  recordFailure(c: string) {
+    const now = this.clock();
+    this.sweep(now);
+    this.failures.set(c, [...(this.failures.get(c) ?? []), now]);
+  }
   reset(c: string) { this.failures.delete(c); }
 }

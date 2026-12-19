@@ -44,7 +44,8 @@ export function reviewTimeout(): number {
 }
 export const reviewModel = () => process.env.OPENCODE_REVIEW_MODEL || DEFAULT_MODEL;
 export function litellmBase(): string {
-  const base = (process.env.LITELLM_API_BASE ?? DEFAULT_LITELLM_API_BASE).replace(/\/+$/, "");
+  const cleaned = (process.env.LITELLM_API_BASE ?? "").trim().replace(/^["']|["']$/g, "").replace(/\/+$/, "");
+  const base = cleaned || DEFAULT_LITELLM_API_BASE.replace(/\/+$/, "");
   return base.endsWith("/v1") ? base : `${base}/v1`;
 }
 export function cleanupStaleReviewDirs(root = tmpdir()): void {

@@ -74,6 +74,7 @@ export class SeniorDeveloperAgent extends BaseAgent {
       try {
         const analysis = await this.analyzer[analyze](repo);
         if (analysis[flag] !== true) continue;
+        if (this.simulationMode) { this.log(`[SIMULATION] would create ${create} opencode task for ${repo}`, "INFO"); continue; }
         const opencode = await this.taskCreator[create](repo, analysis);
         // opencode reports no_changes, opencode_failed, push_blocked_secret, pr_already_open etc. without throwing
         if (opencode?.status === "task_created") results[key].push({ repository: repo, opencode });

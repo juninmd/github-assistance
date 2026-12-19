@@ -28,6 +28,10 @@ export class DependencyManagerAgent extends BaseAgent {
     const ecos = await this.detect(repo);
     if (!ecos.length) { this.log(`No dependencies detected in ${name}`); results.skipped.push({ repository: name, reason: "no_dependencies" }); return; }
     const names = ecos.map((e) => e.name);
+    if (this.simulationMode) {
+      this.log(`[SIMULATION] would update dependencies for ${name} (${names.join(", ")})`, "INFO");
+      results.skipped.push({ repository: name, reason: "simulation" }); return;
+    }
     if (dependencyDryRun()) {
       this.log(`[DRY-RUN] ${name}: would update dependencies (${names.join(", ")})`);
       results.processed.push({ repository: name, ecosystems: names, pr_url: null, status: "dry_run" }); return;

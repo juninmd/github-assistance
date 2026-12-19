@@ -38,8 +38,13 @@ export const resetFreeQuota = () => { freeExhaustedUntil = 0; };
 // A free model that timed out is likely to time out again on the next PR: bench it for a while.
 const SLOW_BACKOFF_MS = 60 * 60_000;
 const slowUntil = new Map<string, number>();
-export const markModelSlow = (model: string, now = Date.now()) => { slowUntil.set(model, now + SLOW_BACKOFF_MS); };
-export const isModelSlow = (model: string, now = Date.now()) => now < (slowUntil.get(model) ?? 0);
+const pruneSlow = (now: number) => { for (const [m, until] of slowUntil) if (now >= until) slowUntil.delete(m); };
+export const markModelSlow = (model: string, now = Date.now()) => { pruneSlow(now); slowUntil.set(model, now + SLOW_BACKOFF_MS); };
+export const isModelSlow = (model: string, now = Date.now()) => {
+  const until = slowUntil.get(model) ?? 0;
+  if (now >= until) { if (until) slowUntil.delete(model); return false; }
+  return true;
+};
 export const resetSlowModels = () => slowUntil.clear();
 
 /** Bounded free attempts with cloud/auto appended, so the paid fallback is always reachable (pure, no spawn). */

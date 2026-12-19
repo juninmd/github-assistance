@@ -1,5 +1,5 @@
 /** Per-repository autonomy policy: observe/suggest/fix/merge. Repos of the configured owner merge by default; others need an entry in the optional overrides file (AUTONOMY_POLICY_PATH). */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { getLogger } from "../utils/logger.ts";
 
 const log = getLogger("autonomy");
@@ -21,11 +21,23 @@ export const allowsWrite = (p: RepoAutonomy) => p.mode === "fix" || p.mode === "
 export class AutonomyPolicy {
   private repos = new Map<string, RepoAutonomy>();
   private def: RepoAutonomy = { mode: "observe", max_attempts: 3, require_evidence: true, required_checks: [], allowed_paths: [], merge: false };
+  /** True when an existing policy file could not be read/parsed: fail closed for every repo, even the owner's. */
+  private failSafe = false;
   constructor(public path = "", private owner: string = process.env.GITHUB_OWNER || "juninmd") { this.load(); }
 
   load(): void {
     let d: any = {};
-    try { d = JSON.parse(readFileSync(this.path, "utf8")); } catch { /* defaults */ }
+    this.failSafe = false;
+    this.repos.clear();
+    if (this.path && existsSync(this.path)) {
+      try {
+        d = JSON.parse(readFileSync(this.path, "utf8"));
+        if (!d || typeof d !== "object" || Array.isArray(d)) throw new Error("policy must be a JSON object");
+      } catch (e: any) {
+        this.failSafe = true; d = {};
+        log.warning(`Autonomy policy unreadable or invalid at ${this.path}; failing closed (observe, merge disabled) for all repositories: ${e?.message ?? e}`);
+      }
+    }
     const df = d.defaults ?? {};
     this.def = {
       mode: normMode(df.mode), max_attempts: num(df.max_attempts, 3), require_evidence: df.require_evidence ?? true,
@@ -43,6 +55,7 @@ export class AutonomyPolicy {
   }
   forRepository(repo: string): RepoAutonomy {
     const key = String(repo).toLowerCase().trim();
+    if (this.failSafe) return { ...this.def, mode: "observe", merge: false };
     const explicit = this.repos.get(key);
     if (explicit) return explicit;
     // Own repos (owner = the bot's user) may auto-merge; anyone else's stay on the file defaults (observe).

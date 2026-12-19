@@ -58,7 +58,8 @@ export async function createAgent(name: string, s: Settings, o: { provider?: str
   // A composite with an optional AI stage (secret-guard) gets the client only when AI is on; the stage is skipped otherwise.
   if (needsAi || (s.enableAi && spec.stages.some((st) => st.requiresAi))) kwargs.ai = buildAiConfig(s, o.provider, o.model);
   if (stage) kwargs.stage = stage.name;
-  if (agent === "pr-assistant") Object.assign(kwargs, { commentAiEnabled: s.enableAi, simulationMode: s.simulationMode, autonomyPolicyPath: s.autonomyPolicyPath, settings: s });
+  kwargs.simulationMode = s.simulationMode;
+  if (agent === "pr-assistant") Object.assign(kwargs, { commentAiEnabled: s.enableAi, autonomyPolicyPath: s.autonomyPolicyPath, settings: s });
   if (AGENTS_WITH_PR_REF.has(agent) && o.prRef) kwargs.prRef = o.prRef;
   return new Cls(kwargs);
 }

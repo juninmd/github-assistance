@@ -1,4 +1,4 @@
-# Bun + TypeScript image (replaces ./Dockerfile at cutover). Same toolchain: gitleaks, trufflehog, semgrep, Node (npm in PR clones), opencode, skills.
+# Bun + TypeScript image. Toolchain: gitleaks, trufflehog, semgrep, git-filter-repo, Node (npm in PR clones), opencode, skills.
 FROM ghcr.io/gitleaks/gitleaks:latest AS gitleaks
 
 FROM oven/bun:1.4-slim
@@ -11,6 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     ca-certificates \
     git \
+    git-filter-repo \
     tini \
     python3 \
     python3-venv \
@@ -18,7 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 
-# SAST layers for the push guard (src/utils/sast_scan.py). Each is optional at runtime:
+# SAST layers for the push guard (ts/src/utils/sast-scan.ts). Each is optional at runtime:
 # the guard runs whatever is installed and is fail-open. trufflehog: pinned release
 # binary (arch-aware); semgrep: isolated venv so its deps never touch the app's.
 # trivy is supported when present on PATH but not baked in (add it the same way).
@@ -85,7 +86,7 @@ RUN git clone --depth 1 https://github.com/juninmd/skills /tmp/skills \
 USER appuser
 # Re-fetch juninmd/skills (global AGENTS.md + skills) at runtime, at most hourly; the copy baked above is the fallback.
 ENV AGENT_CONTRACT_REFRESH=true
-# cwd stays /app so relative defaults (config/*.json, data/) resolve like in the Python image
+# cwd stays /app so relative defaults (config/*.json, data/) resolve consistently
 
 ENV OLLAMA_HOST="http://ollama.ai.svc.cluster.local:11434"
 ENV NODE_ENV="production"
@@ -97,5 +98,5 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 
 ENTRYPOINT ["/usr/bin/tini", "-g", "--"]
 
-# Default command (same as the Python image: `run-agent pr-assistant`)
+# Default command: `run-agent pr-assistant`
 CMD ["bun", "ts/src/cli/run-agent.ts", "pr-assistant"]

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /** `queue` CLI: worker (--once/--observe), reprocess, list, stats. */
 import { parseArgs } from "node:util";
-import { settingsFromEnv } from "../config/settings.ts";
+import { parsePositiveInt, settingsFromEnv } from "../config/settings.ts";
 import { JobStore } from "../queue/store.ts";
 import { QueueWorker, makeObserverHandler } from "../queue/worker.ts";
 import { makePrHandler } from "../webhooks/dispatcher.ts";
@@ -14,6 +14,9 @@ const { values, positionals } = parseArgs({
     status: { type: "string" }, limit: { type: "string", default: "100" }, json: { type: "boolean" },
   },
 });
+let limit = 100;
+try { limit = parsePositiveInt(values.limit, 100, "--limit"); }
+catch (e: any) { console.error(`Invalid --limit: ${e?.message ?? "must be a positive integer"}`); process.exit(2); }
 const settings = await settingsFromEnv();
 const store = new JobStore(settings.webhookDatabasePath);
 store.initialize();
@@ -35,7 +38,7 @@ switch (positionals[0]) {
     break;
   }
   case "list": {
-    const jobs = store.list({ status: values.status, limit: Number(values.limit) });
+    const jobs = store.list({ status: values.status, limit });
     if (values.json) { console.log(JSON.stringify({ jobs }, null, 2)); break; }
     for (const j of jobs) console.log(`${j.key.padEnd(40)} ${j.status.padEnd(9)} attempts=${j.attempts} decision=${j.decision || "-"}`);
     break;

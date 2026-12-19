@@ -39,6 +39,7 @@ export class PRSLAAgent extends BaseAgent {
   }
 
   private async nudge(pr: any, hours: number): Promise<string | null> {
+    if (this.simulationMode) { this.log(`[SIMULATION] would nudge PR #${pr.number} in ${pr.base.repo.full_name}`, "INFO"); return null; }
     try {
       const comments = await this.githubClient.getIssueComments(pr.base.repo.full_name, pr.number);
       if (comments.slice(-5).some((c: any) => (c.body ?? "").includes("SLA Alert") && (c.body ?? "").includes("github-assistance"))) return null;

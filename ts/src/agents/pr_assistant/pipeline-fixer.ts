@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { PR } from "../../github/client.ts";
 import { run } from "../../utils/proc.ts";
 import { scanClone } from "../../utils/secret-scan.ts";
-import { authConfigArgs, githubCloneUrl, scrubEnv } from "../../utils/secure-git.ts";
+import { authConfigArgs, disableHooks, gitGuardEnv, githubCloneUrl, scrubEnv } from "../../utils/secure-git.ts";
 import { semanticMessage } from "../core/commit-message.ts";
 import { gateEnv, runProjectChecks } from "./build-check.ts";
 import { churnReason } from "./fix-churn.ts";
@@ -35,7 +35,7 @@ async function setupCloneEnvironment(tmp: string, headClone: string): Promise<st
   return dir;
 }
 async function gitLines(dir: string, args: string[]): Promise<string[]> {
-  const r = await run(["git", ...args], { cwd: dir, timeoutMs: 30_000 });
+  const r = await run(disableHooks(["git", ...args]), { cwd: dir, timeoutMs: 30_000, env: gitGuardEnv() });
   return r.stdout.split(/\r?\n/).map((f) => f.trim()).filter(Boolean);
 }
 /** Modified tracked files plus new untracked ones (a fix may only add a file). */
@@ -46,8 +46,8 @@ export async function changedFiles(dir: string): Promise<string[]> {
   return all;
 }
 async function discardChanges(dir: string) {
-  await run(["git", "reset", "--hard", "HEAD"], { cwd: dir, timeoutMs: 60_000 });
-  await run(["git", "clean", "-fd"], { cwd: dir, timeoutMs: 60_000 });
+  await run(disableHooks(["git", "reset", "--hard", "HEAD"]), { cwd: dir, timeoutMs: 60_000, env: gitGuardEnv() });
+  await run(disableHooks(["git", "clean", "-fd"]), { cwd: dir, timeoutMs: 60_000, env: gitGuardEnv() });
 }
 export function summarizeOpencodeOutput(text?: string): string {
   const lines = (text ?? "").replace(/\x1b\[[0-9;]*m/g, "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -138,7 +138,7 @@ export async function validateChanges(dir: string, changed: string[], pr?: PR | 
   if (deletion) return [false, `Automated fix rejected: ${deletion}`];
   const literal = await literalReason(dir);
   if (literal) return [false, `Automated fix rejected: ${literal}`];
-  const chk = await run(["git", "diff", "--check"], { cwd: dir, timeoutMs: 60_000 });
+  const chk = await run(disableHooks(["git", "diff", "--check"]), { cwd: dir, timeoutMs: 60_000, env: gitGuardEnv() });
   const out = (chk.stdout || chk.stderr || "").trim();
   // Whitespace nits are not worth a rejected fix; only conflict markers are.
   if (chk.code !== 0 && out.includes("conflict marker")) return [false, `git diff --check failed: ${out.slice(0, 300)}`];

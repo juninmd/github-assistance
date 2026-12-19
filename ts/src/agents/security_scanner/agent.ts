@@ -20,7 +20,7 @@ export class SecurityScannerAgent extends BaseAgent {
     this.log("Starting Security Scanner workflow"); this.log(`Target owner: ${this.targetOwner}`);
     const results: Record<string, any> = { total_repositories: 0, scanned: 0, failed: 0, total_findings: 0, total_cron_workflows: 0, all_repositories: [], repositories_with_findings: [], repositories_with_cron: [], scan_errors: [], timestamp: new Date().toISOString() };
     if (!(await this.ensureGitleaksInstalled())) {
-      const msg = "Failed to install gitleaks. Cannot proceed with security scan.";
+      const msg = "Failed to install gitleaks: gitleaks not found in PATH. Install gitleaks or use the Docker image (which bundles it). Cannot proceed with security scan.";
       this.log(msg, "ERROR"); results.error = msg; await sendErrorNotification(this.telegram, this.targetOwner, msg); return results;
     }
     const repos = await this.getAllRepositories();

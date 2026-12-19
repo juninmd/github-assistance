@@ -50,6 +50,7 @@ export class ProductManagerAgent extends BaseAgent {
     const info = await this.getRepositoryInfo(repository);
     if (!info) throw new Error(`Could not access repository ${repository}`);
     if (await this.roadmapGen.isRoadmapUpToDate(info)) return { repository, skipped: true, reason: "roadmap_up_to_date" };
+    if (this.simulationMode) { this.log(`[SIMULATION] would update roadmap for ${repository}`, "INFO"); return { repository, skipped: true, reason: "simulation" }; }
     const analysis = await this.roadmapGen.analyzeRepository(info);
     const instructions = this.roadmapGen.generateInstructions(repository, analysis);
     const extra = { analysis_summary: analysis.summary ?? "", priority_count: (analysis.priorities ?? []).length };
