@@ -97,7 +97,7 @@ export class GithubClient {
     catch { return [true, "Branch updated (head SHA unknown)", ""]; }
   }
 
-  mergePr(pr: PR, mergeMethod = "squash", expectedSha?: string): Promise<Result> { return mergePrWith(this, pr, mergeMethod, expectedSha); }
+  mergePr(pr: PR, mergeMethod = "squash", expectedSha?: string, o?: { skipRefresh?: boolean }): Promise<Result> { return mergePrWith(this, pr, mergeMethod, expectedSha, o); }
   static isBaseBranchModifiedError(e: unknown): boolean {
     return e instanceof GithubError && e.status === 405 && `${e.message} ${e.data?.message ?? ""}`.toLowerCase().includes("base branch was modified");
   }
@@ -109,6 +109,7 @@ export class GithubClient {
     try { await fn(); return [true, ok]; } catch (e: any) { if (e instanceof GithubError) return [false, e.message]; throw e; }
   }
   addLabelToPr(pr: PR, label: string) { return this.attempt(() => this.post(`/repos/${pr.base.repo.full_name}/issues/${pr.number}/labels`, { labels: [label] }), `Label '${label}' added`); }
+  addLabelsToPr(pr: PR, labels: string[]) { return this.attempt(() => this.post(`/repos/${pr.base.repo.full_name}/issues/${pr.number}/labels`, { labels }), `Labels added`); }
   addAssigneeToPr(pr: PR, login: string) { return this.attempt(() => this.post(`/repos/${pr.base.repo.full_name}/issues/${pr.number}/assignees`, { assignees: [login] }), `Assigned '${login}'`); }
   requestReviewerOnPr(pr: PR, login: string) { return this.attempt(() => this.post(`/repos/${pr.base.repo.full_name}/pulls/${pr.number}/requested_reviewers`, { reviewers: [login] }), `Requested reviewer '${login}'`); }
   closePr(pr: PR) { return this.attempt(() => this.patch(`/repos/${pr.base.repo.full_name}/pulls/${pr.number}`, { state: "closed" }), "PR closed successfully"); }

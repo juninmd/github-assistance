@@ -19,7 +19,10 @@ export function approvalState(comments: any[], headSha: string, reviewers: strin
     const sha = last(/SHA `([0-9a-f]{7,40})`/, body)?.toLowerCase();
     const fp = last(/patch `([0-9a-f]{16})`/, body);
     if (!(sha && head.startsWith(sha)) && !(fingerprint && fp === fingerprint)) continue;
-    return last(/\*\*Veredito:\*\* `([A-Z_]+)`/, body) === "APPROVE" ? "approved" : "changes";
+    const verdict = last(/\*\*Veredito:\*\* `([A-Z_]+)`/, body);
+    // Old renders of a zero/advisory-finding REQUEST_CHANGES carry the advisory footer; it never blocked the merge.
+    const advisory = body.includes("Comentário consultivo — não bloqueia o merge.");
+    return verdict === "APPROVE" || advisory ? "approved" : "changes";
   }
   return "missing";
 }

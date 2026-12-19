@@ -24,6 +24,8 @@ import { type OwnerCommands } from "./owner-commands.ts";
 import { ReviewRunner, type ReviewOutcome } from "./review-runner.ts";
 import { PrTelegramActions } from "./telegram-actions.ts";
 import { buildAndSendSummary } from "./telegram-summary.ts";
+import { checkPipelineStatus } from "./pipeline.ts";
+import { makeMemo } from "../core/memo.ts";
 
 const envInt = (name: string, def: number, min = 0) => { const n = parseInt(process.env[name] || "", 10); return Number.isNaN(n) ? def : Math.max(min, n); };
 
@@ -38,8 +40,15 @@ export class PRAssistantAgent extends BaseAgent {
   /** Authors whose review comments count as the verdict (see bot-identity.ts); the live App login is added at run start. */
   readonly reviewerList: string[];
   get reviewers() { return this.reviewerList; }
-  isTrusted = (login: string) => isTrustedAuthor(login);
-  mergeableWaitMs = 3000;
+  /** Per-run memo for immutable reads (pipeline status per SHA, repo labels/AGENTS.md, file lists). */
+  memo = makeMemo();
+  readonly runCache: Map<string, any> = new Map();
+  isTrusted = (login: string) => {
+    if (isTrustedAuthor(login)) return true;
+    const norm = (s: string) => s.trim().toLowerCase().replace(/\[bot\]$/, "");
+    return this.reviewers.some((r) => norm(r) === norm(login));
+  };
+  mergeableWaitMs = 250;
   tgActions: PrTelegramActions;
 
   constructor(o: AgentOpts) {
@@ -69,7 +78,9 @@ export class PRAssistantAgent extends BaseAgent {
 
   // --- run loop -------------------------------------------------------------
   async run(): Promise<Results> {
+    this.runCache?.clear();
     this.log("Starting PR Assistant workflow");
+    this.memo?.clear();
     await this.resolveBotLogin();
     await this.tgActions.collect();
     const results: Results = { ...emptyResults(), timestamp: new Date().toISOString() };
@@ -127,6 +138,10 @@ export class PRAssistantAgent extends BaseAgent {
     return resolved.filter((p): p is PR => p !== null);
   }
   processPr(pr: PR, results: Results): Promise<void> { return processFlow.processPr(this, pr, results); }
+  pipelineStatus(pr: PR): Promise<Record<string, any>> {
+    const repo = pr.base.repo.full_name;
+    return this.memo(`pipeline:${repo}#${pr.number}@${pr.head?.sha ?? ""}`, () => checkPipelineStatus(this.githubClient, pr));
+  }
 
   reviewForced(cmds: OwnerCommands, comments: any[]): boolean { return gates.reviewForced(this, cmds, comments); }
   ownerMerge(pr: PR, results: Results, comments: any[], status: Record<string, any>) { return gates.ownerMerge(this, pr, results, comments, status); }
@@ -144,6 +159,6 @@ export class PRAssistantAgent extends BaseAgent {
   recordBlocked(results: Results, pr: PR, repo: string, reason: string, sha?: string) { return gates.recordBlocked(results, pr, repo, reason, sha); }
   evaluateComments(pr: PR, comments?: any[]): Promise<[boolean, string]> { return gates.evaluateComments(this, pr, comments); }
   handleConflicts(pr: PR, results: Results, comments: any[] = []) { return gates.handleConflicts(this, pr, results, comments); }
-  tryMerge(pr: PR, results: Results, comments: any[], reviewExempt = false, waived = false): Promise<void> { return mergeFlow.tryMerge(this, pr, results, comments, reviewExempt, waived); }
-  reviewApproved(pr: PR): Promise<boolean> { return mergeFlow.reviewApproved(this, pr); }
+  tryMerge(pr: PR, results: Results, comments: any[], reviewExempt = false, waived = false, opts: mergeFlow.MergeOpts = {}): Promise<void> { return mergeFlow.tryMerge(this, pr, results, comments, reviewExempt, waived, opts); }
+  reviewApproved(pr: PR, comments?: any[]): Promise<boolean> { return mergeFlow.reviewApproved(this, pr, comments); }
 }

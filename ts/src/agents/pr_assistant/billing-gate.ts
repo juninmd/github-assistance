@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { scanClone, scanText } from "../../utils/secret-scan.ts";
 import type { GithubClient, PR } from "../../github/client.ts";
+import { cachedPrFiles } from "./pr-read-cache.ts";
 
 type R = Record<string, any>;
 export const BILLING_DISCLAIMER_MARKER = "<!-- billing-blocked-disclaimer -->";
@@ -34,7 +35,7 @@ export async function addedText(gh: GithubClient, pr: PR, f: R): Promise<string 
 /** Credential scan over every file a PR adds or changes (no clone needed). Never returns values. */
 export async function scanAddedLines(gh: GithubClient, pr: PR, files?: R[]): Promise<R[]> {
   const findings: R[] = [], addedByFile = new Map<string, string>();
-  for (const f of files ?? (await gh.getFiles(pr.base.repo.full_name, pr.number))) {
+  for (const f of files ?? (await cachedPrFiles(gh, pr))) {
     if (f.status !== "removed" && isForbiddenFile(f.filename)) findings.push({ file: f.filename, rule_id: "forbidden-secret-file", line: 0 });
     const added = await addedText(gh, pr, f);
     if (added === null) { findings.push({ file: f.filename, rule_id: "unscannable-file", line: 0 }); continue; }

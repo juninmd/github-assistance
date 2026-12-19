@@ -39,9 +39,12 @@ test("webhook: bot label/assignee metadata events never re-enqueue PR jobs", asy
   for (const action of ["labeled", "unlabeled", "assigned", "review_requested", "edited", "converted_to_draft"]) {
     expect(extractPrRefs("pull_request", { ...prPayload, action })).toEqual([]);
   }
-  for (const action of ["opened", "reopened", "synchronize", "ready_for_review"]) {
+  for (const action of ["opened", "reopened", "synchronize"]) {
     expect(extractPrRefs("pull_request", { ...prPayload, action })).toEqual([`${repo}#7`]);
   }
+  // A human marking a draft ready still enqueues; the bot's own ready_for_review does not self-trigger.
+  expect(extractPrRefs("pull_request", { ...prPayload, action: "ready_for_review", sender: { type: "User", login: "juninmd" } })).toEqual([`${repo}#7`]);
+  expect(extractPrRefs("pull_request", { ...prPayload, action: "ready_for_review" })).toEqual([]);
   const dir = tmp();
   const s = await testSettings({
     WEBHOOK_DATABASE_PATH: join(dir, "w.db"), GITHUB_WEBHOOK_SECRET: "shh",

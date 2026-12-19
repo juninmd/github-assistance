@@ -9,8 +9,9 @@ import { attemptPipelineFix } from "./pipeline-fix-flow.ts";
 import { markManualConflict } from "./conflict-flow.ts";
 import { OPENCODE_REVIEW_MARKER } from "./opencode-reviewer.ts";
 import { mergeBlockLabel } from "./merge-block.ts";
-import { withPrLock } from "./pr-lock.ts";
-import { hasLabel, withPrLabelLock } from "../core/pr-options.ts";
+import { withPrMutex } from "./pr-lock.ts";
+import { hasLabel } from "../core/pr-options.ts";
+import { reconcileLabels } from "../core/label-reconcile.ts";
 import { pipelineFixEnabled } from "./pipeline-fixer.ts";
 import type { OwnerCommands } from "./owner-commands.ts";
 import type { PRAssistantAgent, Results } from "./agent.ts";
@@ -32,7 +33,7 @@ export async function ownerMerge(a: PRAssistantAgent, pr: PR, results: Results, 
   const leaks = await billing.scanAddedLines(a.githubClient, pr);
   if (leaks.length) { a.recordBlocked(results, pr, repo, `owner_merge_credential_found: ${leaks.slice(0, 3).map((h) => `${h.file}:${h.line}`).join("; ")}`); return; }
   a.log(`PR #${pr.number}: owner /merge accepted for ${pr.head.sha.slice(0, 8)}`);
-  await a.tryMerge(pr, results, comments, true);
+  await a.tryMerge(pr, results, comments, true, false, { status, commentsFresh: true });
 }
 // --- skips ----------------------------------------------------------------
 export function recordSkip(results: Results, n: number, title: string, repo: string, reason: string) { results.skipped.push({ pr: n, title, reason, repository: repo }); }
@@ -46,17 +47,10 @@ export function skipLabeled(a: PRAssistantAgent, pr: PR, r: Results, repo: strin
 export function skipUntrusted(a: PRAssistantAgent, pr: PR, r: Results, repo: string) { if (a.isTrusted(pr.user?.login ?? "unknown")) return false; a.recordSkip(r, pr.number, pr.title, repo, "untrusted_author"); return true; }
 export async function tagNoCi(a: PRAssistantAgent, pr: PR) {
   if (hasLabel(pr, NO_CI_LABEL)) return;
-  try {
-    await withPrLabelLock(pr, async () => {
-      if (hasLabel(pr, NO_CI_LABEL)) return;
-      const repo = pr.base.repo.full_name;
-      if (!(await a.githubClient.getLabels(repo)).some((l: any) => l.name.toLowerCase() === NO_CI_LABEL.toLowerCase()))
-        await a.githubClient.createLabel(repo, { name: NO_CI_LABEL, color: NO_CI_LABEL_COLOR, description: "Repositório sem CI configurado" });
-      await a.githubClient.addLabelToPr(pr, NO_CI_LABEL);
-    });
-  } catch (e) { a.log(`Could not add '${NO_CI_LABEL}' label on PR #${pr.number}: ${e}`, "WARNING"); }
+  await reconcileLabels(a.githubClient, pr, [NO_CI_LABEL], [NO_CI_LABEL], { [NO_CI_LABEL]: NO_CI_LABEL_COLOR }, a.log);
 }
 export async function tryAcceptSuggestions(a: PRAssistantAgent, pr: PR) {
+  if (typeof pr.review_comments === "number" && pr.review_comments === 0) return;
   if (a.simulationMode) return;
   try { const [, , n] = await a.githubClient.acceptReviewSuggestions(pr, BOT_REVIEWS); if (n > 0) a.log(`Applied ${n} suggestions on PR #${pr.number}`); }
   catch (e) { a.log(`Error applying suggestions on PR #${pr.number}: ${e}`, "WARNING"); }
@@ -72,7 +66,7 @@ export async function handlePipelineAndSkip(a: PRAssistantAgent, pr: PR, results
   const state = status.state, repo = pr.base.repo.full_name;
   if (state === "failure" || state === "error") {
     // Try to fix the pipeline at least once before just warning the author. No lease label when fixing is off or simulating.
-    const fixed = !a.simulationMode && pipelineFixEnabled() ? await withPrLock(a.githubClient, pr, () => attemptPipelineFix(pr, a.githubClient, a.log)) : false;
+    const fixed = !a.simulationMode && pipelineFixEnabled() ? await withPrMutex(pr, () => attemptPipelineFix(pr, a.githubClient, a.log, status, comments)) : false;
     if (fixed === null) { a.recordSkip(results, pr.number, pr.title, repo, "pr_busy"); return true; }
     if (fixed) { a.recordSkip(results, pr.number, pr.title, repo, "pipeline_fix_attempted"); return true; }
     await warnPipelineFailure(a, pr, status, results, comments);
@@ -95,9 +89,13 @@ export async function warnPipelineFailure(a: PRAssistantAgent, pr: PR, status: R
   catch (e) { a.log(`Failed to post pipeline-failure comment on PR #${pr.number}: ${e}`, "WARNING"); }
 }
 export async function resolveMergeable(a: PRAssistantAgent, pr: PR, repo: string): Promise<PR | null> {
-  if (pr.mergeable !== null && pr.mergeable !== undefined) return pr;
-  await Bun.sleep(a.mergeableWaitMs);
-  try { pr = await a.githubClient.getPull(repo, pr.number); } catch (e) { a.log(`Failed to re-fetch PR #${pr.number}: ${e}`, "WARNING"); }
+  const pending = (p: PR) => p.mergeable === null || p.mergeable === undefined || p.mergeable_state === null || p.mergeable_state === undefined || p.mergeable_state === "unknown";
+  if (!pending(pr)) return pr;
+  for (let i = 0; i < 2; i++) {
+    await Bun.sleep(Math.min(Math.max(a.mergeableWaitMs, 0), 250));
+    try { pr = await a.githubClient.getPull(repo, pr.number); } catch (e) { a.log(`Failed to re-fetch PR #${pr.number}: ${e}`, "WARNING"); break; }
+    if (!pending(pr)) return pr;
+  }
   return pr.mergeable !== null && pr.mergeable !== undefined ? pr : null;
 }
 export function recordBlocked(results: Results, pr: PR, repo: string, reason: string, sha?: string) {

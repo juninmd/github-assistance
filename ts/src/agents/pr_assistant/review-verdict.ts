@@ -40,6 +40,14 @@ export const blocks = (v: ReviewVerdict, minSeverity = "error") => {
   return v.findings.some((f) => (ORDER[(f.severity || "nit").toLowerCase()] ?? 0) >= threshold);
 };
 export const verdictLabel = (v: ReviewVerdict) => (isApproved(v) ? LABEL_APPROVED : LABEL_CHANGES);
+/** Enforce verdict/findings coherence at the final boundary: only confirmed blocking findings (error+) may REQUEST_CHANGES. */
+export function finalizeVerdict(v: ReviewVerdict, minSeverity = "error"): ReviewVerdict {
+  const blocking = blocks(v, minSeverity);
+  if (blocking) return v.verdict === APPROVE ? { ...v, verdict: REQUEST_CHANGES, summary: `${v.summary} Achados bloqueantes exigem correção.`.trim() } : v;
+  if (v.verdict === APPROVE) return v;
+  const note = "Veredito ajustado para APPROVE: nenhum achado bloqueante confirmado.";
+  return { ...v, verdict: APPROVE, summary: v.summary ? `${v.summary} ${note}`.trim() : note };
+}
 
 /** First JSON object found in a model answer (mirrors Python raw_decode scan). */
 export function extractJson(text: string): Record<string, any> | null {

@@ -1,7 +1,8 @@
 /** Draft + commit-status gate for critical review findings (best-effort; never throws into the run). */
 import type { GithubClient, PR } from "../../github/client.ts";
 import { GATE_NAME, LABEL_CRITICAL, blocks, isApproved, type ReviewVerdict } from "./review-verdict.ts";
-import { hasLabel, KEEP_DRAFT_LABEL, withPrLabelLock } from "../core/pr-options.ts";
+import { hasLabel, KEEP_DRAFT_LABEL } from "../core/pr-options.ts";
+import { reconcileLabels } from "../core/label-reconcile.ts";
 
 const CRITICAL_COLOR = "b60205";
 export const gateEnabled = () => ["1", "true", "yes", "on"].includes((process.env.REVIEW_GATE_ENABLED ?? "true").toLowerCase());
@@ -15,19 +16,12 @@ export async function applyGate(pr: PR, gh: GithubClient, verdict: ReviewVerdict
   const status = (state: string, description: string) => gh.createStatus(repo, pr.head.sha, { state, context: GATE_NAME, description });
   if (blocks(verdict, minSeverity) && !isApproved(verdict)) {
     if (!pr.draft) await bestEffort(() => gh.setDraft(pr, true), log, "convert_to_draft");
-    if (!hasLabel(pr, LABEL_CRITICAL)) await bestEffort(() => withPrLabelLock(pr, async () => {
-      if (hasLabel(pr, LABEL_CRITICAL)) return;
-      const existing = new Set((await gh.getLabels(repo)).map((l: any) => l.name.toLowerCase()));
-      if (!existing.has(LABEL_CRITICAL.toLowerCase())) await gh.createLabel(repo, { name: LABEL_CRITICAL, color: CRITICAL_COLOR });
-      await gh.addLabelToPr(pr, LABEL_CRITICAL);
-    }), log, "label");
+    if (!hasLabel(pr, LABEL_CRITICAL)) await bestEffort(() => reconcileLabels(gh, pr, [LABEL_CRITICAL], [LABEL_CRITICAL], { [LABEL_CRITICAL]: CRITICAL_COLOR }, log), log, "label");
     await bestEffort(() => status("failure", "Achados críticos — corrija antes do merge."), log, "status");
   } else if (isApproved(verdict)) {
     await bestEffort(() => status("success", "Revisão aprovada."), log, "status");
     // `keep-draft` (builder PRs): the owner alone decides when it leaves draft.
     if (pr.draft && !hasLabel(pr, KEEP_DRAFT_LABEL)) await bestEffort(() => gh.setDraft(pr, false), log, "mark_ready");
-    if (hasLabel(pr, LABEL_CRITICAL)) await bestEffort(() => withPrLabelLock(pr, async () => {
-      if (hasLabel(pr, LABEL_CRITICAL)) await gh.removeLabel(pr, LABEL_CRITICAL);
-    }), log, "unlabel");
+    if (hasLabel(pr, LABEL_CRITICAL)) await bestEffort(() => reconcileLabels(gh, pr, [], [LABEL_CRITICAL], { [LABEL_CRITICAL]: CRITICAL_COLOR }, log), log, "unlabel");
   }
 }

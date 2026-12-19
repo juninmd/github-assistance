@@ -92,14 +92,14 @@ export async function checkPipelineStatus(gh: GithubClient, pr: PR): Promise<R> 
       state, failed_checks: b.failed, pending_checks: b.pending, cancelled_checks: b.cancelled, success_checks: b.success.map((context) => ({ context })),
       has_evidence: b.total > 0, no_ci: b.total === 0,
       checks: { total: b.total, success: b.success.length, failed: b.failed.length, pending: b.pending.length, cancelled: b.cancelled.length },
-      description: `Pipeline state: ${state}`, billing_checks: b.billing, stale_checks: b.stale, advisory_checks: b.advisory,
+      description: `Pipeline state: ${state}`, billing_checks: b.billing, stale_checks: b.stale, advisory_checks: b.advisory, _fetchedAt: Date.now(),
     };
     if (b.coverage.length) out.coverage = b.coverage;
     return out;
   } catch (e: any) {
     return {
       state: "unknown", failed_checks: [], pending_checks: [], cancelled_checks: [], success_checks: [], has_evidence: false, no_ci: false,
-      checks: { total: 0, success: 0, failed: 0, pending: 0, cancelled: 0 }, billing_checks: [], description: `Error checking pipeline: ${e?.message ?? e}`,
+      checks: { total: 0, success: 0, failed: 0, pending: 0, cancelled: 0 }, billing_checks: [], description: `Error checking pipeline: ${e?.message ?? e}`, _fetchedAt: Date.now(),
     };
   }
 }

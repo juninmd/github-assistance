@@ -4,6 +4,7 @@ import { resolve, sep } from "node:path";
 import type { GithubClient, PR } from "../../github/client.ts";
 import { getLogger } from "../../utils/logger.ts";
 import { groundFindings, type ReadFile } from "./review-grounding.ts";
+import { cachedPrFiles } from "./pr-read-cache.ts";
 import { decide, type ReviewVerdict } from "./review-verdict.ts";
 import { verifyFindings, type Ask } from "./review-verify.ts";
 
@@ -24,7 +25,7 @@ export function cloneReader(dir: string): ReadFile {
 }
 /** Per-file patches straight from the GitHub API (three-dot, so only what the PR really changes). */
 export async function prSections(gh: GithubClient, pr: PR): Promise<Record<string, string>> {
-  const files = await gh.getFiles(pr.base.repo.full_name, pr.number);
+  const files = await cachedPrFiles(gh, pr);
   return Object.fromEntries(files.map((f: any) => [f.filename, f.patch ?? ""]));
 }
 /** Merge-base SHA of the PR, so the local diff never shows the base branch's newer commits as if the PR had reverted them. */

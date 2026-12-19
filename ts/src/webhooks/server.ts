@@ -49,7 +49,7 @@ export async function readBodyCapped(req: Request, max: number): Promise<Uint8Ar
   const buf = new Uint8Array(await req.arrayBuffer());
   return buf.length > max ? null : buf;
 }
-export const SUPPORTED_EVENTS = new Set(["check_suite", "issue_comment", "pull_request", "pull_request_review", "workflow_run"]);
+export const SUPPORTED_EVENTS = new Set(["check_run", "check_suite", "issue_comment", "pull_request", "pull_request_review", "status", "workflow_run"]);
 
 
 export type App = { fetch: (req: Request, ip?: string) => Promise<Response>; store: DeliveryStore; start(): void; stop(): void };
@@ -88,8 +88,7 @@ export function createApp(config: Settings): App {
     let payload: any;
     try { payload = JSON.parse(new TextDecoder().decode(body)); } catch { return err(400, "invalid JSON"); }
     if (!SUPPORTED_EVENTS.has(event)) return json({ accepted: false, reason: "unsupported_event" });
-    let prRefs = extractPrRefs(event, payload);
-    if (event === "issue_comment" && payload.sender?.type === "Bot") prRefs = [];
+    const prRefs = extractPrRefs(event, payload);
     const [created] = store.recordAndEnqueue(delivery, event, payload, prRefs, {
       mode: config.automationMode, maxAttempts: config.queueMaxAttempts, priority: Math.max(0, ...prRefs.map((r) => priorities.priorityFor(r))),
     });

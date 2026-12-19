@@ -3,6 +3,7 @@
  * "update branch" merge keeps the fingerprint and the earlier approval still applies; any change to the PR's own lines does not.
  */
 import { createHash } from "node:crypto";
+import { cachedPrFiles } from "./pr-read-cache.ts";
 
 type F = { filename: string; status?: string; patch?: string; sha?: string };
 export function fingerprintFiles(files: F[]): string {
@@ -16,5 +17,5 @@ export function fingerprintFiles(files: F[]): string {
   return h.digest("hex").slice(0, 16);
 }
 export async function prFingerprint(gh: { getFiles(repo: string, n: number): Promise<F[]> }, pr: Record<string, any>): Promise<string | null> {
-  try { return fingerprintFiles(await gh.getFiles(pr.base.repo.full_name, pr.number)); } catch { return null; }
+  try { return fingerprintFiles(await cachedPrFiles(gh as any, pr as any)); } catch { return null; }
 }

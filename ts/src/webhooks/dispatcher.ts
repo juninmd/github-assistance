@@ -8,27 +8,68 @@ import { AUTOMATION_MODES } from "../config/settings.ts";
 import { getLogger } from "../utils/logger.ts";
 import { GitHubAppAuth } from "./auth.ts";
 
-const TRANSIENT = ["mergeable_state_unknown", "refresh_failed"];
+const TRANSIENT = [
+  "mergeable_state_unknown", "refresh_failed", "mergeable_unknown", "checks_pending", "checks_unknown",
+  "pipeline_pending", "no_evidence", "review_pending", "review_unavailable", "pr_busy",
+];
 const log = getLogger("webhook-dispatcher");
 const pullNumbers = (xs: any[] = []) => xs.map((x) => x?.number).filter((n) => Number.isInteger(n)) as number[];
 /** PR events that change content or lifecycle. Metadata events (labeled/unlabeled/assigned/...) are emitted by our own label writes and must not re-enqueue work. */
 const PR_ACTIONS = new Set(["opened", "reopened", "synchronize", "ready_for_review"]);
+export const GATE_CONTEXT = "github-assistance/review";
+
+/** Any bot account (App `[bot]`, GitHub Actions, or a PAT running the bot with bot-generated body markers). */
+export function isBotActor(payload: Record<string, any>): boolean {
+  const sender = payload.sender;
+  if (!sender) return false;
+  if (sender.type === "Bot") return true;
+  const login = String(sender.login ?? "");
+  if (/\[bot\]$/i.test(login)) return true;
+  const body = String(payload.comment?.body ?? payload.review?.body ?? "");
+  return isBotBody(body);
+}
+/** Bot-authored comments always carry a marker/origin footer; ignoring them stops PAT-attributed self-trigger loops. */
+export function isBotBody(body: string): boolean {
+  return body.includes("<!--") || body.includes("Origem Automatizada") || body.includes("**Tentativa ");
+}
 
 export function extractPrRefs(event: string, payload: Record<string, any>): string[] {
   const repo = payload.repository?.full_name;
   if (!repo) return [];
   const nums = new Set<number>();
   if (event === "pull_request") {
-    if (payload.action && !PR_ACTIONS.has(String(payload.action).toLowerCase())) return [];
+    const action = payload.action ? String(payload.action).toLowerCase() : "";
+    if (action && !PR_ACTIONS.has(action)) return [];
+    // The review gate marks PRs ready through the App API; that ready_for_review event must not re-run the job that just finished.
+    if (action === "ready_for_review" && isBotActor(payload)) return [];
     const n = payload.pull_request?.number || payload.number;
     if (Number.isInteger(n)) nums.add(n);
   } else if (event === "pull_request_review") {
+    if (isBotActor(payload)) return [];
+    const body = String(payload.review?.body ?? "");
+    if (payload.action && String(payload.action).toLowerCase() !== "submitted") return [];
+    if (!body.trim() && String(payload.review?.state ?? "").toLowerCase() === "commented") return [];
     const n = payload.pull_request?.number || payload.number;
     if (Number.isInteger(n)) nums.add(n);
   } else if (event === "issue_comment" && payload.issue?.pull_request) {
+    if (isBotActor(payload) || isBotBody(String(payload.comment?.body ?? ""))) return [];
     if (Number.isInteger(payload.issue.number)) nums.add(payload.issue.number);
-  } else if (event === "check_suite") pullNumbers(payload.check_suite?.pull_requests).forEach((n) => nums.add(n));
-  else if (event === "workflow_run") pullNumbers(payload.workflow_run?.pull_requests).forEach((n) => nums.add(n));
+  } else if (event === "check_suite") {
+    if (payload.action && String(payload.action).toLowerCase() !== "completed") return [];
+    pullNumbers(payload.check_suite?.pull_requests).forEach((n) => nums.add(n));
+  } else if (event === "check_run") {
+    if (payload.action && String(payload.action).toLowerCase() !== "completed") return [];
+    pullNumbers(payload.check_run?.pull_requests).forEach((n) => nums.add(n));
+  } else if (event === "workflow_run") {
+    if (payload.action && String(payload.action).toLowerCase() !== "completed") return [];
+    pullNumbers(payload.workflow_run?.pull_requests).forEach((n) => nums.add(n));
+  } else if (event === "status") {
+    if (String(payload.context ?? "") === GATE_CONTEXT) return []; // our own review-gate write
+    if (payload.state && !["success", "failure", "error"].includes(String(payload.state).toLowerCase())) return [];
+    for (const xs of [payload.pull_requests, payload.commit?.pull_requests]) pullNumbers(xs).forEach((n) => nums.add(n));
+    const n = payload.pull_request?.number || payload.number;
+    if (Number.isInteger(n)) nums.add(n);
+  }
   return [...nums].sort((a, b) => a - b).map((n) => `${repo}#${n}`);
 }
 
@@ -55,7 +96,8 @@ export function makePrHandler(s: Settings, runAgent: RunAgentFn, tokenFn?: () =>
     const token = await (tokenFn ?? (() => installationToken(s)))();
     const result = await runAgent("pr-assistant", { ...s, githubToken: token }, { prRef: job.key });
     if (result.error) return { status: "failed", error: String(result.error), decision: "failed", next_action: "retry" };
-    const transient = (result.blocked ?? []).map((b: any) => String(b.reason ?? "")).filter((r: string) => TRANSIENT.some((t) => r.startsWith(t)));
+    const reasons = [...(result.blocked ?? []), ...(result.skipped ?? [])].map((b: any) => String(b.reason ?? ""));
+    const transient = reasons.filter((r: string) => r.split("|").some((part) => TRANSIENT.some((t) => part === t || part.startsWith(`${t}:`))));
     if (transient.length) return { status: "failed", error: `transient block: ${transient.join(", ")}`, decision: "blocked", next_action: "retry" };
     return {
       status: "succeeded", decision: result._run_result?.status || result.status || "succeeded",

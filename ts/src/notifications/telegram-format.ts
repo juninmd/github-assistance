@@ -4,7 +4,7 @@ import { TelegramNotifier } from "./telegram.ts";
 export const esc = TelegramNotifier.escapeHtml;
 export const SEP = "──────────────────────";
 const REASON_LABELS: Record<string, string> = {
-  pr_too_young: "PR recente (aguardando idade mínima)", checks_pending: "checks ainda rodando (aguardando)", merge_block_label: "label de bloqueio (do-not-merge/wip)", untrusted_author: "autor não confiável",
+  pr_too_young: "PR recente (aguardando idade mínima)", checks_pending: "checks ainda rodando (aguardando)", merge_block_label: "label de bloqueio (do-not-merge/wip)", untrusted_author: "autor não confiável", draft_pr: "PR em rascunho (draft)",
   has_conflicts: "conflito de merge", mergeable_unknown: "GitHub ainda calculando mergeabilidade", pipeline_failure: "pipeline falhou",
   pipeline_fix_attempted: "correção de pipeline enviada", pipeline_pending: "pipeline em andamento", pipeline_queued: "pipeline na fila",
   review_blocked: "revisão encontrou problema crítico", review_pending: "revisão ainda não executada (tenta na próxima rodada)",
@@ -15,7 +15,7 @@ const REASON_LABELS: Record<string, string> = {
   dependency_no_real_checks: "dependência sem CI real (só checks cosméticos)", dependency_checks_not_green: "dependência com checks não verdes",
   dependency_lane_unexpected_files: "PR de dependência mexe em arquivos de código", dependency_lane_credential_found: "credencial em PR de dependência",
   dependency_lane_unavailable: "não consegui ler os arquivos do PR de dependência", dependabot_rebase_requested: "pedido @dependabot rebase",
-  pr_busy: "outro agente está mexendo neste PR", local_checks_failed: "build/testes locais do bot falharam", local_checks_sha_mismatch: "commit mudou durante os checks locais",
+  pr_busy: "outro agente está mexendo neste PR", merge_conflict: "conflito de merge", local_checks_failed: "build/testes locais do bot falharam", local_checks_sha_mismatch: "commit mudou durante os checks locais",
   error: "erro inesperado",
 };
 export const reasonLabel = (reason: string): string => { const key = String(reason).split(/[:|]/)[0]!.trim(); return REASON_LABELS[key] ?? key.replace(/[_-]/g, " "); };
