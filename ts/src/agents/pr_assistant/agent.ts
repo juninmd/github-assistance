@@ -23,7 +23,7 @@ import { runLocalChecks, type LocalChecks } from "./local-checks.ts";
 import { type OwnerCommands } from "./owner-commands.ts";
 import { ReviewRunner, type ReviewOutcome } from "./review-runner.ts";
 import { PrTelegramActions } from "./telegram-actions.ts";
-import { buildAndSendSummary } from "./telegram-summary.ts";
+import { alertChecksForbidden, buildAndSendSummary } from "./telegram-summary.ts";
 import { checkPipelineStatus } from "./pipeline.ts";
 import { makeMemo } from "../core/memo.ts";
 
@@ -113,6 +113,7 @@ export class PRAssistantAgent extends BaseAgent {
       await Promise.all(Array.from({ length: Math.min(5, retry.length) }, () => worker(true)));
     }
     await buildAndSendSummary(results as any, this.telegram, this.targetOwner);
+    await alertChecksForbidden(results, this.telegram);
     return results;
   }
   /** Read the App's real login (`<slug>[bot]`) so an App rename can never silently stop approvals from counting. */
@@ -145,7 +146,7 @@ export class PRAssistantAgent extends BaseAgent {
 
   reviewForced(cmds: OwnerCommands, comments: any[]): boolean { return gates.reviewForced(this, cmds, comments); }
   ownerMerge(pr: PR, results: Results, comments: any[], status: Record<string, any>) { return gates.ownerMerge(this, pr, results, comments, status); }
-  recordSkip(results: Results, n: number, title: string, repo: string, reason: string) { return gates.recordSkip(results, n, title, repo, reason); }
+  recordSkip(results: Results, n: number, title: string, repo: string, reason: string, retryAfter?: number) { return gates.recordSkip(results, n, title, repo, reason, retryAfter); }
   isOldEnough(pr: PR): boolean { return gates.isOldEnough(this, pr); }
   skipYoung(pr: PR, r: Results, repo: string) { return gates.skipYoung(this, pr, r, repo); }
   skipLabeled(pr: PR, r: Results, repo: string) { return gates.skipLabeled(this, pr, r, repo); }

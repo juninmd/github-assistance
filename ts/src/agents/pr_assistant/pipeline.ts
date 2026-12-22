@@ -3,7 +3,7 @@
  * count as success; no check-name exemption. GitHub Actions billing refusals (job never started) count as passed.
  */
 import { buildOriginMetadata } from "../core/utils.ts";
-import type { GithubClient, PR } from "../../github/client.ts";
+import { GithubError, type GithubClient, type PR } from "../../github/client.ts";
 import { GATE_NAME } from "./review-verdict.ts";
 import { checksWaitMaxMinutes } from "./checks-wait.ts";
 
@@ -13,7 +13,7 @@ const FAILING = new Set(["failure", "timed_out", "action_required", "startup_fai
 const CANCELLED = new Set(["cancelled"]);
 const FAILING_STATES = new Set(["failure", "error"]);
 // "neutral" and "skipped" mean "not applicable" and count as success; only runs that did not complete are pending.
-const BILLING_RE = /account payments have failed|spending limit needs to be increased|exceeded.{0,15}(spending|usage) limit/i;
+const BILLING_RE = /account payments have failed|spending limit needs to be increased|exceeded.{0,15}(spending|usage) limit|actions budget is preventing further use/i;
 const ADVISORY_RE = /\b(release[\s_-]?drafter|autolabel)\b/i;
 export const NO_CI_LABEL = "sem-ci", NO_CI_LABEL_COLOR = "fbca04";
 
@@ -79,6 +79,9 @@ async function processCheckRuns(gh: GithubClient, repo: string, runs: R[], b: Bu
   }
 }
 
+/** GitHub App without the Checks/Commit statuses permission: public repos still answer, private ones return this 403 on every read. */
+const isAccessDenied = (e: unknown) => e instanceof GithubError && e.status === 403 && /not accessible by integration/i.test(e.message);
+
 /** Evaluate pipeline evidence for `pr.head.sha`. */
 export async function checkPipelineStatus(gh: GithubClient, pr: PR): Promise<R> {
   try {
@@ -99,7 +102,7 @@ export async function checkPipelineStatus(gh: GithubClient, pr: PR): Promise<R> 
   } catch (e: any) {
     return {
       state: "unknown", failed_checks: [], pending_checks: [], cancelled_checks: [], success_checks: [], has_evidence: false, no_ci: false,
-      checks: { total: 0, success: 0, failed: 0, pending: 0, cancelled: 0 }, billing_checks: [], description: `Error checking pipeline: ${e?.message ?? e}`, _fetchedAt: Date.now(),
+      checks: { total: 0, success: 0, failed: 0, pending: 0, cancelled: 0 }, billing_checks: [], access_denied: isAccessDenied(e), description: `Error checking pipeline: ${e?.message ?? e}`, _fetchedAt: Date.now(),
     };
   }
 }

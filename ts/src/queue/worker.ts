@@ -4,11 +4,12 @@ import type { Job } from "./schema.ts";
 import type { JobStore } from "./store.ts";
 
 const log = getLogger("queue-worker");
-export type Outcome = { status?: string; error?: string | null; decision?: string; next_action?: string; sha?: string | null; task_id?: string | null; [k: string]: any };
+export type Outcome = { status?: string; error?: string | null; decision?: string; next_action?: string; sha?: string | null; task_id?: string | null; retry_after_seconds?: number; [k: string]: any };
 export type Handler = (job: Job) => Promise<Outcome | void> | Outcome | void;
 
 export class QueueWorker {
   private stopped = false;
+  private active = new Set<Promise<unknown>>();
   constructor(
     private store: JobStore,
     private handle: Handler,
@@ -22,14 +23,18 @@ export class QueueWorker {
     // Paused: jobs stay pending (their next_run_at is unchanged) and run as soon as the pause ends.
     if (this.o.paused?.()) return [];
     const running: Promise<any>[] = [];
-    for (let i = 0; i < (this.o.limit ?? 1); i++) {
+    for (let free = (this.o.limit ?? 1) - this.active.size; free > 0; free--) {
       if (this.stopped) break;
       const at = now ?? this.clock();
       this.store.recoverStale(at);
       const jobs = this.store.claim(at, 1, this.o.leaseSeconds ?? 300);
       if (!jobs.length) break;
       // Start the job before claiming the next one so long opencode runs overlap.
-      running.push(this.process(jobs[0]));
+      const job = this.process(jobs[0]);
+      running.push(job);
+      this.active.add(job);
+      const done = () => { this.active.delete(job); };
+      job.then(done, done);
     }
     return Promise.all(running);
   }
@@ -48,14 +53,14 @@ export class QueueWorker {
       outcome = { status: "failed", error: String(e?.message ?? e) };
     } finally { clearInterval(beat); }
     let status = outcome.status ?? "failed";
-    if (!["succeeded", "failed", "blocked"].includes(status)) {
+    if (!["succeeded", "failed", "blocked", "waiting"].includes(status)) {
       log.warning("handler returned unknown status; treating as failed", { job: job.id, status });
       outcome.error = outcome.error || `unknown status: ${status}`;
       status = "failed";
     }
     return this.store.complete(job.id, status, {
       error: outcome.error, decision: outcome.decision, next_action: outcome.next_action,
-      sha: outcome.sha, task_id: outcome.task_id,
+      sha: outcome.sha, task_id: outcome.task_id, retry_after_seconds: outcome.retry_after_seconds,
       // backoff counts from completion; the claim-time `now` would make a long run's retry already due
       now: this.clock(),
       backoff_seconds: this.o.backoffSeconds ?? 60, lease_token: job.lease_token,
@@ -77,8 +82,10 @@ export class QueueWorker {
     while (!this.stopped) {
       await new Promise((r) => setTimeout(r, pollSeconds * 1000));
       if (this.stopped) break;
-      try { await this.runOnce(); } catch (e: any) { log.error("worker cycle failed", { error: String(e?.message ?? e) }); }
+      // Not awaited: one long review must not keep the other slots idle until it ends (runOnce only fills free slots).
+      void this.runOnce().catch((e: any) => log.error("worker cycle failed", { error: String(e?.message ?? e) }));
     }
+    await Promise.allSettled([...this.active]);
   }
 }
 
