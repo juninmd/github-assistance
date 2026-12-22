@@ -60,10 +60,25 @@ async function billingAnnotation(gh: GithubClient, repo: string, cr: R): Promise
     return notes.map((n) => n.message).find(isBillingFailure) ?? null;
   } catch { return null; }
 }
-/** Cancelled by a workflow `concurrency` group: another run of the same check on this SHA, not older, gives the real result. */
-const isSuperseded = (cr: R, all: R[]) => CANCELLED.has(cr.conclusion) && all.some((o) => o !== cr && o.name === cr.name && o.app?.slug === cr.app?.slug && !CANCELLED.has(o.conclusion) && Date.parse(o.started_at ?? "") >= Date.parse(cr.started_at ?? ""));
-async function processCheckRuns(gh: GithubClient, repo: string, runs: R[], b: Buckets) {
-  const own = runs.filter((cr) => cr.name !== GATE_NAME && !isSuperseded(cr, runs));
+const NOT_RUN = new Set(["cancelled", "skipped", "neutral"]);
+/**
+ * Runs cancelled by workflow concurrency and replaced by a newer run of the same job in the same workflow: the newer run is the
+ * evidence. A replacement that did not execute proves nothing. Without access to the workflow list, name and app decide.
+ */
+async function supersededCancels(gh: GithubClient, repo: string, sha: string, runs: R[]): Promise<Set<R>> {
+  const newer = (cr: R) => runs.filter((o) => o.name === cr.name && !NOT_RUN.has(o.conclusion) && Date.parse(o.started_at ?? "") >= Date.parse(cr.started_at ?? ""));
+  const candidates = runs.filter((cr) => CANCELLED.has(cr.conclusion) && newer(cr).length);
+  if (!candidates.length) return new Set();
+  try {
+    const workflows: R[] = await gh.paginate(`/repos/${repo}/actions/runs?head_sha=${sha}`, { key: "workflow_runs" });
+    const bySuite = new Map(workflows.map((w) => [w.check_suite_id, w.workflow_id]));
+    const workflow = (cr: R) => bySuite.get(cr.check_suite?.id);
+    return new Set(candidates.filter((cr) => workflow(cr) !== undefined && newer(cr).some((o) => workflow(o) === workflow(cr))));
+  } catch { return new Set(candidates.filter((cr) => newer(cr).some((o) => o.app?.slug === cr.app?.slug))); } // App without Actions: read (private repos)
+}
+async function processCheckRuns(gh: GithubClient, repo: string, sha: string, runs: R[], b: Buckets) {
+  const superseded = await supersededCancels(gh, repo, sha, runs);
+  const own = runs.filter((cr) => cr.name !== GATE_NAME && !superseded.has(cr));
   // Annotation lookups are independent round-trips; fetch them together, then classify in the original order.
   const summaries = await Promise.all(own.map(async (cr) => {
     const summary = checkRunSummary(cr);
@@ -91,7 +106,7 @@ export async function checkPipelineStatus(gh: GithubClient, pr: PR): Promise<R> 
     const b = new Buckets();
     const [combined, runs] = await Promise.all([(async () => gh.getCombinedStatus(repo, sha))(), (async () => gh.getCheckRuns(repo, sha))()]);
     processStatuses(combined.statuses ?? [], b);
-    await processCheckRuns(gh, repo, runs, b);
+    await processCheckRuns(gh, repo, sha, runs, b);
     const state = b.failed.length || b.cancelled.length ? "failure" : b.pending.length ? "pending" : "success";
     const out: R = {
       state, failed_checks: b.failed, pending_checks: b.pending, cancelled_checks: b.cancelled, success_checks: b.success.map((context) => ({ context })),

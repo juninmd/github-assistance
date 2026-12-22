@@ -15,15 +15,13 @@ import { churnReason } from "./fix-churn.ts";
 import { deletionReason } from "./fix-deletions.ts";
 import { literalReason } from "./fix-literals.ts";
 import { forbiddenPaths, generatedPaths, isForbiddenPath, pruneUntrackedForbidden } from "./forbidden-paths.ts";
-import { getFreeOpencodeModels } from "../opencode/models.ts";
 import { gitIdentity } from "./bot-identity.ts";
 import { GitCommandError, pythonBin, redact, runGit, safeCmd } from "./git.ts";
 import { opencodeCmd } from "./review-workspace.ts";
-import { cloudModel } from "./review-models.ts";
 import { verifyPendingFix } from "./review-flow.ts";
 import type { GithubClient } from "../../github/client.ts";
-import { buildPrompt, fixModels, fixTimeout, freeTimeout, modelTimeout } from "./pipeline-fixer-config.ts";
-export { DEFAULT_MAX_ATTEMPTS, DEFAULT_FIX_TIMEOUT, DEFAULT_FREE_TIMEOUT, MANUAL_PIPELINE_LABEL, fixTimeout, freeTimeout, fixModels, pipelineFixEnabled, maxAttempts, buildMarker, readAttemptState, previousAttemptFailures, buildPrompt } from "./pipeline-fixer-config.ts";
+import { buildPrompt, fixModels, fixTimeout } from "./pipeline-fixer-config.ts";
+export { DEFAULT_MAX_ATTEMPTS, DEFAULT_FIX_TIMEOUT, MANUAL_PIPELINE_LABEL, fixTimeout, fixModels, pipelineFixEnabled, maxAttempts, buildMarker, readAttemptState, previousAttemptFailures, buildPrompt } from "./pipeline-fixer-config.ts";
 
 /** Clone deep enough to have a merge base, with the bot identity for the fix commit. */
 async function setupCloneEnvironment(tmp: string, headClone: string): Promise<string> {
@@ -61,9 +59,9 @@ export async function runOpencodeFix(dir: string, prompt: string, accept?: Accep
   env.NODE_OPTIONS ??= "--max-old-space-size=2048";
   env.NODE_ENV ??= "production";
   let feedback = "";
-  for (const model of await fixModels()) {
+  for (const model of fixModels()) {
     try {
-      const r = await run([opencodeCmd(), "run", "--model", model, prompt + feedback], { cwd: dir, env, timeoutMs: modelTimeout(model) * 1000 });
+      const r = await run([opencodeCmd(), "run", "--model", model, prompt + feedback], { cwd: dir, env, timeoutMs: fixTimeout() * 1000 });
       if (r.code === 0) {
         if (!(await changedFiles(dir)).length) { lastError = `${model} made no file changes`; continue; }
         if (!accept) return [`opencode/${model}`, ""];
@@ -81,7 +79,7 @@ export async function runOpencodeFix(dir: string, prompt: string, accept?: Accep
         if (ok) return [`opencode/${model}`, ""];
         lastError = `${model} timed out and its partial edit was rejected: ${reason}`;
         feedback = `\n\nA PREVIOUS ATTEMPT RAN OUT OF TIME AND WAS REJECTED. Make a smaller edit:\n${reason.slice(0, 1500)}`;
-      } else lastError = timedOut ? `${model} timed out after ${modelTimeout(model)}s without a usable edit` : `${model} exited ${r.code}: ${summarizeOpencodeOutput((r.stderr || "") + "\n" + (r.stdout || ""))}`;
+      } else lastError = timedOut ? `${model} timed out after ${fixTimeout()}s without a usable edit` : `${model} exited ${r.code}: ${summarizeOpencodeOutput((r.stderr || "") + "\n" + (r.stdout || ""))}`;
       await discardChanges(dir);
     } catch (e) { lastError = `${model} failed to execute: ${(e as Error).name}`; await discardChanges(dir); }
   }

@@ -17,7 +17,6 @@ import { runAgent, isFailedResult, anyBatchFailure } from "../src/run-agent.ts";
 import { runHealthChecks } from "../src/health.ts";
 import { isPorted, buildAiConfig, createAgent } from "../src/agents/registry.ts";
 import { parseEvents, harnessVersion } from "../src/agents/opencode/trace.ts";
-import { setForcedModel, resetModelsCache, selectFreeOpencodeModel } from "../src/agents/opencode/models.ts";
 import { testSettings } from "./helpers.ts";
 
 process.env.AI_CACHE = "0";
@@ -182,13 +181,6 @@ test("opencode trace: parses skills/tokens/cost; falls back to raw text", () => 
   expect(parseEvents("plain output")).toEqual(["plain output", expect.objectContaining({ structured: false })]);
 });
 
-test("opencode model selection: env > forced > preferred; harness version tolerant of missing binary", async () => {
-  resetModelsCache();
-  process.env.OPENCODE_MODEL = "x/y";
-  expect(await selectFreeOpencodeModel(0)).toBe("x/y");
-  delete process.env.OPENCODE_MODEL;
-  setForcedModel("forced/m");
-  expect(await selectFreeOpencodeModel(3)).toBe("forced/m");
-  resetModelsCache();
+test("harness version tolerates a missing binary", async () => {
   expect(await harnessVersion("/definitely/not/here")).toBe("");
 });

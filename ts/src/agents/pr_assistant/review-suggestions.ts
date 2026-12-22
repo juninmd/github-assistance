@@ -56,6 +56,16 @@ const proseLine = (l: string): boolean => {
 /** A prose sentence mixed into a fix: applying it verbatim would paste text into the file. */
 const hasProseLine = (code: string) => code.split("\n").some(proseLine);
 
+/** "N/A", "nenhuma", "-": the model had nothing to suggest. */
+const PLACEHOLDER = /^[\s`"(]*(n\/a|nenhuma?|n[aã]o se aplica|sem sugest[aã]o|-)[\s`").]*$/i;
+/** A Portuguese instruction to the author ("Reduzir timeout para 10 segundos"), which PROSE misses without a final period. */
+const INSTRUCTION = /^\s*(Revisar|Verificar|Reduzir|Aumentar|Adicionar|Remover|Atualizar|Garantir|Considerar|Alterar|Corrigir|Utilizar|Usar|Mover|Substituir|Documentar|Testar|Validar|Evitar|Extrair)\s+\p{L}+\s+\p{L}/u;
+const isInstruction = (code: string, original: string) => !INSTRUCTION.test(original) && !COMMENT.test(original) && !PROSE.test(original) && code.split("\n").some((l) => INSTRUCTION.test(l));
+/** The commented line continues on the next one (shell/YAML `\\`): dropping the backslash orphans what follows. */
+const breaksContinuation = (code: string, original: string) => /\\\s*$/.test(original) && !/\\\s*$/.test(code);
+/** Line breaks written as a literal \\n: applied verbatim they would glue the whole block on one line. */
+const escapedNewlines = (code: string, original: string) => !code.includes("\n") && (code.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, "").match(/\\n/g)?.length ?? 0) >= 2 && !original.includes("\\n");
+
 const VERSION = /[\^~>=<]*\d+\.\d+\.\d+(?:[-+][\w.]+)?/g;
 /** Models often describe a version bump in prose; rebuild the commented line with that version instead of dropping it. */
 function versionFix(prose: string, original: string): string {
@@ -82,7 +92,8 @@ export function suggestionBlock(f: Finding, original: string | undefined): strin
   if (!line || !(line.includes(quote) || quote.includes(line))) return "";
   let code = stripProseLabels(replacement(f), original);
   if (notCode(code, original)) code = versionFix(code, original);
-  if (hasProseLine(code)) return "";
+  if (hasProseLine(code) || isInstruction(code, original) || PLACEHOLDER.test(code)) return "";
+  if (breaksContinuation(code, original) || escapedNewlines(code, original)) return "";
   if (!code.trim() || squash(code) === line || code.split("\n").length > MAX_LINES || /^(<{7}|>{7}|={7}|\|{7})( |$)/m.test(code) || notCode(code, original)) return "";
   // Models often drop the indentation; a suggestion is applied verbatim, so restore the commented line's.
   const indent = /^[ \t]*/.exec(original)![0];

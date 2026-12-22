@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { moveDir } from "../src/agents/core/agent-contract.ts";
-import { isModelSlow, markModelSlow, resetSlowModels } from "../src/agents/pr_assistant/review-models.ts";
 
 const fail = (code: string) => () => { throw Object.assign(new Error(code), { code }); };
 
@@ -19,15 +18,5 @@ describe("moveDir", () => {
   });
   test("rethrows other errors", () => {
     expect(() => moveDir("a", "b", fail("EACCES") as any)).toThrow("EACCES");
-  });
-});
-
-describe("slow free models", () => {
-  afterEach(resetSlowModels);
-  test("benched for an hour after a timeout", () => {
-    markModelSlow("opencode/x-free", 0);
-    expect(isModelSlow("opencode/x-free", 1)).toBe(true);
-    expect(isModelSlow("opencode/x-free", 3_600_001)).toBe(false);
-    expect(isModelSlow("opencode/y-free", 1)).toBe(false);
   });
 });

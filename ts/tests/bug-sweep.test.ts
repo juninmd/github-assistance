@@ -8,7 +8,6 @@ import { normalizeSeverity } from "../src/agents/pr_assistant/review-verdict.ts"
 import { nextStatus } from "../src/queue/outcome.ts";
 import { redactSecrets, scrubEnv } from "../src/utils/secure-git.ts";
 import { run, runChecked } from "../src/utils/proc.ts";
-import { nextModel } from "../src/agents/opencode/models.ts";
 
 describe("secrets never leak", () => {
   test("auth header in a failed command is redacted from the error", async () => {
@@ -64,10 +63,6 @@ describe("queue", () => {
 });
 
 describe("misc", () => {
-  test("opencode fallback reaches cloud after free models", () => {
-    expect(nextModel(["a", "b"], "a", 1)).toBe("b");
-    expect(nextModel(["a", "b"], "a", 2)).toContain("litellm");
-  });
   test("run() returns after timeout even if output pipe stays open", async () => {
     const t0 = Date.now();
     // Portable long-lived process with a pipe-holding grandchild (no `sh`/`sleep` on Windows).

@@ -4,8 +4,9 @@ import { isPseudoFile, type Drop, type ReadFile } from "./review-grounding.ts";
 import { enabled } from "./review-flags.ts";
 
 const ORDER: Record<string, number> = { nit: 0, info: 0, warn: 1, warning: 1, error: 2, critical: 2 };
+const NO_SCENARIO = /^[\s\p{P}]*(?:n\/?a|none|null|nenhum[ao]?|não se aplica|not applicable)?[\s\p{P}]*$/iu;
 const RADIUS = 15, HEADER_LINES = 25, MAX_EXCERPT_CHARS = 2500, MAX_FILE_CONTEXT_CHARS = 2500;
-export type Check = { status: "confirmed" | "downgraded" | "refuted"; severity: string; reason: string };
+export type Check = { status: "confirmed" | "downgraded" | "refuted"; severity: string; reason: string; scenario: string };
 export const verifyEnabled = () => enabled("REVIEW_VERIFY_ENABLED", true);
 /** Only blocking findings are worth a second model call; warnings are advisory and never block a merge. */
 export const needsCheck = (f: Finding) => !isPseudoFile(f.file) && (ORDER[f.severity] ?? 0) >= 2;
@@ -57,9 +58,9 @@ export function verifyPrompt(title: string, findings: Finding[], sections: Recor
     "(política da frota: sem SHA nem tag) como risco — só actions de terceiros exigem SHA.\n" +
     "Marque `downgraded` quando o problema existe mas a severidade está exagerada (informe a severidade correta).\n" +
     "Marque `confirmed` somente quando houver defeito real ou regressão comprovada (quebra de contrato/consumidor, variante/enum/schema faltando, " +
-    "lógica/guardrail removida sem substituto, caso de borda/null/race/leak ou vulnerabilidade) e você consegue descrever a entrada/estado que leva ao comportamento errado.\n\n" +
+    "lógica/guardrail removida sem substituto, caso de borda/null/race/leak ou vulnerabilidade) e você consegue descrever em `scenario` a entrada/estado e o resultado errado que ela produz; sem `scenario` o achado deixa de bloquear.\n\n" +
     "Responda com APENAS um objeto JSON, sem texto fora dele:\n" +
-    '{"results":[{"id":1,"status":"confirmed|downgraded|refuted","severity":"error|warn|nit","reason":"uma frase"}]}\n\n' +
+    '{"results":[{"id":1,"status":"confirmed|downgraded|refuted","severity":"error|warn|nit","reason":"uma frase","scenario":"entrada ou estado -> resultado errado (obrigatório em confirmed)"}]}\n\n' +
     `Título do PR: ${title}\n\n${items}\n`;
 }
 export function parseVerification(text: string | null | undefined): Map<number, Check> {
@@ -69,15 +70,18 @@ export function parseVerification(text: string | null | undefined): Map<number, 
   for (const r of d.results) {
     const id = parseInt(r?.id, 10), status = String(r?.status ?? "").toLowerCase();
     if (Number.isNaN(id) || !["confirmed", "downgraded", "refuted"].includes(status)) continue;
-    out.set(id, { status: status as Check["status"], severity: String(r.severity ?? "").toLowerCase(), reason: String(r.reason ?? "").trim() });
+    out.set(id, { status: status as Check["status"], severity: String(r.severity ?? "").toLowerCase(), reason: String(r.reason ?? "").trim(), scenario: String(r.scenario ?? "").trim() });
   }
   return out;
 }
-/** Refuted findings are dropped, downgraded ones lose severity (never gain); anything the verifier skipped stays as it was. */export function applyVerification(findings: Finding[], checks: Map<number, Check>): { findings: Finding[]; dropped: Drop[] } {
+/** Refuted findings are dropped, downgraded ones lose severity (never gain); anything the verifier skipped stays as it was. */
+export function applyVerification(findings: Finding[], checks: Map<number, Check>): { findings: Finding[]; dropped: Drop[] } {
   const kept: Finding[] = [], dropped: Drop[] = [];
   findings.forEach((f, i) => {
     const c = checks.get(i + 1);
     if (c?.status === "refuted") { dropped.push({ finding: f, reason: `refutado na verificação${c.reason ? `: ${c.reason}` : ""}` }); return; }
+    // Confirmed with no failing input/state is an opinion: it stays visible as a warning but must not block the PR.
+    if (c?.status === "confirmed" && NO_SCENARIO.test(c.scenario) && needsCheck(f)) { kept.push({ ...f, severity: "warn" }); return; }
     const lower = c?.status === "downgraded" && c.severity in ORDER && ORDER[c.severity]! < (ORDER[f.severity] ?? 0);
     kept.push(lower ? { ...f, severity: c!.severity } : f);
   });

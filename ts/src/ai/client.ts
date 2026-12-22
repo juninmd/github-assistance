@@ -1,6 +1,7 @@
 /** AI clients. All providers are plain HTTP (no SDKs): openai/litellm share the OpenAI-compatible wire format. */
 import { HttpError, withRetry } from "../utils/retry.ts";
 import { instrument } from "./usage.ts";
+import { DEFAULT_LITELLM_API_BASE } from "../config/settings.ts";
 
 export function extractCodeBlock(text: string): string {
   const m = text.match(/```([\s\S]*?)```/);
@@ -116,13 +117,12 @@ export class GeminiClient extends AIClient {
 
 const normalizeBase = (b: string) => { const n = b.trim().replace(/^["']|["']$/g, "").replace(/\/+$/, ""); return n.endsWith("/v1") ? n : `${n}/v1`; };
 
-export function getAiClient(provider = "ollama", o: { apiKey?: string | null; model?: string; baseUrl?: string | null } = {}): AIClient {
+export function getAiClient(provider = "litellm", o: { apiKey?: string | null; model?: string; baseUrl?: string | null } = {}): AIClient {
   switch (provider.toLowerCase()) {
     case "gemini": return new GeminiClient(o.apiKey ?? process.env.GEMINI_API_KEY ?? null, o.model ?? "gemini-2.5-flash");
     case "litellm": {
       const key = (o.apiKey ?? process.env.LITELLM_API_KEY ?? "").trim().replace(/^["']|["']$/g, "") || null;
-      const base = o.baseUrl ?? process.env.LITELLM_API_BASE;
-      if (!base) throw new Error("LITELLM_API_BASE is required for the litellm provider");
+      const base = o.baseUrl || process.env.LITELLM_API_BASE || DEFAULT_LITELLM_API_BASE;
       return new OpenAICompatClient(normalizeBase(base), key, o.model ?? process.env.LITELLM_MODEL ?? "cloud/auto", "LITELLM_API_KEY");
     }
     case "ollama": return new OllamaClient(o.baseUrl ?? "http://localhost:11434", o.model ?? "llama3");

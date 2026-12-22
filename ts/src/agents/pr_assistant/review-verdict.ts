@@ -49,21 +49,21 @@ export function finalizeVerdict(v: ReviewVerdict, minSeverity = "error"): Review
   return { ...v, verdict: APPROVE, summary: v.summary ? `${v.summary} ${note}`.trim() : note };
 }
 
-/** First JSON object found in a model answer (mirrors Python raw_decode scan). */
-export function extractJson(text: string): Record<string, any> | null {
+/** Every top-level JSON object in a model answer, in order (mirrors Python raw_decode scan). */
+function* jsonObjects(text: string): Generator<Record<string, any>> {
   for (let i = text.indexOf("{"); i !== -1; i = text.indexOf("{", i + 1)) {
     let depth = 0, inStr = false, esc = false;
     for (let j = i; j < text.length; j++) {
       const c = text[j];
       if (inStr) { if (esc) esc = false; else if (c === "\\") esc = true; else if (c === '"') inStr = false; continue; }
       if (c === '"') inStr = true; else if (c === "{") depth++; else if (c === "}" && --depth === 0) {
-        try { const d = JSON.parse(text.slice(i, j + 1)); if (d && typeof d === "object" && !Array.isArray(d)) return d; } catch { /* try next brace */ }
+        try { const d = JSON.parse(text.slice(i, j + 1)); if (d && typeof d === "object" && !Array.isArray(d)) { yield d; i = j; } } catch { /* try next brace */ }
         break;
       }
     }
   }
-  return null;
 }
+export const extractJson = (text: string): Record<string, any> | null => jsonObjects(text).next().value ?? null;
 const normalizeVerdict = (v: unknown): string | null => {
   const w = String(v || "").trim().toUpperCase().replace(/ /g, "_");
   return APPROVE_WORDS.has(w) ? APPROVE : CHANGES_WORDS.has(w) ? REQUEST_CHANGES : null;
@@ -81,11 +81,12 @@ function parseImprovements(items: unknown): string[] {
   return items.map((i) => (typeof i === "string" ? i : i && typeof i === "object" ? (i as any).issue ?? (i as any).text ?? "" : ""))
     .map((s) => String(s).trim().slice(0, 300)).filter(Boolean).slice(0, 3);
 }
-/** Parse a model answer into a verdict; null when unusable. */
+/** Parse a model answer into a verdict; null when unusable. The last verdict wins (models may emit a progress JSON between steps), but a short closing JSON never erases findings already reported. */
 export function parseReview(text: string | null | undefined, model = ""): ReviewVerdict | null {
   if (!text) return null;
-  const d = extractJson(text); if (!d) return null;
-  const verdict = normalizeVerdict(d.verdict || d.decision); if (!verdict) return null;
+  const all = [...jsonObjects(text)].filter((o) => normalizeVerdict(o.verdict || o.decision));
+  const d = all.findLast((o) => parseFindings(o.findings).length) ?? all.at(-1); if (!d) return null;
+  const verdict = normalizeVerdict(d.verdict || d.decision)!;
   return mkVerdict({ verdict, summary: String(d.summary || "").trim(), findings: parseFindings(d.findings), improvements: parseImprovements(d.improvements), model, diagram: cleanDiagram(d.diagram) });
 }
 

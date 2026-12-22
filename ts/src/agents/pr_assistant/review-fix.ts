@@ -3,7 +3,7 @@ import type { GithubClient, PR } from "../../github/client.ts";
 import { getLogger } from "../../utils/logger.ts";
 import { run } from "../../utils/proc.ts";
 import * as flags from "./review-flags.ts";
-import { candidateModels } from "./review-models.ts";
+import { reviewAttempts } from "../opencode/models.ts";
 import * as rv from "./review-verdict.ts";
 import * as ws from "./review-workspace.ts";
 import { instructions } from "./review-prompt.ts";
@@ -44,7 +44,7 @@ const findingsText = (v: rv.ReviewVerdict | null) => !v ? "fix review did not ap
   : "fix review rejected the change:\n" + (v.findings.map((f) => `- ${f.file}:${f.line || "?"} (${f.severity}) ${f.issue}`).join("\n") || `- ${v.summary}`);
 /** Independent review of the uncommitted changes in `dir` (incl. new files). */
 export async function verifyPendingFix(gh: GithubClient, dir: string, pr: PR): Promise<[boolean, string]> {
-  const candidates = await candidateModels();
+  const candidates = reviewAttempts();
   let status: FixStatus, checked: rv.ReviewVerdict | null = null;
   try {
     await run(["git", "add", "-N", "."], { cwd: dir, timeoutMs: 60_000 });

@@ -90,7 +90,7 @@ test("refine: a hallucinated blocker is cleared, a real one survives with the ri
   const v = mkVerdict({ verdict: REQUEST_CHANGES, summary: "Diff expõe credenciais", model: "m", findings: [
     mkFinding({ file: "src/pay.ts", line: 1, severity: "error", issue: "Credenciais expostas", evidence: "rcon_password = admin123" }),
     mkFinding({ file: "src/pay.ts", line: 99, severity: "error", issue: "count pode ser 0: divisão gera Infinity", evidence: "const avg = total / count;" })] });
-  const kept = await refine(pr, v, sections, () => null, async () => '{"results":[{"id":1,"status":"confirmed","severity":"error","reason":"count=0"}]}');
+  const kept = await refine(pr, v, sections, () => null, async () => '{"results":[{"id":1,"status":"confirmed","scenario":"count = 0 -> avg vira NaN no pagamento","severity":"error","reason":"count=0"}]}');
   expect(kept.verdict).toBe(REQUEST_CHANGES);
   expect(kept.findings).toEqual([expect.objectContaining({ line: 11, severity: "error" })]);
   const onlyFake = await refine(pr, { ...v, findings: v.findings.slice(0, 1) }, sections, () => null, async () => null);

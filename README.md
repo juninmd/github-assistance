@@ -54,7 +54,7 @@ those names exit as a no-op instead of starting a second PR pass.
 Every opencode run uses the owner's contract: the global `AGENTS.md` plus skills
 from [juninmd/skills](https://github.com/juninmd/skills), refreshed at runtime at
 most hourly with the image copy as fallback (the commit appears in PR bodies and
-review footers), free opencode models with `litellm/cloud/auto` as fallback.
+review footers), and the `litellm/cloud/auto` model for every task.
 
 ## Quick start
 

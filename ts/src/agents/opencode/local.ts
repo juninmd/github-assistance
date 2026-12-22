@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { semanticMessage } from "../core/commit-message.ts";
 import { assignOwner, buildPrBody, requestReviewOwner } from "../core/utils.ts";
-import { selectFreeOpencodeModel } from "./models.ts";
+import { taskModel } from "./models.ts";
 import { run, type RunResult } from "../../utils/proc.ts";
 import { scanClone } from "../../utils/secret-scan.ts";
 import { authConfigArgs, disableHooks, gitGuardEnv, githubCloneUrl, redactSecrets, scrubEnv } from "../../utils/secure-git.ts";
@@ -44,7 +44,8 @@ export async function runOpencodeTask(o: { githubClient: GithubClient; repositor
   } catch (e: any) { log(`open-PR check failed for ${repository}: ${e?.message ?? e}`, "WARNING"); return result("failed", repository, { error: "open-PR check failed" }); }
   await ensureContract(log);
   const tmp = mkdtempSync(join(tmpdir(), "oc-"));
-  let usedModel = "", ocOutput = "";
+  const usedModel = taskModel();
+  let ocOutput = "";
   try {
     const dir = join(tmp, "repo");
     await git(["git", ...authConfigArgs(token), "clone", "--depth=1", githubCloneUrl(repository), dir], tmp);
@@ -55,9 +56,7 @@ export async function runOpencodeTask(o: { githubClient: GithubClient; repositor
     env.NODE_OPTIONS ??= "--max-old-space-size=2048"; env.NODE_ENV ??= "production";
     const maxAttempts = parseInt(process.env.OPENCODE_RUN_MAX_ATTEMPTS ?? "3", 10) || 3;
     let oc: RunResult | null = null, lastTimedOut = false, lastError = "", succeeded = false;
-    const firstModel = await selectFreeOpencodeModel(0);
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      usedModel = attempt === 0 ? firstModel : await selectFreeOpencodeModel(attempt, firstModel);
       log(`Running opencode (${attempt + 1}/${maxAttempts}; model: ${usedModel})`, "INFO");
       oc = await run([opencodeCmd(), "run", "--model", usedModel, instructions], { cwd: dir, env, timeoutMs: OPENCODE_TIMEOUT_MS });
       if (oc.timedOut) {

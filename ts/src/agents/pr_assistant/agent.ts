@@ -2,7 +2,6 @@
 import { isPaused } from "../../insight/pause.ts";
 import { AutonomyPolicy } from "../../config/autonomy.ts";
 import type { PR } from "../../github/client.ts";
-import { DEFAULT_OLLAMA_MODEL } from "../../config/settings.ts";
 import { BaseAgent } from "../base-agent.ts";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
 import type { AgentOpts } from "../agent-types.ts";
@@ -63,7 +62,7 @@ export class PRAssistantAgent extends BaseAgent {
     this.localChecks = o.localChecks ?? runLocalChecks;
     this.autonomy = new AutonomyPolicy(o.autonomyPolicyPath ?? process.env.AUTONOMY_POLICY_PATH ?? "");
     if (o.aiClient !== undefined) this.aiClient = o.aiClient;
-    else if (this.commentAiEnabled) this.aiClient = makeAi(o.ai ?? { provider: "ollama", model: DEFAULT_OLLAMA_MODEL }).client;
+    else if (this.commentAiEnabled) this.aiClient = makeAi(o.ai).client;
     const approvers = (process.env.TELEGRAM_APPROVER_IDS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     this.tgActions = new PrTelegramActions(this.githubClient, { token: this.telegram.botToken, chatId: this.telegram.chatId, approverIds: approvers }, this.log);
     const active = o.opencodeReviewActive ?? opencodeReviewEnabled();
