@@ -6,7 +6,7 @@ import { getLogger } from "../../utils/logger.ts";
 import { groundFindings, type ReadFile } from "./review-grounding.ts";
 import { cachedPrFiles } from "./pr-read-cache.ts";
 import { decide, type ReviewVerdict } from "./review-verdict.ts";
-import { verifyFindings, type Ask } from "./review-verify.ts";
+import { needsCheck, verifyEnabled, verifyFindings, type Ask } from "./review-verify.ts";
 
 const log = getLogger("review");
 const MAX_FILE_BYTES = 1_000_000;
@@ -42,6 +42,9 @@ export async function refine(pr: PR, v: ReviewVerdict, sections: Record<string, 
     const checked = await verifyFindings(pr.title, grounded.findings, sections, ask, readFile);
     const dropped = [...grounded.dropped, ...checked.dropped];
     for (const d of dropped) log.info(`PR #${pr.number}: finding dropped (${d.reason}) — ${d.finding.file}: ${d.finding.issue.slice(0, 120)}`);
-    return decide({ ...v, findings: checked.findings }, dropped.length);
+    const out = decide({ ...v, findings: checked.findings }, dropped.length);
+    // The verifier fails closed (the finding still blocks), so say it: the reader must not take the block as double-checked.
+    const unchecked = !checked.ran && verifyEnabled() && checked.findings.some(needsCheck);
+    return unchecked ? { ...out, summary: `${out.summary} Verificação independente indisponível: os achados bloqueantes não foram conferidos por um segundo modelo.`.trim() } : out;
   } catch (e) { log.warning(`review refinement failed for PR #${pr.number}: ${(e as Error).name}`); return v; }
 }

@@ -40,6 +40,8 @@ export function instructions(pr: PR, opts: { diffOnly?: boolean } = {}): string 
     "Responda com APENAS um objeto JSON, com TODOS os textos (`summary` e cada `issue`) obrigatoriamente em português (pt-BR), sem texto fora do JSON:\n" +
     '{"verdict":"APPROVE|REQUEST_CHANGES","summary":"resumo curto","diagram":"mermaid opcional","improvements":["melhoria curta (opcional, não bloqueante)"],' +
     '"findings":[{"file":"caminho","line":0,"severity":"error|warn|nit","evidence":"linha de código copiada","issue":"...","suggestion":"código que substitui a linha (opcional)"}]}\n' +
+    "Responda uma única vez, só depois de ler o diff inteiro: nunca devolva JSON de progresso (\"Início da análise\", \"vou analisar\"). O `summary` descreve " +
+    "este PR; ignore o formato de relatório final do AGENTS.md global (`RESUMO:`, `Precisa de você`), que não vale aqui.\n" +
     "Se a skill falar em Blocker/Major/Minor/Nit ou no veredito COMMENT: traduza para o schema acima — `error` (Blocker e Major), " +
     "`warn` (Minor), `nit` (Nit) e `APPROVE`/`REQUEST_CHANGES` (COMMENT = APPROVE).\n" +
     "- `diagram` (opcional): um mermaid do fluxo/arquitetura que este PR altera, só quando ele ajuda a entender a mudança " +
@@ -55,12 +57,13 @@ export function instructions(pr: PR, opts: { diffOnly?: boolean } = {}): string 
     "- `evidence`: copie LITERALMENTE uma linha de código do diff que prova o problema. Achado cuja evidência não existe no código é descartado; `error` sem evidência é rebaixado.\n" +
     "- `line`: número da linha no arquivo novo onde está a evidência.\n" +
     "- `suggestion` (opcional): o código que substitui INTEIRAMENTE a linha citada em `evidence` (pode ter várias linhas). " +
-    "Vira um botão \"Apply suggestion\" no PR, então só inclua quando a correção couber nessa linha e você tiver certeza; se a correção precisar mexer em outro lugar, omita. Só código válido, nunca comentário ou explicação (isso vai em `issue`). Ex.: linha `\"cross-spawn\": \"^7.1.0\"` → suggestion `\"cross-spawn\": \"^7.1.2\"`, nunca \"Atualizar para ^7.1.2\".\n" +
+    "Vira um botão \"Apply suggestion\" no PR, então só inclua quando a correção couber nessa linha e você tiver certeza; se a correção precisar mexer em outro lugar, omita. Só código válido, nunca comentário, explicação ou `N/A` (isso vai em `issue`; sem correção, omita o campo). Ex.: linha `\"cross-spawn\": \"^7.1.0\"` → suggestion `\"cross-spawn\": \"^7.1.2\"`, nunca \"Atualizar para ^7.1.2\".\n" +
     "- Calibração de severidade: `error` exige defeito/regressão comprovada com cenário concreto (qual entrada/estado gera qual resultado errado) em `issue`. " +
     "`warn` exige risco real não bloqueante com evidência concreta. Especulação sem cenário (\"pode\", \"talvez\", \"pode quebrar\", \"pode não ter\", \"verifique se\") não é `error` nem `warn` — omita.\n" +
     "- Não reporte: estilo, ordem de declarações, arquivos gerados ou lockfiles, críticas genéricas de cobertura de teste sem bug concreto, " +
     "nem upgrade de dependência sem apontar a quebra concreta no código deste repositório.\n" +
     "- Só comente o que este PR altera; código que aparece apenas como contexto não é mudança do PR.\n" +
+    "- O que o PR já corrige não é achado: se a linha `+` resolve o problema, não o reporte; em blog ou docs, código citado como exemplo do bug também não.\n" +
     "- Achado é defeito, não resumo: não reporte trecho que só descreve ou elogia a mudança " +
     "(\"validação consistente\", \"novo teste cobre X\", \"melhora o tratamento de erro\"); isso vai no `summary`.\n" +
     "- Defeito vai em `findings`; ideia de melhoria (simplificação, teste, observabilidade, clareza) vai em `improvements`, nunca como finding.\n" +

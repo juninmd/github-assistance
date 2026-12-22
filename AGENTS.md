@@ -103,6 +103,8 @@ Pending homologation:
 - Billing failures ("recent account payments have failed", "spending limit needs to be increased") mean the job never ran, so the cause is the account, not the code. By owner decision they do not block merge: `checkPipelineStatus` (`pr_assistant/pipeline.ts`) counts them as passed and lists them in `billing_checks`. Any other real failure on the same SHA still blocks
 - Autonomous merge needs `AUTOMATION_MODE=autonomous` **and** a repo that is the owner's own (`GITHUB_OWNER`, default `juninmd`) or has `mode=merge, merge=true` in the optional file set by `AUTONOMY_POLICY_PATH`. Missing, pending or cancelled evidence never merges. The merge is pinned to `expectedSha` (`merge-policy.ts`)
 
+- An unfinished review is not a verdict: no command or file read (the diff was never opened), a progress note, or `REQUEST_CHANGES` with no finding is discarded, retried once with the diff inline (up to 90 KB), then passed to the next model (`pr_assistant/review-completeness.ts`). If none finishes, the waiver tiers apply
+
 ## opencode (opt-in, default off)
 - Pipeline fix: `PIPELINE_FIX_ENABLED=true`
 - `SIMULATION_MODE=true` logs every decision and writes nothing external
