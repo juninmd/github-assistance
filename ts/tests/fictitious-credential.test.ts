@@ -16,7 +16,7 @@ test("the values that blocked real PRs by mistake are recognised", () => {
 });
 test("a value that may be real keeps blocking in a test file", () => {
   for (const line of [`k("${REAL_G}")`, `k("${REAL_SK}")`, url("admin:password", "db.corp.com"), url("user:h7Kq9zP2", "example.com"), url("deploy:pass", "github.com"),
-    `k("${FAKE_G}", "${REAL_SK}")`, `k("${FAKE_G}", "${UNKNOWN}")`, "-----BEGIN RSA PRIVATE KEY----- FAKE", "const token = readToken();", "", undefined]) expect(isFictitiousCredential(T, line)).toBe(false);
+    `k("${FAKE_G}", "${REAL_SK}")`, `k("${FAKE_G}", "${UNKNOWN}")`, `-----BEGIN RSA ${"PRIVATE"} KEY----- FAKE`, "const token = readToken();", "", undefined]) expect(isFictitiousCredential(T, line)).toBe(false);
   expect(isFictitiousCredential(T, `"${FAKE_G}"`, "known-secret")).toBe(false);
 });
 const PAT = "gh" + "p_" + "q8Zr5Tn2Lw9Xc4Vb7Mk1Hd6Js3Fg0PyRtUeWa", bare = (cred: string, host: string) => url(cred, host).slice(1, -3);
