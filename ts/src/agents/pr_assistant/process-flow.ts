@@ -7,6 +7,7 @@ import { clearManualConflictLabel } from "./conflict-flow.ts";
 import { hasLabel, KEEP_DRAFT_LABEL } from "../core/pr-options.ts";
 import { laneAllowsMerge } from "./dependency-lane.ts";
 import { headCommitAt, mergeCommandValid, ownerCommands } from "./owner-commands.ts";
+import { LABEL_CRITICAL } from "./review-verdict.ts";
 import type { ReviewOutcome } from "./review-runner.ts";
 import type { PRAssistantAgent, Results } from "./agent.ts";
 import { withPrMutex } from "./pr-lock.ts";
@@ -18,7 +19,8 @@ export async function processPr(a: PRAssistantAgent, pr: PR, results: Results): 
 async function processPrUnlocked(a: PRAssistantAgent, pr: PR, results: Results): Promise<void> {
   const repo = pr.base.repo.full_name;
   if (pr.merged_at || pr.merged || String(pr.state ?? "").toLowerCase() === "closed") { a.recordSkip(results, pr.number, pr.title, repo, "pr_not_open"); return; }
-  if (pr.draft && !hasLabel(pr, KEEP_DRAFT_LABEL)) { a.recordSkip(results, pr.number, pr.title, repo, "draft_pr"); return; }
+  // A PR the review gate itself turned into a draft (LABEL_CRITICAL) must be reviewed again once a new commit fixes it.
+  if (pr.draft && !hasLabel(pr, KEEP_DRAFT_LABEL) && !hasLabel(pr, LABEL_CRITICAL)) { a.recordSkip(results, pr.number, pr.title, repo, "draft_pr"); return; }
   a.log(`Processing PR #${pr.number} in ${repo}`);
   if (a.skipYoung(pr, results, repo) || a.skipLabeled(pr, results, repo) || a.skipUntrusted(pr, results, repo)) return;
   // PRs opened by other tools are assigned only after cheap skip gates, so held/untrusted PRs cost no write.

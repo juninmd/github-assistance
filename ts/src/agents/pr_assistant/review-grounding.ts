@@ -70,6 +70,12 @@ export function dedupeFindings(findings: Finding[]): Finding[] {
   }
   return [...best.values()];
 }
+/** "<this file> does not exist" about a file that is in the clone: the model never opened it. */
+const MISSING_CLAIM = /^(?:o arquivo |arquivo |file |the file )?[`'"]?([^\s`'"]+)[`'"]? (?:não existe|inexistente|does not exist|doesn't exist|is missing)(?![\p{L}\p{N}])/iu;
+const falselyMissing = (f: Finding, readFile: ReadFile): boolean => {
+  const named = MISSING_CLAIM.exec(f.issue.trim())?.[1];
+  return !!named && (f.file === cleanPath(named) || f.file.endsWith(`/${cleanPath(named)}`)) && readFile(f.file) !== null;
+};
 const capWarn = (f: Finding): Finding => (BLOCKING.has(f.severity) ? { ...f, severity: "warn" } : f);
 /** Keep only findings whose file and quoted code are real; an `error` with no quote, or quoting only removed code, is capped at `warn`. */
 export function groundFindings(findings: Finding[], sections: Record<string, string>, readFile: ReadFile = () => null): Grounded {
@@ -78,6 +84,7 @@ export function groundFindings(findings: Finding[], sections: Record<string, str
     if (!raw.issue.trim()) continue;
     if (isPseudoFile(raw.file)) { out.findings.push(raw); continue; }
     const f = { ...raw, file: resolvePath(raw.file, sections) };
+    if (falselyMissing(f, readFile)) { out.dropped.push({ finding: f, reason: "o arquivo dito inexistente existe no PR" }); continue; }
     const section = sections[f.file], n = needle(f.evidence);
     if (section === undefined) {
       const line = n ? locateInFile(readFile(f.file), n) : -1;

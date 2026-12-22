@@ -21,7 +21,7 @@ export async function applyGate(pr: PR, gh: GithubClient, verdict: ReviewVerdict
   } else if (isApproved(verdict)) {
     await bestEffort(() => status("success", "Revisão aprovada."), log, "status");
     // `keep-draft` (builder PRs): the owner alone decides when it leaves draft.
-    if (pr.draft && !hasLabel(pr, KEEP_DRAFT_LABEL)) await bestEffort(() => gh.setDraft(pr, false), log, "mark_ready");
+    if (pr.draft && !hasLabel(pr, KEEP_DRAFT_LABEL)) await bestEffort(async () => { await gh.setDraft(pr, false); pr.draft = false; }, log, "mark_ready");
     if (hasLabel(pr, LABEL_CRITICAL)) await bestEffort(() => reconcileLabels(gh, pr, [], [LABEL_CRITICAL], { [LABEL_CRITICAL]: CRITICAL_COLOR }, log), log, "unlabel");
   }
 }

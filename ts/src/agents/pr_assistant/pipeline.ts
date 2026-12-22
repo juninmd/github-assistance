@@ -60,8 +60,11 @@ async function billingAnnotation(gh: GithubClient, repo: string, cr: R): Promise
     return notes.map((n) => n.message).find(isBillingFailure) ?? null;
   } catch { return null; }
 }
+/** A run cancelled by workflow concurrency says nothing once the same check started again on this SHA; the newer run is the evidence. */
+const supersededCancel = (cr: R, runs: R[]) => CANCELLED.has(cr.conclusion) && runs.some((o) => o !== cr && o.name === cr.name && o.app?.id === cr.app?.id
+  && !CANCELLED.has(o.conclusion) && Date.parse(o.started_at ?? "") >= Date.parse(cr.started_at ?? ""));
 async function processCheckRuns(gh: GithubClient, repo: string, runs: R[], b: Buckets) {
-  const own = runs.filter((cr) => cr.name !== GATE_NAME);
+  const own = runs.filter((cr) => cr.name !== GATE_NAME && !supersededCancel(cr, runs));
   // Annotation lookups are independent round-trips; fetch them together, then classify in the original order.
   const summaries = await Promise.all(own.map(async (cr) => {
     const summary = checkRunSummary(cr);
