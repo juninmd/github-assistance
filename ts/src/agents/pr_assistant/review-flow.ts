@@ -123,17 +123,19 @@ function withEvidence(pr: PR, v: rv.ReviewVerdict | null) {
 /** Review verdict, or null when no model produced one; throws ReviewInfraError when the review could not even start. */
 export async function runReview(gh: GithubClient, pr: PR): Promise<rv.ReviewVerdict | null> {
   ws.cleanupStaleReviewDirs();
-  let leak: rv.ReviewVerdict | null;
-  try { leak = await credentialGate.prCredentialVerdict(gh, pr); }
+  let scan: credentialGate.CredentialScan;
+  try { scan = await credentialGate.prCredentialScan(gh, pr); }
   catch (e) {
     log.warning(`credential scan failed for PR #${pr.number}: ${(e as Error).name}`);
     return rv.mkVerdict({ verdict: rv.REQUEST_CHANGES, summary: "PR bloqueado: varredura de credenciais não pôde ser executada.",
       findings: [rv.mkFinding({ file: "(diff)", severity: "error", issue: "Varredura de credenciais falhou." })], model: credentialGate.MODEL_LABEL });
   }
-  if (leak) { log.warning(`PR #${pr.number} blocked: possible credential in added lines`); return leak; }
+  if (scan.block) { log.warning(`PR #${pr.number} blocked: possible credential in added lines`); return scan.block; }
   const token = process.env.GITHUB_TOKEN || process.env.GH_PAT || "";
   if (!token) throw new ReviewInfraError("GITHUB_TOKEN/GH_PAT ausente: sem token não há clone para revisar");
   const v = await ws.withReviewScope(() => viaClone(gh, pr, token));
-  const checked = withEvidence(pr, await validated(gh, pr, v));
+  const known = new Set(v?.findings.map((f) => `${f.file}:${f.line}`));
+  const fake = scan.warnings.filter((f) => !known.has(`${f.file}:${f.line}`)); // SAST often reports the same line
+  const checked = withEvidence(pr, await validated(gh, pr, v && { ...v, findings: [...v.findings, ...fake] }));
   return checked ? rv.finalizeVerdict(checked, "error") : null;
 }

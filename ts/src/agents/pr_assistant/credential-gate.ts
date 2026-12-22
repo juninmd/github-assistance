@@ -6,6 +6,7 @@ import { scanText } from "../../utils/secret-scan.ts";
 import type { GithubClient, PR } from "../../github/client.ts";
 import { mkFinding, mkVerdict, REQUEST_CHANGES, type Finding, type ReviewVerdict } from "./review-verdict.ts";
 import { sideLines } from "./review-grounding.ts";
+import { FICTITIOUS_ISSUE, isFictitiousCredential } from "./fictitious-credential.ts";
 import { addedLinesOf, addedText } from "./billing-gate.ts";
 
 export const MODEL_LABEL = "credential-scan";
@@ -24,11 +25,22 @@ async function prAdded(gh: GithubClient, pr: PR): Promise<Added[]> {
 export const prAddedText = async (gh: GithubClient, pr: PR): Promise<string> => (await prAdded(gh, pr)).map((a) => a.text).join("\n");
 /** Line in the new file: the scan counts added lines only, so map the nth one back; a patchless file was scanned whole. */
 const fileLine = (a: Added, n: number) => (typeof a.patch === "string" ? [...sideLines(a.patch).added.keys()][n - 1] ?? 0 : n);
-/** Critical verdict naming the file and line of each credential-like value the PR adds, else null. */
-export async function prCredentialVerdict(gh: GithubClient, pr: PR): Promise<ReviewVerdict | null> {
-  const hits = (await prAdded(gh, pr)).flatMap((a) => (credentialVerdict(a.text)?.findings ?? []).map((f) => ({ ...f, file: a.file, line: fileLine(a, f.line) })));
-  return hits.length ? credentialBlock(hits) : null;
+export type CredentialScan = { block: ReviewVerdict | null; warnings: Finding[] };
+/** Credential-like values the PR adds, by file and line: a critical verdict when any may be real; made-up test values only warn. */
+export async function prCredentialScan(gh: GithubClient, pr: PR): Promise<CredentialScan> {
+  const errors: Finding[] = [], warnings: Finding[] = [];
+  for (const a of await prAdded(gh, pr)) {
+    const lines = a.text.split(/\r?\n/);
+    for (const hit of scanText(a.text, { env: {} })) {
+      const at = { file: a.file, line: fileLine(a, hit.line) };
+      if (isFictitiousCredential(a.file, lines[hit.line - 1], hit.rule_id)) warnings.push(mkFinding({ ...at, severity: "warn", issue: FICTITIOUS_ISSUE(hit.rule_id) }));
+      else errors.push(credentialFinding(hit.rule_id, at));
+    }
+  }
+  return { block: errors.length ? credentialBlock([...errors, ...warnings]) : null, warnings };
 }
+const credentialFinding = (rule: string, at: { file: string; line: number }) => mkFinding({ ...at, severity: "error",
+  issue: `Possível credencial exposta (${rule}). Remova o valor do código, revogue a credencial no provedor e use variável de ambiente ou secret.` });
 const credentialBlock = (findings: Finding[]): ReviewVerdict => mkVerdict({
   verdict: REQUEST_CHANGES, summary: "PR bloqueado: possível credencial exposta nas linhas adicionadas.", model: MODEL_LABEL, findings,
 });
@@ -36,5 +48,5 @@ const credentialBlock = (findings: Finding[]): ReviewVerdict => mkVerdict({
 export function credentialVerdict(text: string): ReviewVerdict | null {
   const findings = scanText(text, { env: {} });
   if (!findings.length) return null;
-  return credentialBlock(findings.map((i) => mkFinding({ file: "(diff)", line: Number(i.line), severity: "error", issue: `Possível credencial exposta (${i.rule_id}). Remova o valor do código, revogue a credencial no provedor e use variável de ambiente ou secret.` })));
+  return credentialBlock(findings.map((i) => credentialFinding(i.rule_id, { file: "(diff)", line: Number(i.line) })));
 }
