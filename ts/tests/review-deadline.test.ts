@@ -9,7 +9,7 @@ test("review deadline caps total time and stops further model calls", async () =
     expect(deadlineLeftSec(t0 + 900_000)).toBe(0);
   }, t0);
   await withReviewScope(async () => {
-    expect(await runOpencode("/tmp", "x", "opencode/x-free", 300)).toBeNull();
+    expect(await runOpencode("/tmp", "x", "litellm/cloud/auto", 300)).toBeNull();
   }, Date.now() - 1_000_000);
   expect(deadlineLeftSec()).toBe(Infinity);
 });

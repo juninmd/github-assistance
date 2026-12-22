@@ -3,7 +3,7 @@ import { BaseAgent } from "../base-agent.ts";
 import { makeAi, type AgentOpts } from "../agent-types.ts";
 import type { AIClient } from "../../ai/client.ts";
 import { assignOwner, buildOriginMetadata, ROADMAP_LABEL } from "../core/utils.ts";
-import { DEFAULT_OLLAMA_MODEL } from "../../config/settings.ts";
+import { DEFAULT_MODELS } from "../../config/settings.ts";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
 
 const FRONTEND = ["JavaScript", "TypeScript", "Vue", "HTML"], UI_KEYWORDS = ["ui", "ux", "design", "interface", "component", "layout", "style"];
@@ -14,7 +14,7 @@ export class InterfaceDeveloperAgent extends BaseAgent {
   private aiOpts: AgentOpts["ai"]; private aiClient: AIClient | null | undefined; aiModel: string;
   constructor(o: AgentOpts) {
     super("interface_developer", o);
-    this.aiOpts = o.ai; this.aiClient = o.aiClient; this.aiModel = o.ai?.model ?? DEFAULT_OLLAMA_MODEL;
+    this.aiOpts = o.ai; this.aiClient = o.aiClient; this.aiModel = o.ai?.model ?? DEFAULT_MODELS.litellm!;
   }
   get persona() { return this.getInstructionsSection("## Persona"); }
   get mission() { return this.getInstructionsSection("## Mission"); }

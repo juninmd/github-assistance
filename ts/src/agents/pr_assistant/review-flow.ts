@@ -1,5 +1,5 @@
 /**
- * Advisory PR code review: free opencode first, cluster cloud/auto fallback. Clones the PR head, obtains a JSON verdict from the
+ * Advisory PR code review through opencode on the cluster cloud/auto model. Clones the PR head, obtains a JSON verdict from the
  * real branch diff plus the repo, and on blocking findings asks the model for a patch, has it independently reviewed, then pushes.
  * Every failure degrades to no review or a waiver; it never throws into the run and never touches the merge path.
  */
@@ -13,7 +13,7 @@ import * as credentialGate from "./credential-gate.ts";
 import * as evidence from "./pr-evidence.ts";
 import * as flags from "./review-flags.ts";
 import { validateFindings, visibleFromPr } from "./review-lines.ts";
-import { candidateModels } from "./review-models.ts";
+import { reviewAttempts } from "../opencode/models.ts";
 import { dedupeFindings } from "./review-grounding.ts";
 import { deletedReferences } from "./review-regressions.ts";
 import * as pkg from "./review-packages.ts";
@@ -50,7 +50,7 @@ function logUnread(pr: PR, v: rv.ReviewVerdict): void {
 const MAX_INLINE_DIFF_BYTES = 90_000;
 /**
  * The model reads the PR's branch diff in the clone; the harness keeps the diff only for grounding. An unfinished answer
- * gets one retry with the diff inline (some models answer without calling any tool), then the next model takes over.
+ * gets one retry with the diff inline (some models answer without calling any tool), then the next attempt takes over.
  */
 export async function reviewWithModels(gh: GithubClient, dir: string, pr: PR, candidates: string[], context = ""): Promise<Reviewed | null> {
   const full = await ws.localDiff(dir, pr.base.ref, 1e7);
@@ -73,9 +73,9 @@ export async function reviewWithModels(gh: GithubClient, dir: string, pr: PR, ca
   }
   return null;
 }
-/** Verifier: opencode (LiteLLM gateway), starting with a model other than the one that wrote the findings. */
-const asker = (dir: string, candidates: string[], author: string) => async (prompt: string): Promise<string | null> => {
-  for (const model of [...candidates.filter((m) => m !== author), author].filter(Boolean)) {
+/** Verifier: a separate opencode pass that never sees the reviewer's session, retried once. */
+const asker = (dir: string, candidates: string[]) => async (prompt: string): Promise<string | null> => {
+  for (const model of candidates) {
     const out = await ws.runOpencode(dir, prompt, model, ws.reviewTimeout());
     if (out) return out;
   }
@@ -84,11 +84,11 @@ const asker = (dir: string, candidates: string[], author: string) => async (prom
 /** Ground and verify the merged verdict; the trace (harness/skills) stays the reviewer's, not the verifier's. */
 async function refineClone(pr: PR, dir: string, r: Reviewed, candidates: string[]): Promise<rv.ReviewVerdict> {
   const { harness, skills_used, skills_checked } = r.verdict;
-  const v = await refine.refine(pr, r.verdict, r.sections, refine.cloneReader(dir), asker(dir, candidates, r.verdict.model));
+  const v = await refine.refine(pr, r.verdict, r.sections, refine.cloneReader(dir), asker(dir, candidates));
   return { ...v, harness, skills_used, skills_checked };
 }
 async function viaClone(gh: GithubClient, pr: PR, token: string): Promise<rv.ReviewVerdict | null> {
-  const candidates = await candidateModels();
+  const candidates = reviewAttempts();
   let tmp = "";
   try {
     tmp = mkdtempSync(join(tmpdir(), ws.REVIEW_PREFIX));

@@ -45,6 +45,6 @@ export async function refine(pr: PR, v: ReviewVerdict, sections: Record<string, 
     const out = decide({ ...v, findings: checked.findings }, dropped.length);
     // The verifier fails closed (the finding still blocks), so say it: the reader must not take the block as double-checked.
     const unchecked = !checked.ran && verifyEnabled() && checked.findings.some(needsCheck);
-    return unchecked ? { ...out, summary: `${out.summary} Verificação independente indisponível: os achados bloqueantes não foram conferidos por um segundo modelo.`.trim() } : out;
+    return unchecked ? { ...out, summary: `${out.summary} Verificação independente indisponível: os achados bloqueantes não passaram pela segunda conferência.`.trim() } : out;
   } catch (e) { log.warning(`review refinement failed for PR #${pr.number}: ${(e as Error).name}`); return v; }
 }

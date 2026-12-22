@@ -1,21 +1,13 @@
 /** Pipeline-fix configuration: env-driven timeouts/model limits, attempt markers in comments, and the fix prompt. */
-import { getFreeOpencodeModels } from "../opencode/models.ts";
-import { cloudModel } from "./review-models.ts";
+import { reviewAttempts } from "../opencode/models.ts";
 
-export const DEFAULT_MAX_ATTEMPTS = 3, DEFAULT_FIX_TIMEOUT = 1200, DEFAULT_FREE_TIMEOUT = 600;
+export const DEFAULT_MAX_ATTEMPTS = 3, DEFAULT_FIX_TIMEOUT = 1200;
 export const MANUAL_PIPELINE_LABEL = "needs-manual-pipeline-fix";
 
-const envInt = (name: string, def: number, min: number, zeroOk = false) => { const n = parseInt(process.env[name] || "", 10); return Number.isNaN(n) ? def : Math.max(min, zeroOk ? n : n || def); };
+const envInt = (name: string, def: number, min: number) => { const n = parseInt(process.env[name] || "", 10); return Number.isNaN(n) ? def : Math.max(min, n || def); };
 export const fixTimeout = () => envInt("PIPELINE_FIX_TIMEOUT", DEFAULT_FIX_TIMEOUT, 60);
-export const freeTimeout = () => envInt("PIPELINE_FIX_FREE_TIMEOUT", DEFAULT_FREE_TIMEOUT, 30);
-/** Free opencode models (shuffled), followed by the cloud/auto fallback. */
-export async function fixModels(): Promise<string[]> {
-  const models = (await getFreeOpencodeModels()).slice(0, envInt("PIPELINE_FIX_MAX_FREE_MODELS", 2, 0, true));
-  const cloud = cloudModel();
-  if (!models.includes(cloud)) models.push(cloud);
-  return models;
-}
-export const modelTimeout = (m: string) => (m === cloudModel() ? fixTimeout() : freeTimeout());
+/** The second attempt gets the reason the first edit was rejected. */
+export const fixModels = reviewAttempts;
 const MARKER_RE = /<!--\s*pipeline-fix\s+attempt=(\d+)\s+sha=([0-9a-fA-F]+)\s*-->/;
 export const pipelineFixEnabled = () => ["1", "true", "yes", "on"].includes((process.env.PIPELINE_FIX_ENABLED ?? "").toLowerCase());
 export function maxAttempts(): number { const n = parseInt(process.env.PIPELINE_FIX_MAX_ATTEMPTS ?? String(DEFAULT_MAX_ATTEMPTS), 10); return Number.isNaN(n) ? DEFAULT_MAX_ATTEMPTS : Math.max(1, n); }

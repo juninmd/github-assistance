@@ -16,7 +16,7 @@ export class ProductManagerAgent extends BaseAgent {
   private _ai: AIClient | null = null; private roadmapGen: RoadmapGenerator;
   constructor(o: AgentOpts) {
     super("product_manager", { ...o, enforceRepositoryAllowlist: true });
-    this._ai = o.aiClient ?? makeAi({ ...o.ai, provider: o.ai?.provider ?? "gemini" }).client;
+    this._ai = o.aiClient ?? makeAi(o.ai).client;
     this.roadmapGen = new RoadmapGenerator(this, () => this._ai);
   }
   get persona() { return this.getInstructionsSection("## Persona"); }

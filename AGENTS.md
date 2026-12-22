@@ -16,7 +16,7 @@ It applies to PRs opened by `OpencodeRunner.openPullRequest` (`ts/src/agents/ope
 ## Stack
 - Bun >= 1.2 and TypeScript, in `ts/`. Typecheck with `tsc --noEmit`, tests with `bun test`
 - Durable job queue in SQLite (single writer), Telegram notifications
-- AI through opencode (free models, fallback `litellm/cloud/auto`) and LiteLLM; Gitleaks for secret scanning
+- AI through opencode and LiteLLM, always on `litellm/cloud/auto`; Gitleaks for secret scanning
 - Docker image: Bun + Node + opencode + gitleaks, non-root user, `tini`
 
 ## Commands
@@ -69,7 +69,7 @@ Old names still work from the CLI and run only their stage (`AGENT_ALIASES`). `c
 
 ## Common contract (every opencode run)
 - Global `AGENTS.md` and the skills from juninmd/skills, at the latest commit. `core/agent-contract.ts` refreshes at most hourly (`AGENT_CONTRACT_REFRESH`). If the fetch fails, it keeps the copy in the image. The commit shows in PR bodies and review footers
-- Free opencode models. On error, fall back to `litellm/cloud/auto`
+- Model: `litellm/cloud/auto` for every task (`ts/src/agents/opencode/models.ts`). On error, try it again; never use the free opencode models
 - One identity: the GitHub App `juninmd-bot`
 
 ## Development rules
@@ -103,7 +103,8 @@ Pending homologation:
 - Billing failures ("recent account payments have failed", "spending limit needs to be increased") mean the job never ran, so the cause is the account, not the code. By owner decision they do not block merge: `checkPipelineStatus` (`pr_assistant/pipeline.ts`) counts them as passed and lists them in `billing_checks`. Any other real failure on the same SHA still blocks
 - Autonomous merge needs `AUTOMATION_MODE=autonomous` **and** a repo that is the owner's own (`GITHUB_OWNER`, default `juninmd`) or has `mode=merge, merge=true` in the optional file set by `AUTONOMY_POLICY_PATH`. Missing, pending or cancelled evidence never merges. The merge is pinned to `expectedSha` (`merge-policy.ts`)
 
-- An unfinished review is not a verdict: no command or file read (the diff was never opened), a progress note, or `REQUEST_CHANGES` with no finding is discarded, retried once with the diff inline (up to 90 KB), then passed to the next model (`pr_assistant/review-completeness.ts`). If none finishes, the waiver tiers apply
+- An unfinished review is not a verdict: no command or file read (the diff was never opened), a progress note, or `REQUEST_CHANGES` with no finding is discarded, retried once with the diff inline (up to 90 KB), then asked for once more (`pr_assistant/review-completeness.ts`). If none finishes, the waiver tiers apply
+- A block must be recoverable: a draft made by the review gate (`review/critical`) is reviewed again on a new commit, a cancelled check replaced by a newer run is ignored, and an `error` the verifier confirms without a failing input becomes `warn`
 
 ## opencode (opt-in, default off)
 - Pipeline fix: `PIPELINE_FIX_ENABLED=true`

@@ -14,8 +14,6 @@ test("opencode failure stderr is redacted in logs and audit", async () => {
   const gh = {} as any;
   const runner = new OpencodeRunner(allowlist, (m) => logs.push(m), gh, tg, null);
   runner.maxAttempts = 1;
-  OpencodeRunner.modelCache = "opencode/test-free";
-  OpencodeRunner.modelsCache = ["opencode/test-free"];
   const ok: RunResult = { code: 0, stdout: "", stderr: "", timedOut: false } as RunResult;
   const failed: RunResult = {
     code: 1, stdout: "", timedOut: false,

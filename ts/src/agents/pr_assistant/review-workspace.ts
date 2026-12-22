@@ -9,7 +9,6 @@ import { availableSkills, harnessVersion, parseEvents, type RunTrace } from "../
 import { contractLabel, ensureContract } from "../core/agent-contract.ts";
 import { getLogger } from "../../utils/logger.ts";
 import { run } from "../../utils/proc.ts";
-import { freeExhausted, isFreeModel, isFreeQuotaError, markFreeExhausted, markModelSlow } from "./review-models.ts";
 import { authConfigArgs, githubCloneUrl, scrubEnv } from "../../utils/secure-git.ts";
 
 const log = getLogger("review");
@@ -20,7 +19,6 @@ export const brief = (s: string) => {
   for (const k of [process.env.GITHUB_TOKEN, process.env.GH_PAT, process.env.LITELLM_API_KEY]) if (k) t = t.split(k).join("***");
   return t.slice(-300);
 };
-export const DEFAULT_MODEL = "litellm/cloud/auto";
 export const CLONE_TIMEOUT = 120_000;
 export const STALE_AGE_SECONDS = 7200;
 export const REVIEW_PREFIX = "pr-review-";
@@ -42,7 +40,6 @@ export function reviewTimeout(): number {
   const n = parseInt(process.env.OPENCODE_REVIEW_TIMEOUT || "", 10);
   return Number.isNaN(n) || !n ? DEFAULT_TIMEOUT : n;
 }
-export const reviewModel = () => process.env.OPENCODE_REVIEW_MODEL || DEFAULT_MODEL;
 export function litellmBase(): string {
   const cleaned = (process.env.LITELLM_API_BASE ?? "").trim().replace(/^["']|["']$/g, "").replace(/\/+$/, "");
   const base = cleaned || DEFAULT_LITELLM_API_BASE.replace(/\/+$/, "");
@@ -107,15 +104,11 @@ export async function runOpencode(cloneDir: string, prompt: string, model: strin
   const left = deadlineLeftSec();
   if (left < 30) { log.warning(`opencode skipped (${model}): review deadline reached`); return null; }
   timeoutSec = Math.min(timeoutSec, left);
-  if (isFreeModel(model) && freeExhausted()) return null; // account quota already spent: don't pay a doomed call per model
   await ensureContract((m, level) => (level === "WARNING" ? log.warning(m) : log.info(m)));
   try {
     // --standalone: v2 reuses one background server whose cwd/env are fixed at first start; a private server keeps this run's clone and env.
     result = await run([opencodeCmd(), "run", "--standalone", "--format", "json", "--model", model, prompt], { cwd: cloneDir, timeoutMs: timeoutSec * 1000, env });
   } catch (e) { log.warning(`opencode failed (${model}): ${brief(String((e as Error)?.message ?? e))}`); return null; }
-  if (result.code !== 0 && isFreeModel(model) && isFreeQuotaError(result.stderr || result.stdout)) markFreeExhausted();
-  // Only a timeout under the full budget says something about the model, not about a nearly spent PR deadline.
-  if (result.timedOut && isFreeModel(model) && timeoutSec >= reviewTimeout()) markModelSlow(model);
   if (result.code !== 0) { log.warning(`opencode exit ${result.code}${result.timedOut ? " (timeout)" : ""} (${model}): ${brief(result.stderr || result.stdout)}`); return null; }
   const [text, facts] = parseEvents(result.stdout);
   const version = await harnessVersion(opencodeCmd());

@@ -8,12 +8,11 @@ import { commitsBehind } from "../src/agents/pr_assistant/branch-staleness.ts";
 import { MergePolicy } from "../src/agents/pr_assistant/merge-policy.ts";
 import * as flags from "../src/agents/pr_assistant/review-flags.ts";
 import { opencodeReviewEnabled } from "../src/agents/pr_assistant/opencode-reviewer.ts";
-import { candidateModels, freeOpencodeModels, resetModelCache } from "../src/agents/pr_assistant/review-models.ts";
 import { REQUEST_CHANGES, blocks } from "../src/agents/pr_assistant/review-verdict.ts";
 import { fakeExecutable, getPathEnv, installFakeWhich, prependPath, resetFakeWhich, restorePathEnv, setPathEnv, tmp } from "./helpers.ts";
 
 const saved = { ...process.env };
-afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); resetModelCache(); resetFakeWhich(); });
+afterEach(() => { for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k]; Object.assign(process.env, saved); resetFakeWhich(); });
 const TOKEN = "ghp_" + "c".repeat(30);
 const file = (filename: string, patch: string, status = "modified") => ({ filename, patch, status });
 const pr = (files: any[]) => ({ number: 9, base: { ref: "master", repo: { full_name: "o/private" } }, head: { ref: "feature", sha: "abc" } });
@@ -118,19 +117,3 @@ function fakeOpencode(stdout: string, exit = 0) {
   prependPath(dir);
   installFakeWhich({ opencode: exe });
 }
-test("models: free filter, fallback, cloud appended, bounds, random free", async () => {
-  fakeOpencode("opencode/big-pickle\nopencode/x-free\nopencode-go/z-free\nopencode/paid");
-  expect((await freeOpencodeModels()).sort()).toEqual(["opencode/x-free"]);
-  const homePath = getPathEnv();
-  setPathEnv("/nonexistent"); resetModelCache();
-  expect(await freeOpencodeModels()).toEqual(["opencode/big-pickle"]);
-  restorePathEnv(homePath);
-  fakeOpencode(Array.from({ length: 10 }, (_, i) => `opencode/m${i}-free`).join("\n")); resetModelCache();
-  process.env.OPENCODE_REVIEW_MODEL = "litellm/cloud/auto"; process.env.OPENCODE_REVIEW_MAX_FREE_MODELS = "2";
-  const c2 = await candidateModels(); expect(c2).toHaveLength(3); expect(c2.at(-1)).toBe("litellm/cloud/auto");
-  process.env.OPENCODE_REVIEW_MAX_FREE_MODELS = "abc"; expect(await candidateModels()).toHaveLength(2);
-  fakeOpencode("opencode/x-free\nopencode/deepseek-v4.1-flash-free\nopencode/big-pickle"); resetModelCache();
-  const m = await freeOpencodeModels(); expect(m).toHaveLength(2); expect(m.every((x) => x.endsWith("-free"))).toBe(true);
-  // Default: one free attempt (random `-free`), cloud/auto right behind it.
-  const c = await candidateModels(); expect(c).toHaveLength(2); expect(c[0]).toMatch(/-free$/); expect(c[1]).toBe("litellm/cloud/auto");
-});
