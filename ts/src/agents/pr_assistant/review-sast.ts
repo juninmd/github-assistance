@@ -4,6 +4,7 @@ import { sastScan } from "../../utils/sast-scan.ts";
 import { run } from "../../utils/proc.ts";
 import { getLogger } from "../../utils/logger.ts";
 import { diffNewPath, parseDiff } from "./review-lines.ts";
+import { FICTITIOUS_ISSUE, SECRET_RULE, isFictitiousCredential } from "./fictitious-credential.ts";
 import { enabled } from "./review-flags.ts";
 import { mkFinding, mkVerdict, REQUEST_CHANGES, type Finding, type ReviewVerdict } from "./review-verdict.ts";
 
@@ -11,9 +12,8 @@ const log = getLogger("review");
 export const SAST_MODEL = "sast";
 export const sastReviewEnabled = () => enabled("REVIEW_SAST_ENABLED", true);
 type Raw = { file?: string; rule_id: string; line: number };
-const SECRET = /^(gitleaks|trufflehog):|^trivy:.*(secret|key|token)/i;
 
-/** Pure: keep findings on added lines, secrets as `error` (block), the rest `warn`. Never carries the secret value. */
+/** Pure: keep findings on added lines, secrets as `error` (block), the rest and made-up test values as `warn`. Never carries the secret value. */
 export type AddedText = Map<string, Map<number, string>>;
 /** Added lines of a `git diff --unified=0`, keyed by new-file line, so a finding can be judged by what it matched. */
 export function addedText(diff: string): AddedText {
@@ -37,9 +37,10 @@ export function toFindings(raw: Raw[], added: Map<string, Set<number>>, text?: A
     const file = r.file ?? "", k = `${file}:${r.line}:${r.rule_id}`;
     if (!file || !r.line || !added.get(file)?.has(r.line) || seen.has(k)) continue;
     seen.add(k);
-    const secret = SECRET.test(r.rule_id);
+    const secret = SECRET_RULE.test(r.rule_id);
     // `VITE_API_TOKEN=` in an example is not a credential: the matched value is empty.
     if (secret && EMPTY_ASSIGN.test(text?.get(file)?.get(r.line) ?? "")) continue;
+    if (secret && isFictitiousCredential(file, text?.get(file)?.get(r.line), r.rule_id)) { out.push(mkFinding({ file, line: r.line, severity: "warn", issue: FICTITIOUS_ISSUE(r.rule_id) })); continue; }
     out.push(mkFinding({ file, line: r.line, severity: secret ? "error" : "warn",
       issue: secret ? `Análise estática (${r.rule_id}): possível credencial. Remova do código, revogue no provedor e use secret/variável de ambiente.`
         : `Análise estática (${r.rule_id}): achado de segurança em linha alterada por este PR.` }));

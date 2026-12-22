@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { scanClone, scanText } from "../../utils/secret-scan.ts";
 import type { GithubClient, PR } from "../../github/client.ts";
+import { isFictitiousCredential } from "./fictitious-credential.ts";
 import { cachedPrFiles } from "./pr-read-cache.ts";
 
 type R = Record<string, any>;
@@ -40,7 +41,8 @@ export async function scanAddedLines(gh: GithubClient, pr: PR, files?: R[]): Pro
     const added = await addedText(gh, pr, f);
     if (added === null) { findings.push({ file: f.filename, rule_id: "unscannable-file", line: 0 }); continue; }
     if (added) addedByFile.set(f.filename, added);
-    for (const hit of scanText(added)) findings.push({ file: f.filename, rule_id: hit.rule_id, line: hit.line });
+    const lines = added.split(/\r?\n/);
+    for (const hit of scanText(added)) if (!isFictitiousCredential(f.filename, lines[hit.line - 1], hit.rule_id)) findings.push({ file: f.filename, rule_id: hit.rule_id, line: hit.line });
   }
   const seen = new Set(findings.map((x) => `${x.file}:${x.line}`));
   return [...findings, ...(await deepScan(addedByFile, seen))];
@@ -57,7 +59,8 @@ async function deepScan(added: Map<string, string>, seen: Set<string>): Promise<
       if (!target.startsWith(root + sep)) continue; // path traversal guard
       mkdirSync(dirname(target), { recursive: true }); writeFileSync(target, text);
     }
-    return (await scanClone(root)).filter((h) => !seen.has(`${h.file}:${h.line}`));
+    return (await scanClone(root)).filter((h) => !seen.has(`${h.file}:${h.line}`)
+      && !isFictitiousCredential(h.file ?? "", added.get(h.file ?? "")?.split(/\r?\n/)[h.line - 1], h.rule_id));
   } catch { return []; } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 

@@ -125,7 +125,7 @@ test("a credential block names the file and its real line, never the value", asy
   const value = "ghp_" + "A".repeat(36);
   const pr: any = { number: 9, head: { sha: "h", repo: { full_name: "o/r" } }, base: { repo: { full_name: "o/r" } } };
   const gh: any = { getFiles: async () => [{ filename: "ok.ts", patch: "@@ -1 +1,2 @@\n a\n+b" }, { filename: "src/key.ts", patch: `@@ -40,2 +40,3 @@\n ctx\n+first\n-old\n+const t = "${value}";` }] };
-  const v = (await cg.prCredentialVerdict(gh, pr))!;
+  const v = (await cg.prCredentialScan(gh, pr)).block!;
   expect(v.findings.map((f) => [f.file, f.line, f.severity])).toEqual([["src/key.ts", 42, "error"]]);
   expect(JSON.stringify(v)).not.toContain(value);
 });

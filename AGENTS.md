@@ -121,6 +121,7 @@ Good practice: single responsibility; use the shared clients (GitHub, Telegram);
 
 ## Security
 - Secrets only through environment variables. Never send sensitive data to AI models. Sanitize output before logging
+- A plainly made-up credential (`user:pass`, `FAKE`, a run like `000000`) in a test file is a warning in review and merge scans (`ts/src/agents/pr_assistant/fictitious-credential.ts`). Anywhere else, or when in doubt, it blocks
 - `config/repositories.json` limits where agents may change code. `security-scanner` and `readme-curator` scan the whole portfolio without it (the scanner is read-only)
 - Sensitive git operations run locally, not through remote agents
 - Only `OWNER`, `MEMBER` and `COLLABORATOR` comments reach the merge LLM reviewer (`merge-decision.ts`). An evaluator error or absence yields `wait`, never a merge
