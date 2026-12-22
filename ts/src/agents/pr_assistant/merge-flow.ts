@@ -63,10 +63,11 @@ export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, co
   if (billing.isBillingBlocked(status)) {
     const leaks = await billing.scanAddedLines(gh, pr);
     if (leaks.length) { a.recordBlocked(results, pr, repo, `billing_blocked_credential_found: ${leaks.slice(0, 5).map((h) => `${h.file}:${h.line} -> ${h.rule_id}`).join("; ")}`, expected); return; }
-    await postBillingDisclaimer(a, pr, status, expected, comments, local);
   }
   const [ok, msg] = await gh.mergePr(pr, "squash", expected, { skipRefresh: true });
   if (ok) {
+    // Only after the merge: the notice says the PR was merged without CI.
+    if (billing.isBillingBlocked(status)) await postBillingDisclaimer(a, pr, status, expected, comments, local);
     results.merged.push({ action: "merged", pr: pr.number, title: pr.title, repository: repo, sha: expected });
     await recordMergeDecisions(a, pr, { waived, billingBlocked: billing.isBillingBlocked(status), sha: expected });
     if (!a.simulationMode) await notify.notifyMerged(gh, pr, comments);

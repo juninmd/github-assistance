@@ -71,10 +71,13 @@ test("a cancelled check counts only while no newer run of the same workflow real
   for (const c of ["skipped", "neutral", "cancelled"]) expect(await state([run(c, "40"), run("cancelled", "05")])).toBe("failure");
   expect(await state([run("cancelled", "40"), run("success", "05")])).toBe("failure"); // the newest run is the cancelled one
   expect(await state([run("success", "40", { name: "other" }), run("cancelled", "05")])).toBe("failure");
-  // Two workflows may share a job name; without the workflow list the cancelled run stays a failure.
+  // Two workflows may share a job name; a run missing from the workflow list stays a failure.
   expect(await state([run("success", "40"), run("cancelled", "05")], async () => wf({ 40: 2 }))).toBe("failure");
   expect(await state([run("success", "40"), run("cancelled", "05")], async () => [])).toBe("failure");
-  expect(await state([run("success", "40"), run("cancelled", "05")], async () => { throw new Error("403"); })).toBe("failure");
+  // App without Actions: read (private repos): name and app decide, but a skipped replacement still proves nothing.
+  const denied = async () => { throw new Error("403"); };
+  expect(await state([run("success", "40"), run("cancelled", "05")], denied)).toBe("success");
+  expect(await state([run("skipped", "40"), run("cancelled", "05")], denied)).toBe("failure");
 });
 
 const SECTIONS = { ".gitignore": "@@ -1 +1,2 @@\n node_modules\n+.env.local" };

@@ -63,7 +63,7 @@ async function billingAnnotation(gh: GithubClient, repo: string, cr: R): Promise
 const NOT_RUN = new Set(["cancelled", "skipped", "neutral"]);
 /**
  * Runs cancelled by workflow concurrency and replaced by a newer run of the same job in the same workflow: the newer run is the
- * evidence. A replacement that did not execute proves nothing, and an unknown workflow keeps the cancelled run as a failure.
+ * evidence. A replacement that did not execute proves nothing. Without access to the workflow list, name and app decide.
  */
 async function supersededCancels(gh: GithubClient, repo: string, sha: string, runs: R[]): Promise<Set<R>> {
   const newer = (cr: R) => runs.filter((o) => o.name === cr.name && !NOT_RUN.has(o.conclusion) && Date.parse(o.started_at ?? "") >= Date.parse(cr.started_at ?? ""));
@@ -74,7 +74,7 @@ async function supersededCancels(gh: GithubClient, repo: string, sha: string, ru
     const bySuite = new Map(workflows.map((w) => [w.check_suite_id, w.workflow_id]));
     const workflow = (cr: R) => bySuite.get(cr.check_suite?.id);
     return new Set(candidates.filter((cr) => workflow(cr) !== undefined && newer(cr).some((o) => workflow(o) === workflow(cr))));
-  } catch { return new Set(); }
+  } catch { return new Set(candidates.filter((cr) => newer(cr).some((o) => o.app?.slug === cr.app?.slug))); } // App without Actions: read (private repos)
 }
 async function processCheckRuns(gh: GithubClient, repo: string, sha: string, runs: R[], b: Buckets) {
   const superseded = await supersededCancels(gh, repo, sha, runs);
