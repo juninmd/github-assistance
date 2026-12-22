@@ -12,7 +12,8 @@ import { decideWaiver, hasWaiver, pendingComment, pendingSince, waiverComment, w
 import * as flags from "./review-flags.ts";
 import { runReview } from "./review-flow.ts";
 import type { ReviewVerdict as Verdict } from "./review-verdict.ts";
-import { applyGate, gateEnabled } from "./review-gate.ts";
+import { applyGate, gateEnabled, leaveDraft } from "./review-gate.ts";
+import { hasLabel } from "../core/pr-options.ts";
 import { reconcileLabels, desiredReviewLabels } from "../core/label-reconcile.ts";
 import { inlineComments, prLines } from "./review-lines.ts";
 import { LABEL_COLORS, LABEL_APPROVED, LABEL_CHANGES, LABEL_CRITICAL, blocks, isApproved, buildReviewComment, verdictLabel, finalizeVerdict, type ReviewVerdict } from "./review-verdict.ts";
@@ -47,7 +48,7 @@ export class ReviewRunner {
     // `/review` from the owner forces a fresh verdict even when one exists for this SHA.
     const known = o.force ? "missing" : await approvalFor(gh, pr, existing, this.o.reviewers ?? []);
     if (known !== "missing") {
-      if (known === "approved") await reconcileLabels(gh, pr, [LABEL_APPROVED], REVIEW_OWNED, LABEL_COLORS, log);
+      if (known === "approved") await reconcileLabels(gh, pr, await this.approvedLabels(pr), REVIEW_OWNED, LABEL_COLORS, log);
       return known === "approved" ? "approved" : "blocked";
     }
     if (this.brokenByFailures) return this.waive(pr, existing, "modelos indisponíveis nesta rodada");
@@ -67,7 +68,7 @@ export class ReviewRunner {
       await this.postInline(pr, verdict);
       if (this.o.telegram) await notifyReview(this.o.telegram, pr, verdict, isApproved(verdict) ? null : this.o.buttons?.(pr) ?? null);
       const gateOn = this.gateOn(pr);
-      const desired = desiredReviewLabels(isApproved(verdict), gateOn && blocks(verdict, flags.gateMinSeverity()), { approved: LABEL_APPROVED, changes: LABEL_CHANGES, critical: LABEL_CRITICAL });
+      const desired = isApproved(verdict) ? await this.approvedLabels(pr) : desiredReviewLabels(false, gateOn && blocks(verdict, flags.gateMinSeverity()), { approved: LABEL_APPROVED, changes: LABEL_CHANGES, critical: LABEL_CRITICAL });
       await reconcileLabels(gh, pr, desired, REVIEW_OWNED, LABEL_COLORS, log);
       await applyGate(pr, gh, verdict, gateOn, log, flags.gateMinSeverity());
       log(`Reviewed PR #${pr.number}: ${verdict.verdict} (${verdictLabel(verdict)})${blocks(verdict, flags.gateMinSeverity()) ? " · gate crítico" : ""}`);
@@ -77,6 +78,11 @@ export class ReviewRunner {
       return this.failed(pr, String(e), existing);
     }
     finally { this.slot.release(); }
+  }
+  /** Labels of an approved PR; a gate draft that could not be undone keeps LABEL_CRITICAL, so the next run tries again. */
+  private async approvedLabels(pr: PR): Promise<string[]> {
+    const gateDraft = pr.draft && this.gateOn(pr) && hasLabel(pr, LABEL_CRITICAL);
+    return gateDraft && !(await leaveDraft(pr, this.o.gh, this.o.log)) ? [LABEL_APPROVED, LABEL_CRITICAL] : [LABEL_APPROVED];
   }
   /** Fingerprint of the reviewed head only: if the PR moved during the review (before or after reading the files), none. */
   private async pinnedFingerprint(pr: PR): Promise<string> {

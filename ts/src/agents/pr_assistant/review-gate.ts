@@ -10,6 +10,12 @@ type Log = (m: string, level?: string) => void;
 async function bestEffort(action: () => Promise<unknown>, log: Log, what: string) {
   try { await action(); } catch (e) { log(`review gate: ${what} failed: ${e}`, "WARNING"); }
 }
+/** Undo the gate's draft; false while the PR is still a draft (retried next run). `keep-draft`: the owner alone decides. */
+export async function leaveDraft(pr: PR, gh: GithubClient, log: Log): Promise<boolean> {
+  if (!pr.draft || hasLabel(pr, KEEP_DRAFT_LABEL)) return true;
+  await bestEffort(async () => { await gh.setDraft(pr, false); pr.draft = false; }, log, "mark_ready");
+  return !pr.draft;
+}
 export async function applyGate(pr: PR, gh: GithubClient, verdict: ReviewVerdict, enabled: boolean, log: Log, minSeverity = "error"): Promise<void> {
   if (!enabled) return;
   const repo = pr.base.repo.full_name;
@@ -20,8 +26,7 @@ export async function applyGate(pr: PR, gh: GithubClient, verdict: ReviewVerdict
     await bestEffort(() => status("failure", "Achados críticos — corrija antes do merge."), log, "status");
   } else if (isApproved(verdict)) {
     await bestEffort(() => status("success", "Revisão aprovada."), log, "status");
-    // `keep-draft` (builder PRs): the owner alone decides when it leaves draft.
-    if (pr.draft && !hasLabel(pr, KEEP_DRAFT_LABEL)) await bestEffort(async () => { await gh.setDraft(pr, false); pr.draft = false; }, log, "mark_ready");
-    if (hasLabel(pr, LABEL_CRITICAL)) await bestEffort(() => reconcileLabels(gh, pr, [], [LABEL_CRITICAL], { [LABEL_CRITICAL]: CRITICAL_COLOR }, log), log, "unlabel");
+    // LABEL_CRITICAL is what tells a gate draft from the author's own: it only goes once the PR is out of draft.
+    if ((await leaveDraft(pr, gh, log)) && hasLabel(pr, LABEL_CRITICAL)) await bestEffort(() => reconcileLabels(gh, pr, [], [LABEL_CRITICAL], { [LABEL_CRITICAL]: CRITICAL_COLOR }, log), log, "unlabel");
   }
 }

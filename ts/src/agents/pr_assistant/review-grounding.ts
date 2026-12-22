@@ -70,8 +70,8 @@ export function dedupeFindings(findings: Finding[]): Finding[] {
   }
   return [...best.values()];
 }
-/** "<this file> does not exist" about a file that is in the clone: the model never opened it. */
-const MISSING_CLAIM = /^(?:o arquivo |arquivo |file |the file )?[`'"]?([^\s`'"]+)[`'"]? (?:não existe|inexistente|does not exist|doesn't exist|is missing)(?![\p{L}\p{N}])/iu;
+/** "<this file> does not exist" about a file that is in the clone: the model never opened it. Anything longer ("não existe na imagem") may be real. */
+const MISSING_CLAIM = /^(?:o arquivo |arquivo |file |the file )?[`'"]?([^\s`'"]+)[`'"]? (?:não existe|does not exist|doesn't exist)(?: (?:no|neste|in the|in this) (?:repo|repositório|repository|projeto|project|PR)(?![\p{L}\p{N}]))?\s*(?:$|[.,;(]|[-–—]\s)/iu;
 const falselyMissing = (f: Finding, readFile: ReadFile): boolean => {
   const named = MISSING_CLAIM.exec(f.issue.trim())?.[1];
   return !!named && (f.file === cleanPath(named) || f.file.endsWith(`/${cleanPath(named)}`)) && readFile(f.file) !== null;

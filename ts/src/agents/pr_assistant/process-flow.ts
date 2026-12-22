@@ -53,7 +53,11 @@ async function processPrUnlocked(a: PRAssistantAgent, pr: PR, results: Results):
   if (cmds.mergeAt !== null && mergeCommandValid(cmds, cmds.mergeSha ? null : await headCommitAt(a.githubClient, pr), pr.head.sha)) { await a.ownerMerge(pr, results, comments, status); return; }
   // Review first: a merged PR can never be reviewed afterwards (that is how fast merges went out unreviewed).
   let review: ReviewOutcome = "unreviewed";
+  const wasDraft = pr.draft;
   if (!a.simulationMode) review = await a.reviews.runOpencodeReview(pr, comments, { force: a.reviewForced(cmds, comments) });
+  if (wasDraft && !pr.draft) { // checks skipped on drafts only start now: merge on fresh evidence, never on the draft's
+    a.recordSkip(results, pr.number, pr.title, repo, "checks_pending", CHECKS_RECHECK_SECONDS); return;
+  }
   const skipped = await a.handlePipelineAndSkip(pr, results, comments, status);
   if (skipped) return;
   if (review === "skipped") { // dependency bots: light lane instead of a model review

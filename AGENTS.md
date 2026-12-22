@@ -104,7 +104,7 @@ Pending homologation:
 - Autonomous merge needs `AUTOMATION_MODE=autonomous` **and** a repo that is the owner's own (`GITHUB_OWNER`, default `juninmd`) or has `mode=merge, merge=true` in the optional file set by `AUTONOMY_POLICY_PATH`. Missing, pending or cancelled evidence never merges. The merge is pinned to `expectedSha` (`merge-policy.ts`)
 
 - An unfinished review is not a verdict: no command or file read (the diff was never opened), a progress note, or `REQUEST_CHANGES` with no finding is discarded, retried once with the diff inline (up to 90 KB), then asked for once more (`pr_assistant/review-completeness.ts`). If none finishes, the waiver tiers apply
-- A block must be recoverable: a draft made by the review gate (`review/critical`) is reviewed again on a new commit, a cancelled check replaced by a newer run is ignored, and an `error` the verifier confirms without a failing input becomes `warn`
+- A block must be recoverable: a draft made by the review gate (`review/critical`) is reviewed again on a new commit (once approved it leaves draft and waits for fresh checks before merging), a cancelled check replaced by a newer run of the same workflow is ignored, and an `error` the verifier confirms without a failing input becomes `warn`
 
 ## opencode (opt-in, default off)
 - Pipeline fix: `PIPELINE_FIX_ENABLED=true`

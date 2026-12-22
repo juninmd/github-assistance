@@ -4,7 +4,8 @@ import { isPseudoFile, type Drop, type ReadFile } from "./review-grounding.ts";
 import { enabled } from "./review-flags.ts";
 
 const ORDER: Record<string, number> = { nit: 0, info: 0, warn: 1, warning: 1, error: 2, critical: 2 };
-const MIN_SCENARIO = 15, RADIUS = 15, HEADER_LINES = 25, MAX_EXCERPT_CHARS = 2500, MAX_FILE_CONTEXT_CHARS = 2500;
+const NO_SCENARIO = /^[\s\p{P}]*(?:n\/?a|none|null|nenhum[ao]?|não se aplica|not applicable)?[\s\p{P}]*$/iu;
+const RADIUS = 15, HEADER_LINES = 25, MAX_EXCERPT_CHARS = 2500, MAX_FILE_CONTEXT_CHARS = 2500;
 export type Check = { status: "confirmed" | "downgraded" | "refuted"; severity: string; reason: string; scenario: string };
 export const verifyEnabled = () => enabled("REVIEW_VERIFY_ENABLED", true);
 /** Only blocking findings are worth a second model call; warnings are advisory and never block a merge. */
@@ -80,7 +81,7 @@ export function applyVerification(findings: Finding[], checks: Map<number, Check
     const c = checks.get(i + 1);
     if (c?.status === "refuted") { dropped.push({ finding: f, reason: `refutado na verificação${c.reason ? `: ${c.reason}` : ""}` }); return; }
     // Confirmed with no failing input/state is an opinion: it stays visible as a warning but must not block the PR.
-    if (c?.status === "confirmed" && c.scenario.length < MIN_SCENARIO && needsCheck(f)) { kept.push({ ...f, severity: "warn" }); return; }
+    if (c?.status === "confirmed" && NO_SCENARIO.test(c.scenario) && needsCheck(f)) { kept.push({ ...f, severity: "warn" }); return; }
     const lower = c?.status === "downgraded" && c.severity in ORDER && ORDER[c.severity]! < (ORDER[f.severity] ?? 0);
     kept.push(lower ? { ...f, severity: c!.severity } : f);
   });
