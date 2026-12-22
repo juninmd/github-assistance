@@ -134,7 +134,11 @@ your personal token:
 1. Create a GitHub App under the `GITHUB_OWNER` account (Settings →
    Developer settings → GitHub Apps). Grant read/write on **Contents**,
    **Pull requests** and **Issues** — the agents comment, review, push fixes
-   and merge through the installation token.
+   and merge through the installation token. Also grant **Checks** read and
+   **Commit statuses** read/write: without them GitHub answers 403 on the CI
+   of private repositories, so their PRs are reviewed but never merged
+   (reason `checks_forbidden`). After changing permissions, accept the request
+   on the installation page.
 2. Point the App's webhook at this server: URL `https://<host>/webhooks/github`,
    secret equal to `GITHUB_WEBHOOK_SECRET`, and subscribe to `pull_request`,
    `pull_request_review`, `issue_comment`, `check_suite` and `workflow_run`

@@ -16,6 +16,8 @@ Webhook deliveries and their PR jobs are persisted **atomically** in SQLite
   duplicating. Effects (merge, comments) are idempotent on GitHub.
 - **Retries**: `failed` jobs retry with bounded `max_attempts` and exponential
   backoff, then become `blocked`.
+- **Waiting**: a PR below the minimum age or with checks still running goes back
+  to `pending` for the time left (`retry_after`) and does not spend a retry.
 - **Re-evaluation guarantee**: a new event for a running job sets
   `reprocess_pending`; when the current round finishes a fresh round is
   scheduled immediately, so no event is lost.

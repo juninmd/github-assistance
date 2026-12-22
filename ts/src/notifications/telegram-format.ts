@@ -16,7 +16,7 @@ const REASON_LABELS: Record<string, string> = {
   dependency_lane_unexpected_files: "PR de dependência mexe em arquivos de código", dependency_lane_credential_found: "credencial em PR de dependência",
   dependency_lane_unavailable: "não consegui ler os arquivos do PR de dependência", dependabot_rebase_requested: "pedido @dependabot rebase",
   pr_busy: "outro agente está mexendo neste PR", merge_conflict: "conflito de merge", local_checks_failed: "build/testes locais do bot falharam", local_checks_sha_mismatch: "commit mudou durante os checks locais",
-  error: "erro inesperado",
+  checks_forbidden: "bot sem permissão para ler os checks (GitHub App)", error: "erro inesperado",
 };
 export const reasonLabel = (reason: string): string => { const key = String(reason).split(/[:|]/)[0]!.trim(); return REASON_LABELS[key] ?? key.replace(/[_-]/g, " "); };
 export const prButton = (pr: { html_url?: string }) => ({ inline_keyboard: [[{ text: "🔗 Ver PR no GitHub", url: pr.html_url ?? "" }]] });

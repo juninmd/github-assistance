@@ -44,3 +44,8 @@ export async function buildAndSendSummary(results: Record<string, Item[]>, tg: P
     ...skippedSection(skipped), "\n──────────────────────", `📊 <b>Total Processado:</b> <code>${total}</code>`];
   await tg.sendMessage(lines.join("\n"), "HTML");
 }
+/** The App cannot read CI on private repos, so none of their PRs can merge. The text is constant so the Telegram gate dedupes it. */
+export async function alertChecksForbidden(results: Record<string, any>, tg: Pick<TelegramNotifier, "sendMessage">): Promise<void> {
+  if (!(results.blocked ?? []).some((b: Item) => String(b.reason ?? "").split("|").includes("checks_forbidden"))) return;
+  await tg.sendMessage("🔑 <b>PR ASSISTANT — SEM PERMISSÃO PARA LER A CI</b>\nO GitHub App recebe 403 ao ler os checks dos repositórios privados, então nenhum PR deles é mergeado.\nLibere <b>Checks: Read</b> e <b>Commit statuses: Read and write</b> no App e aceite a nova permissão na instalação.", "HTML", undefined, "attention");
+}

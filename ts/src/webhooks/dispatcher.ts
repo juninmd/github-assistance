@@ -96,6 +96,9 @@ export function makePrHandler(s: Settings, runAgent: RunAgentFn, tokenFn?: () =>
     const token = await (tokenFn ?? (() => installationToken(s)))();
     const result = await runAgent("pr-assistant", { ...s, githubToken: token }, { prRef: job.key });
     if (result.error) return { status: "failed", error: String(result.error), decision: "failed", next_action: "retry" };
+    // Only waiting (minimum age, checks running): come back at that time without spending the retry budget.
+    const wait = (result.skipped ?? []).find((x: any) => Number(x.retry_after) > 0);
+    if (wait) return { status: "waiting", retry_after_seconds: Number(wait.retry_after), decision: String(wait.reason), next_action: "wait" };
     const reasons = [...(result.blocked ?? []), ...(result.skipped ?? [])].map((b: any) => String(b.reason ?? ""));
     const transient = reasons.filter((r: string) => r.split("|").some((part) => TRANSIENT.some((t) => part === t || part.startsWith(`${t}:`))));
     if (transient.length) return { status: "failed", error: `transient block: ${transient.join(", ")}`, decision: "blocked", next_action: "retry" };

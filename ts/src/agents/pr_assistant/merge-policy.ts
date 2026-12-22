@@ -21,10 +21,10 @@ export class MergePolicy {
     const { status, expectedSha, currentSha, autonomy } = o, reasons: string[] = [], state = status.state;
     if (status.failed_checks?.length) reasons.push("checks_failed");
     else if (status.cancelled_checks?.length) reasons.push("checks_cancelled");
-    else if (state === "unknown") reasons.push("checks_unknown");
+    else if (state === "unknown") reasons.push(status.access_denied ? "checks_forbidden" : "checks_unknown");
     else if (state === "pending") reasons.push(autonomy.require_evidence && !status.has_evidence ? "no_evidence" : "checks_pending");
     else if (state !== "success") reasons.push("checks_failed");
-    if (autonomy.require_evidence && !status.has_evidence && !status.no_ci && !reasons.includes("no_evidence")) reasons.push("no_evidence");
+    if (autonomy.require_evidence && !status.has_evidence && !status.no_ci && !status.access_denied && !reasons.includes("no_evidence")) reasons.push("no_evidence");
     const missing = missingRequired(status, autonomy.required_checks);
     if (missing.length) reasons.push(`missing_checks:${[...missing].sort().join(",")}`);
     if (expectedSha && currentSha && currentSha !== expectedSha) reasons.push("sha_changed");

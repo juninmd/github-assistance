@@ -12,13 +12,14 @@ export function nextStatus(
     // Out of retries, but a newer event arrived meanwhile: that payload still deserves a fresh run.
     return reprocessPending ? ["pending", true] : ["blocked", false];
   }
+  if (status === "waiting") return ["pending", !!reprocessPending];
   return [status, false];
 }
 
 export type CompleteOpts = {
   error?: string | null; decision?: string | null; next_action?: string | null;
   sha?: string | null; task_id?: string | null; now?: number;
-  backoff_seconds?: number; lease_token?: string | null;
+  backoff_seconds?: number; retry_after_seconds?: number; lease_token?: string | null;
 };
 
 /** Returns {} when the job is unknown or the lease no longer belongs to the caller. */
@@ -37,8 +38,9 @@ export function completeJob(path: string, jobId: string, status: string, o: Comp
     const [next, immediate] = nextStatus(status, row.attempts, row.max_attempts, row.reprocess_pending);
     const retrying = next === "pending" ? 1 : 0;
     // A coalesced event re-evaluates from scratch; only real failures consume the retry budget.
-    const attempts = immediate ? 0 : row.attempts + 1;
-    const delay = immediate ? 0 : (o.backoff_seconds ?? 60) * (row.attempts + 1);
+    const waiting = status === "waiting";
+    const attempts = immediate ? 0 : waiting ? row.attempts : row.attempts + 1;
+    const delay = immediate ? 0 : waiting ? Math.max(1, o.retry_after_seconds ?? 60) : (o.backoff_seconds ?? 60) * (row.attempts + 1);
     const updated = db.query(
       `UPDATE jobs SET status=?, attempts=?, lease_token=NULL, lease_expires_at=NULL,
        reprocess_pending=CASE WHEN ? THEN 0 ELSE reprocess_pending END,

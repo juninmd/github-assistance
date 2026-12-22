@@ -36,9 +36,11 @@ export async function ownerMerge(a: PRAssistantAgent, pr: PR, results: Results, 
   await a.tryMerge(pr, results, comments, true, false, { status, commentsFresh: true });
 }
 // --- skips ----------------------------------------------------------------
-export function recordSkip(results: Results, n: number, title: string, repo: string, reason: string) { results.skipped.push({ pr: n, title, reason, repository: repo }); }
-export function isOldEnough(a: PRAssistantAgent, pr: PR): boolean { return !pr.created_at || Date.now() - new Date(pr.created_at).getTime() >= a.minPrAgeMinutes * 60_000; }
-export function skipYoung(a: PRAssistantAgent, pr: PR, r: Results, repo: string) { if (isOldEnough(a, pr)) return false; a.recordSkip(r, pr.number, pr.title, repo, "pr_too_young"); return true; }
+/** `retryAfter` (seconds): the PR is only waiting, so the queue re-checks it then instead of spending a retry or leaving it to the CronJob. */
+export function recordSkip(results: Results, n: number, title: string, repo: string, reason: string, retryAfter?: number) { results.skipped.push({ pr: n, title, reason, repository: repo, ...(retryAfter ? { retry_after: retryAfter } : {}) }); }
+const msUntilOldEnough = (a: PRAssistantAgent, pr: PR) => (pr.created_at ? new Date(pr.created_at).getTime() + a.minPrAgeMinutes * 60_000 - Date.now() : 0);
+export function isOldEnough(a: PRAssistantAgent, pr: PR): boolean { return !(msUntilOldEnough(a, pr) > 0); }
+export function skipYoung(a: PRAssistantAgent, pr: PR, r: Results, repo: string) { if (isOldEnough(a, pr)) return false; a.recordSkip(r, pr.number, pr.title, repo, "pr_too_young", Math.max(1, Math.ceil(msUntilOldEnough(a, pr) / 1000))); return true; }
 export function skipLabeled(a: PRAssistantAgent, pr: PR, r: Results, repo: string) {
   const label = mergeBlockLabel(pr);
   if (!label) return false;
