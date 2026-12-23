@@ -148,7 +148,15 @@ test("review is skipped for dependabot authors without touching opencode", async
     expect(await rr.acquireSlot(prS())).toBe(true); // budget untouched
   }
 });
-test("dependabot PR merges without review only when Actions checks passed", async () => {
+test("dependabot PR is never merged unless explicitly allowed (owner rule: only juninmd and its bot)", async () => {
+  const p = prS({ user: { login: "dependabot[bot]" } }), gh = fakeGh(p, { getCheckRuns: async () => [{ name: "ci", status: "completed", conclusion: "success" }] });
+  const r = emptyResults();
+  await mk(gh, tg(), { requireReview: true }).processPr(p, r);
+  expect(gh.calls.some((c: any) => c[0] === "merge")).toBe(false);
+  expect(r.skipped[0].reason).toBe("untrusted_author");
+});
+test("dependabot PR merges without review only when Actions checks passed (when allowed via PR_MERGE_EXTRA_AUTHORS)", async () => {
+  process.env.PR_MERGE_EXTRA_AUTHORS = "dependabot[bot]";
   const run = (conclusion: string) => ({ name: "ci", status: conclusion === "pending" ? "in_progress" : "completed", conclusion: conclusion === "pending" ? null : conclusion });
   for (const [runs, merged] of [[[run("success")], true], [[], false], [[run("pending")], false], [[run("failure")], false]] as const) {
     const p = prS({ user: { login: "dependabot[bot]" } }), gh = fakeGh(p, { getCheckRuns: async () => runs }), a = mk(gh, tg(), { requireReview: true });
@@ -156,6 +164,7 @@ test("dependabot PR merges without review only when Actions checks passed", asyn
     await a.processPr(p, emptyResults());
     expect(gh.calls.some((c: any) => c[0] === "merge")).toBe(merged);
   }
+  delete process.env.PR_MERGE_EXTRA_AUTHORS;
 });
 test("tryMerge itself refuses without an APPROVE pinned to the current SHA (stale, forged, REQUEST_CHANGES, none)", async () => {
   const cases: [string, any[]][] = [

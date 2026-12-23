@@ -48,6 +48,8 @@ export class PRAssistantAgent extends BaseAgent {
     return this.reviewers.some((r) => norm(r) === norm(login));
   };
   mergeableWaitMs = 250;
+  /** The App's live login (`GET /app`), one of the authors whose PRs may be merged. */
+  liveBotLogin: string | null = null;
   tgActions: PrTelegramActions;
 
   constructor(o: AgentOpts) {
@@ -119,6 +121,7 @@ export class PRAssistantAgent extends BaseAgent {
   async resolveBotLogin(): Promise<void> {
     try {
       const live = await botLogin();
+      if (live) this.liveBotLogin = live;
       if (live && !this.reviewerList.map((r) => r.toLowerCase()).includes(live.toLowerCase())) { this.reviewerList.unshift(live); this.log(`Bot login resolved: ${live}`); }
     } catch (e) { this.log(`Could not resolve the App login (${e}); using configured reviewers`, "WARNING"); }
   }
