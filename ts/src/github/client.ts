@@ -48,7 +48,11 @@ export class GithubClient {
   }
 
   // --- reads ----------------------------------------------------------------
-  searchPrs(query: string): Promise<any[]> { return this.paginate(`/search/issues?q=${encodeURIComponent(query)}`, { key: "items" }); }
+  /** Issue search. Without `sort`, GitHub orders by best match; `limit` stops paging once enough items arrived. */
+  searchPrs(query: string, o: { sort?: "updated" | "created"; order?: "asc" | "desc"; limit?: number } = {}): Promise<any[]> {
+    const sort = o.sort ? `&sort=${o.sort}&order=${o.order ?? "desc"}` : "";
+    return this.paginate(`/search/issues?q=${encodeURIComponent(query)}${sort}`, { key: "items", limit: o.limit });
+  }
   getRepo(name: string) { return this.get(`/repos/${name}`); }
   getPull(repo: string, n: number): Promise<PR> { return this.get(`/repos/${repo}/pulls/${n}`); }
   /** Resolve a search-result issue to its PR. */

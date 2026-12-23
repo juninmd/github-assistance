@@ -24,3 +24,32 @@ test("the board joins one GitHub search with the queue and respects the limit", 
   expect(board[1]!.job?.status).toBe("pending");
   expect(board[1]!.group).toBe("running");
 });
+
+test("the board asks GitHub for the most recently updated PRs and stops at the board size", async () => {
+  const dir = tmp();
+  const s = await testSettings({ WEBHOOK_DATABASE_PATH: join(dir, "w.db") });
+  newStore(dir, "w.db");
+  let opts: any;
+  const gh: any = { searchPrs: async (_q: string, o: any) => { opts = o; return [item(1)]; } };
+  await openPrBoard(s, 50, gh);
+  expect(opts).toEqual({ sort: "updated", order: "desc", limit: 50 });
+});
+
+test("searchPrs sends sort and order and does not page past the limit", async () => {
+  const realFetch = globalThis.fetch;
+  const urls: string[] = [];
+  globalThis.fetch = (async (u: any) => {
+    urls.push(String(u));
+    const next = urls.length < 3 ? `<https://api.github.com/search/issues?q=x&page=${urls.length + 1}>; rel="next"` : "";
+    return new Response(JSON.stringify({ items: Array.from({ length: 100 }, (_, i) => ({ number: i })) }), { status: 200, headers: { "content-type": "application/json", link: next } });
+  }) as any;
+  try {
+    const { GithubClient } = await import("../src/github/client.ts");
+    const items = await new GithubClient("tok", null).searchPrs("is:pr is:open", { sort: "updated", order: "desc", limit: 50 });
+    expect(items.length).toBe(50);
+    expect(urls.length).toBe(1);
+    const u = new URL(urls[0]!);
+    expect(u.searchParams.get("sort")).toBe("updated");
+    expect(u.searchParams.get("order")).toBe("desc");
+  } finally { globalThis.fetch = realFetch; }
+});
