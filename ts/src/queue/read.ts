@@ -24,7 +24,7 @@ export function getJob(path: string, id: string): Job | null {
 export function listJobs(path: string, f: Filters & { limit?: number; offset?: number } = {}): Job[] {
   const [w, p] = where(f);
   const rows = connection(path)
-    .query(`SELECT * FROM jobs${w} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+    .query(`SELECT * FROM jobs${w} ORDER BY updated_at DESC, rowid DESC LIMIT ? OFFSET ?`)
     .all(...p, f.limit ?? 100, f.offset ?? 0);
   return rows.map(rowToJob);
 }

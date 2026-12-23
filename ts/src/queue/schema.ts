@@ -28,11 +28,10 @@ CREATE TABLE IF NOT EXISTS jobs (
 )`;
 export const INDEXES = [
   "CREATE INDEX IF NOT EXISTS idx_jobs_claim ON jobs(status, priority DESC, next_run_at)",
-  "CREATE INDEX IF NOT EXISTS idx_jobs_created ON jobs(created_at DESC)",
-  "CREATE INDEX IF NOT EXISTS idx_jobs_status_created ON jobs(status, created_at DESC)",
   "CREATE INDEX IF NOT EXISTS idx_jobs_updated ON jobs(updated_at)",
+  "CREATE INDEX IF NOT EXISTS idx_jobs_status_updated ON jobs(status, updated_at)",
 ];
-export const DROPPED_INDEXES = ["idx_jobs_status", "idx_jobs_kind_key"];
+export const DROPPED_INDEXES = ["idx_jobs_status", "idx_jobs_kind_key", "idx_jobs_created", "idx_jobs_status_created"];
 
 export type Job = {
   id: string; kind: string; key: string; payload: Record<string, any>;
