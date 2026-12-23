@@ -159,7 +159,7 @@ A model's claim never blocks or approves a PR on its own word. Each review runs:
 
 Order per PR: skips (age, hold label from `merge-block.ts`: `do-not-merge`,
 `wip`, `auto-merge-skip`, any case or separator; re-checked right before the
-merge and not overridden by `/merge`; untrusted author by **exact** login,
+merge and not overridden by `/merge`; author not allowed to merge, by **exact** login: only `GITHUB_OWNER` and the bot App, plus `PR_MERGE_EXTRA_AUTHORS` (empty by default),
 owner `/hold`) → conflicts → red pipeline (fixed, not reviewed) → owner `/merge`
 → model review → pipeline pending → merge step.
 

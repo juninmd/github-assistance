@@ -6,6 +6,7 @@ import { checkPipelineStatus } from "./pipeline.ts";
 import { hasLabel } from "../core/pr-options.ts";
 import { reconcileLabels } from "../core/label-reconcile.ts";
 import { buildOriginMetadata } from "../core/utils.ts";
+import { COMMIT_MESSAGE_MARKER, attemptsInBudget, commitLintProblems, commitMessageComment, onlyCommitMessageChecks } from "./stuck-guards.ts";
 import { MANUAL_PIPELINE_LABEL, buildMarker, fixPipelineAutonomously, maxAttempts, pipelineFixEnabled, previousAttemptFailures, readAttemptState } from "./pipeline-fixer.ts";
 
 type Log = (m: string, level?: string) => void;
@@ -43,6 +44,21 @@ async function tryUpdateStaleBranch(pr: PR, gh: GithubClient, log: Log): Promise
   await commentBranchUpdate(pr, gh, log, behind, baseRef);
   return true;
 }
+const checkNames = (list: unknown) => (Array.isArray(list) ? list : []).map((c: any) => String(c?.context ?? c?.name ?? c ?? "")).filter(Boolean);
+/** Commit-message lint is not a code failure: say so once and park the PR without spending model attempts. */
+async function noteCommitMessage(pr: PR, gh: GithubClient, log: Log, comments: any[], checks: string[]) {
+  if (!comments.some((c) => String(c?.body ?? "").includes(COMMIT_MESSAGE_MARKER))) {
+    let problems: string[] = [];
+    try { problems = commitLintProblems((await getPipelineErrorLogs(gh, pr)).logs); } catch { /* the comment still helps */ }
+    try { await gh.commentOnPr(pr, commitMessageComment(checks, problems)); } catch (e) { log(`Failed to comment commit-message failure on PR #${pr.number}: ${e}`, "WARNING"); }
+  }
+  await markManual(pr, gh, log, `only commit-message checks failing: ${checks.join(", ")}`);
+}
+/** A fresh budget (a person pushed after the last attempt) also lifts the manual label the old budget left. */
+async function clearManual(pr: PR, gh: GithubClient, log: Log) {
+  if (!hasLabel(pr, MANUAL_PIPELINE_LABEL)) return;
+  try { await reconcileLabels(gh, pr, [], [MANUAL_PIPELINE_LABEL], {}, log); } catch (e) { log(`Could not clear ${MANUAL_PIPELINE_LABEL} on PR #${pr.number}: ${e}`, "WARNING"); }
+}
 /** One bounded autonomous pipeline fix; true when a fix was pushed. */
 export async function attemptPipelineFix(pr: PR, gh: GithubClient, log: Log, knownStatus?: Record<string, any>, knownComments?: any[]): Promise<boolean> {
   if (!pipelineFixEnabled()) return false;
@@ -51,7 +67,11 @@ export async function attemptPipelineFix(pr: PR, gh: GithubClient, log: Log, kno
     if (!["failure", "error"].includes(status.state)) return false;
     if (await tryUpdateStaleBranch(pr, gh, log)) return true;
     const comments = knownComments ?? await gh.getIssueComments(pr.base.repo.full_name, pr.number);
-    const [last] = readAttemptState(comments);
+    const failing = [...checkNames(status.failed_checks), ...checkNames(status.cancelled_checks)];
+    if (onlyCommitMessageChecks(failing)) { await noteCommitMessage(pr, gh, log, comments, failing); return false; }
+    const [counted, lastSha] = readAttemptState(comments);
+    const last = await attemptsInBudget(gh, pr, counted, lastSha);
+    if (last < counted) { log(`PR #${pr.number}: new commit after attempt ${counted} — fresh fix budget`); await clearManual(pr, gh, log); }
     const mx = maxAttempts();
     if (last >= mx) { await markManual(pr, gh, log, `still failing after ${last} attempts`); return false; }
     const data = await getPipelineErrorLogs(gh, pr);

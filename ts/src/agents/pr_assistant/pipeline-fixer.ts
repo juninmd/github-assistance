@@ -8,6 +8,7 @@ import { join } from "node:path";
 import type { PR } from "../../github/client.ts";
 import { run } from "../../utils/proc.ts";
 import { scanClone } from "../../utils/secret-scan.ts";
+import { findingsInChanged } from "./stuck-guards.ts";
 import { authConfigArgs, disableHooks, gitGuardEnv, githubCloneUrl, scrubEnv } from "../../utils/secure-git.ts";
 import { semanticMessage } from "../core/commit-message.ts";
 import { gateEnv, runProjectChecks } from "./build-check.ts";
@@ -183,7 +184,8 @@ export async function fixPipelineAutonomously(gh: GithubClient, pr: PR, errorLog
     const [stagedOk, stagedReason] = await validateChanges(dir, staged, pr);
     if (!stagedOk) return [false, `Auto-fix not pushed: ${stagedReason}`, ""];
     if (staged.length) await runGit(["git", "add", "--", ...staged], dir);
-    const findings = await scanClone(dir);
+    // Only what this fix commits can leak: files already on the remote (fixtures, big assets) must not veto it.
+    const findings = findingsInChanged(await scanClone(dir), staged);
     if (findings.length) return [false, `Fix not pushed: secret found in ${findings.slice(0, 8).map((h) => `${h.file}:${h.line} -> ${h.rule_id}`).join("; ")}`, ""];
     await runGit(["git", "commit", "-m", semanticMessage("fix", "ci", "corrige falha de pipeline do PR", `Tentativa ${attempt}/${maxAttemptsValue} via ${used}.`)], dir);
     await runGit(["git", ...authConfigArgs(), "push", "origin", head], dir);

@@ -14,6 +14,7 @@ import { hasLabel } from "../core/pr-options.ts";
 import { reconcileLabels } from "../core/label-reconcile.ts";
 import { pipelineFixEnabled } from "./pipeline-fixer.ts";
 import type { OwnerCommands } from "./owner-commands.ts";
+import { canMergeAuthor, mergeAuthors } from "./merge-authors.ts";
 import type { PRAssistantAgent, Results } from "./agent.ts";
 
 export const ALLOWED_AUTHORS = ["juninmd", "Copilot", "gemini-code-assist", "gemini-code-assist[bot]", "imgbot[bot]", "renovate[bot]", "dependabot[bot]"];
@@ -46,7 +47,11 @@ export function skipLabeled(a: PRAssistantAgent, pr: PR, r: Results, repo: strin
   if (!label) return false;
   a.recordSkip(r, pr.number, pr.title, repo, `merge_block_label: ${label}`); return true;
 }
-export function skipUntrusted(a: PRAssistantAgent, pr: PR, r: Results, repo: string) { if (a.isTrusted(pr.user?.login ?? "unknown")) return false; a.recordSkip(r, pr.number, pr.title, repo, "untrusted_author"); return true; }
+/** Owner rule: only PRs opened by the owner or by the bot's own App are processed for merge (see merge-authors.ts). */
+export function skipUntrusted(a: PRAssistantAgent, pr: PR, r: Results, repo: string) {
+  if (canMergeAuthor(pr.user?.login, mergeAuthors(a.targetOwner, a.liveBotLogin ?? null))) return false;
+  a.recordSkip(r, pr.number, pr.title, repo, "untrusted_author"); return true;
+}
 export async function tagNoCi(a: PRAssistantAgent, pr: PR) {
   if (hasLabel(pr, NO_CI_LABEL)) return;
   await reconcileLabels(a.githubClient, pr, [NO_CI_LABEL], [NO_CI_LABEL], { [NO_CI_LABEL]: NO_CI_LABEL_COLOR }, a.log);
