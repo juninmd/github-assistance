@@ -29,3 +29,11 @@ test("listContents keeps slashes between segments while encoding each one", asyn
   await new GithubClient("tok", null).listContents("o/r", "src/a b#c");
   expect(new URL(urls[0]).pathname).toBe("/repos/o/r/contents/src/a%20b%23c");
 });
+
+test("updateFile encodes special characters so the write hits the same file that was read", async () => {
+  const seen: { url: string; method: string }[] = [];
+  globalThis.fetch = (async (u: any, init: any) => { seen.push({ url: String(u), method: init?.method ?? "GET" }); return new Response("{}", { status: 200, headers: { "content-type": "application/json" } }); }) as any;
+  await new GithubClient("tok", null).updateFile("o/r", "docs/a#b c.md", "msg", "body", "sha1", "main");
+  expect(seen[0].method).toBe("PUT");
+  expect(new URL(seen[0].url).pathname).toBe("/repos/o/r/contents/docs/a%23b%20c.md");
+});

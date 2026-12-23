@@ -82,7 +82,7 @@ export class GithubClient {
     } catch (e) { if (e instanceof GithubError && e.status === 404) return null; throw e; }
   }
   async updateFile(repo: string, path: string, message: string, content: string, sha: string, branch: string) {
-    return this.put(`/repos/${repo}/contents/${path}`, { message, content: Buffer.from(content, "utf8").toString("base64"), sha, branch });
+    return this.put(`/repos/${repo}/contents/${encodePath(path)}`, { message, content: Buffer.from(content, "utf8").toString("base64"), sha, branch });
   }
 
   // --- writes (same semantics as the Python client) -------------------------
