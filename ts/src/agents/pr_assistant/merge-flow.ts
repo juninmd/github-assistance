@@ -10,6 +10,7 @@ import { mergeBlockLabel } from "./merge-block.ts";
 import { recordMergeDecisions } from "./merge-decisions.ts";
 import { isPaused } from "../../insight/pause.ts";
 import { memo } from "./run-cache.ts";
+import { REQUIRED_CHECK_MARKER, requiredCheckHint } from "./stuck-guards.ts";
 
 export type MergeOpts = { status?: Record<string, any>; commentsFresh?: boolean };
 export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, comments: any[], reviewExempt = false, waived = false, opts: MergeOpts = {}): Promise<void> {
@@ -74,8 +75,17 @@ export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, co
     await a.telegram.sendPrNotification(pr);
   } else {
     if (!a.simulationMode) await notify.notifyMergeFailed(gh, a.telegram, pr, msg, comments);
+    if (!a.simulationMode) await noteRequiredCheck(a, pr, msg, status, comments);
     results.skipped.push({ pr: pr.number, title: pr.title, reason: "merge_failed", error: msg, repository: repo });
   }
+}
+/** A 405 for a required check this commit never reports is a branch-rule mismatch, not a red PR: explain it once. */
+async function noteRequiredCheck(a: PRAssistantAgent, pr: PR, msg: string, status: Record<string, any>, comments: any[]) {
+  if (comments.some((c) => String(c?.body ?? "").includes(REQUIRED_CHECK_MARKER))) return;
+  const present = [...(status.success_checks ?? []), ...(status.advisory_checks ?? [])].map((c: any) => String(c?.context ?? c?.name ?? c ?? ""));
+  const hint = requiredCheckHint(msg, present);
+  if (!hint) return;
+  try { await a.githubClient.commentOnPr(pr, hint); } catch (e) { a.log(`Could not post required-check hint on PR #${pr.number}: ${e}`, "WARNING"); }
 }
 export async function reviewApproved(a: PRAssistantAgent, pr: PR, comments?: any[]): Promise<boolean> {
   try {
