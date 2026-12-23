@@ -4,6 +4,7 @@ import { getLogger } from "../utils/logger.ts";
 
 const log = getLogger("telegram");
 const MD_ESCAPE = /[\\_*[\]()~`>#+\-=|{}.!]/g;
+const tagName = (tag: string) => (/^<\/?([a-z][a-z-]*)/i.exec(tag)?.[1] ?? "").toLowerCase();
 /** Inline buttons only make sense on a message delivered right away, never inside a digest. */
 const partsReplyMarkup = (markup: object | undefined, text: string) => (markup && !/Resumo do período/.test(text) ? markup : undefined);
 
@@ -39,7 +40,7 @@ export class TelegramNotifier {
   }
 
   private async postAll(text: string, parseMode: string, replyMarkup?: object): Promise<boolean> {
-    const parts = this.split(text);
+    const parts = this.split(text, parseMode === "HTML");
     let ok = true;
     for (let i = 0; i < parts.length; i++) ok = (await this.post(parts[i], parseMode, i === parts.length - 1 ? replyMarkup : undefined)) && ok;
     return ok;
@@ -85,18 +86,40 @@ export class TelegramNotifier {
     return cut > 0 ? cut : Math.max(1, cut);
   }
 
-  split(text: string): string[] {
+  /** Opening tags still open at the end of `s`, outermost first (full text, so an <a href> reopens the same link). */
+  static openTags(s: string): string[] {
+    const stack: string[] = [];
+    for (const m of s.matchAll(/<(\/?)([a-z][a-z-]*)\b[^>]*>/gi)) {
+      const name = m[2].toLowerCase();
+      if (!m[1]) { stack.push(m[0]); continue; }
+      const i = stack.map(tagName).lastIndexOf(name);
+      if (i !== -1) stack.splice(i);
+    }
+    return stack;
+  }
+
+  /**
+   * Cuts at line breaks under the limit. With HTML, a part never ends inside <pre>, <b>, <a>…:
+   * open tags are closed at the end of the part and reopened at the start of the next one,
+   * otherwise Telegram refuses the part ("can't parse entities") and it goes out as raw text.
+   */
+  split(text: string, html = true): string[] {
     const max = TelegramNotifier.MAX_LENGTH;
     if (text.length <= max) return [text];
+    const room = html ? max - 100 : max - 50;
     const parts: string[] = [];
     let rest = text;
     while (rest) {
-      if (rest.length <= max - 50) { parts.push(rest); break; }
-      let cut = rest.lastIndexOf("\n", max - 50);
-      if (cut === -1) cut = max - 50;
+      if (rest.length <= room) { parts.push(rest); break; }
+      let cut = rest.lastIndexOf("\n", room);
+      if (cut <= 0) cut = room;
       cut = TelegramNotifier.safeCut(rest, cut);
-      parts.push(rest.slice(0, cut).trimEnd());
+      let head = rest.slice(0, cut).trimEnd();
+      const open = html ? TelegramNotifier.openTags(head) : [];
+      head += open.map((t) => `</${tagName(t)}>`).reverse().join("");
+      parts.push(head);
       rest = rest.slice(cut).trimStart();
+      if (rest && open.length) rest = open.join("") + rest;
     }
     return parts.length > 1 ? parts.map((p, i) => `${p}\n\n<i>(parte ${i + 1}/${parts.length})</i>`) : parts;
   }
