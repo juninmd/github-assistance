@@ -2,11 +2,12 @@
 import { createHash } from "node:crypto";
 import { Database } from "bun:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
+import { tokenEnv } from "../utils/token-env.ts";
 
 export const CHARS_PER_TOKEN = 4;
 export class TokenBudgetExceeded extends Error {}
 
-export const tokenBudget = (): number => Math.max(0, parseInt(process.env.AI_TOKEN_BUDGET ?? "0", 10) || 0);
+export const tokenBudget = (): number => tokenEnv("AI_TOKEN_BUDGET");
 export const estimateTokens = (t: string) => (t ? Math.ceil(t.length / CHARS_PER_TOKEN) : 0);
 export const cacheEnabled = () => !["0", "false", "off", "no"].includes((process.env.AI_CACHE ?? "1").toLowerCase());
 

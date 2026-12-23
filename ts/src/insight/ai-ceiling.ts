@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { tokensSince } from "./cost.ts";
 import { pauseStore, type PauseStore } from "./pause.ts";
 import { openSideDb, sideDbPath } from "../utils/side-db.ts";
+import { tokenEnv } from "../utils/token-env.ts";
 
 const DAY_MS = 86_400_000;
 const BRT_MS = 3 * 3_600_000; // America/Sao_Paulo has had no DST since 2019
@@ -11,7 +12,7 @@ export const EXTEND_PCT = 50;
 export const MAX_EXTRA_PCT = 200;
 const SCHEMA = "CREATE TABLE IF NOT EXISTS ai_ceiling (day INTEGER PRIMARY KEY, warned_cap INTEGER NOT NULL DEFAULT 0, paused_cap INTEGER NOT NULL DEFAULT 0, extra_pct INTEGER NOT NULL DEFAULT 0)";
 
-export const ceilingTokens = (): number => Math.max(0, parseInt(process.env.AI_DAILY_TOKEN_CEILING ?? "0", 10) || 0);
+export const ceilingTokens = (): number => tokenEnv("AI_DAILY_TOKEN_CEILING");
 const dayIndex = (nowMs: number) => Math.floor((nowMs - BRT_MS) / DAY_MS);
 export const dayStartSeconds = (nowMs: number) => (dayIndex(nowMs) * DAY_MS + BRT_MS) / 1000;
 const hoursToMidnight = (nowMs: number) => ((dayIndex(nowMs) + 1) * DAY_MS + BRT_MS - nowMs) / 3_600_000;
