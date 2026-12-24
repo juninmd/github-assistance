@@ -50,6 +50,7 @@ export type Settings = {
   githubWebhookSecret: string | null; adminApiToken: string | null; dashboardEnabled: boolean; dashboardAuthUser: string | null;
   webhookDatabasePath: string; automationMode: string; webhookPurgeEnabled: boolean;
   webhookRetentionDays: number; webhookPurgeIntervalSeconds: number;
+  queuePurgeEnabled: boolean; queueRetentionDays: number;
   workerEnabled: boolean; queuePollIntervalSeconds: number; queueLeaseSeconds: number;
   queueMaxAttempts: number; queueBackoffSeconds: number; maxConcurrentWorkers: number; simulationMode: boolean;
   autonomyPolicyPath: string; prioritiesPath: string;
@@ -102,6 +103,7 @@ export async function settingsFromEnv(env: Env = process.env): Promise<Settings>
     automationMode: parseAutomationMode(env.AUTOMATION_MODE),
     webhookPurgeEnabled: parseBool(env.WEBHOOK_PURGE_ENABLED, true),
     webhookRetentionDays: pi("WEBHOOK_RETENTION_DAYS", 3), webhookPurgeIntervalSeconds: pi("WEBHOOK_PURGE_INTERVAL_SECONDS", 21600),
+    queuePurgeEnabled: parseBool(env.QUEUE_PURGE_ENABLED, true), queueRetentionDays: pi("QUEUE_RETENTION_DAYS", 30),
     workerEnabled: parseBool(env.WORKER_ENABLED, true), queuePollIntervalSeconds: pi("QUEUE_POLL_INTERVAL_SECONDS", 15),
     queueLeaseSeconds: pi("QUEUE_LEASE_SECONDS", 300), queueMaxAttempts: pi("QUEUE_MAX_ATTEMPTS", 3),
     queueBackoffSeconds: pi("QUEUE_BACKOFF_SECONDS", 60), maxConcurrentWorkers: pi("MAX_CONCURRENT_WORKERS", 1),

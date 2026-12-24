@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { parsePositiveInt, settingsFromEnv } from "../config/settings.ts";
 import { formatTriage } from "../insight/triage-format.ts";
 import { triageStore } from "../insight/triage.ts";
+import { purgeJobs } from "../queue/retention.ts";
 import { JobStore } from "../queue/store.ts";
 import { QueueWorker, makeObserverHandler } from "../queue/worker.ts";
 import { makePrHandler } from "../webhooks/dispatcher.ts";
@@ -15,6 +16,7 @@ const { values, positionals } = parseArgs({
     once: { type: "boolean" }, observe: { type: "boolean" }, pr: { type: "string" },
     status: { type: "string" }, limit: { type: "string", default: "100" }, json: { type: "boolean" },
     hours: { type: "string" },
+    days: { type: "string" }, "dry-run": { type: "boolean" },
   },
 });
 let limit = 100;
@@ -63,7 +65,20 @@ switch (positionals[0]) {
     console.log(formatTriage(report));
     break;
   }
+  case "prune": {
+    let days = settings.queueRetentionDays;
+    if (values.days !== undefined) {
+      try { days = parsePositiveInt(values.days, settings.queueRetentionDays, "--days"); }
+      catch (e: any) { console.error(`Invalid --days: ${e?.message ?? "must be a positive integer"}`); process.exit(2); }
+    }
+    const r = purgeJobs(settings.webhookDatabasePath, days, { dryRun: !!values["dry-run"] });
+    if (values.json) { console.log(JSON.stringify(r, null, 2)); break; }
+    const detail = Object.entries(r.by_status).sort().map(([k, v]) => `${k}=${v}`).join(", ") || "none";
+    if (r.dry_run) console.log(`dry-run: ${r.candidates} terminal jobs older than ${days}d would be deleted (${detail})`);
+    else console.log(`pruned ${r.deleted} of ${r.candidates} terminal jobs older than ${days}d (${detail})${r.vacuumed ? " [VACUUM]" : ""}; db=${r.size_bytes}B`);
+    break;
+  }
   default:
-    console.error("usage: queue <worker|reprocess|list|stats|triage>");
+    console.error("usage: queue <worker|reprocess|list|stats|triage|prune>");
     process.exit(2);
 }

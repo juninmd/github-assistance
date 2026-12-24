@@ -10,6 +10,7 @@ import { getLogger } from "../utils/logger.ts";
 import { GitHubAppAuth, validSignature } from "./auth.ts";
 import { extractPrRefs, makePrHandler } from "./dispatcher.ts";
 import { startRetention } from "./retention.ts";
+import { startQueueRetention } from "../queue/retention.ts";
 import { DeliveryStore } from "./store.ts";
 import { AuthThrottle } from "./throttle.ts";
 import { createAdminHandler } from "./admin.ts";
@@ -63,6 +64,7 @@ export function createApp(config: Settings): App {
   let workerAlive = false;
   let tapTimer: ReturnType<typeof setInterval> | null = null;
   let stopPurge: (() => void) | null = null;
+  let stopQueuePurge: (() => void) | null = null;
 
   // Memoizado por 30s (#189): /health/ready é sondado com frequência e não
   // deve reler a chave RSA nem reassinar um JWT a cada probe.
@@ -153,9 +155,10 @@ export function createApp(config: Settings): App {
         log.info("Durable queue worker started", { db: config.webhookDatabasePath });
       }
       if (config.webhookPurgeEnabled) stopPurge = startRetention(config.webhookDatabasePath, config.webhookRetentionDays, config.webhookPurgeIntervalSeconds);
+      if (config.queuePurgeEnabled) stopQueuePurge = startQueueRetention(config.webhookDatabasePath, config.queueRetentionDays, config.webhookPurgeIntervalSeconds);
     },
     stop() {
-      worker?.stop(); stopPurge?.(); if (tapTimer) clearInterval(tapTimer);
+      worker?.stop(); stopPurge?.(); stopQueuePurge?.(); if (tapTimer) clearInterval(tapTimer);
       // Deliver digest items queued by short-lived CronJobs before exiting.
       const tg = new TelegramNotifier(config.telegramBotToken, config.telegramChatId);
       void tg.flushDigest().catch(() => undefined);

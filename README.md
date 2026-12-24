@@ -204,6 +204,11 @@ an action for each:
 bun ts/src/cli/queue.ts triage [--hours 168] [--json]
 ```
 
+Finished or blocked jobs are purged after `QUEUE_RETENTION_DAYS` (30 by default,
+`QUEUE_PURGE_ENABLED=false` turns the periodic purge off); pending and running
+jobs are never touched. Run it on demand with
+`bun ts/src/cli/queue.ts prune [--days N] [--dry-run] [--json]`.
+
 ## Durable automation core
 
 GitHub webhooks hit a `Bun.serve` HTTP server, are persisted **atomically** in
