@@ -89,12 +89,22 @@ audit of merge/waiver/billing decisions, a per-agent LLM cost view (needs
 `AI_USAGE_LOG`) and the agent fleet. It is plain HTML, CSS and ES modules — no
 build step, no CDN, strict CSP — and reads `/api/*` with `ADMIN_API_TOKEN`.
 
-![Control-room dashboard](docs/assets/dashboard/overview-light.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/dashboard/overview-dark.png">
+  <img alt="Overview tab with queue totals, jobs per hour, merge decisions and the busiest repositories" src="docs/assets/dashboard/overview-light.png">
+</picture>
+
+| Queue, with the detail drawer | Agent fleet | Phone |
+|---|---|---|
+| <img alt="Job table with one PR open in the drawer: state, attempts, lease and payload" src="docs/assets/dashboard/job-drawer.png" width="420"> | <img alt="Fleet tab: each agent, whether it can run and what is missing" src="docs/assets/dashboard/fleet-dark.png" width="420"> | <img alt="Overview tab at 390 px" src="docs/assets/dashboard/mobile-overview.png" width="180"> |
+
+The screenshots show the real dashboard with the demo data below.
 
 ```bash
 # Try it locally against deterministic demo data
 bun ts/scripts/seed-demo-queue.ts --db /tmp/demo/webhooks.db
 
+# WORKER_ENABLED=false keeps the server from acting on the fictitious PRs
 ADMIN_API_TOKEN=demo WEBHOOK_DATABASE_PATH=/tmp/demo/webhooks.db \
   WORKER_ENABLED=false GITHUB_TOKEN=x bun ts/src/webhooks/server.ts
 # http://localhost:8080/dashboard/ (token: demo)
