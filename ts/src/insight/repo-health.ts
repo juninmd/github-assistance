@@ -15,15 +15,23 @@ export type RepoHealth = {
   ci: CiState; stale_prs: number; open_prs: number; blocked_jobs: number; problems: string[];
 };
 
+export type ProblemCode = "agents_md" | "readme" | "ci" | "blocked_jobs" | "stale_prs";
+export type ProblemItem = { code: ProblemCode; label: string };
+
+/** Structured problems, in the order the owner should fix them; empty means healthy. */
+export function problemItems(h: Omit<RepoHealth, "problems">): ProblemItem[] {
+  const p: ProblemItem[] = [];
+  if (h.agents_md === false) p.push({ code: "agents_md", label: "AGENTS.md ausente: o bot não aprova nem mescla PRs aqui" });
+  if (h.readme_score !== null && h.readme_score < DEFAULT_MIN_SCORE) p.push({ code: "readme", label: `README com nota ${h.readme_score}/100 (mínimo ${DEFAULT_MIN_SCORE})` });
+  if (h.ci === "failing") p.push({ code: "ci", label: "CI com falha nas últimas 24 h" });
+  if (h.blocked_jobs) p.push({ code: "blocked_jobs", label: `${h.blocked_jobs} PR(s) bloqueados na fila` });
+  if (h.stale_prs) p.push({ code: "stale_prs", label: `${h.stale_prs} PR(s) sem atualização há mais de 24 h` });
+  return p;
+}
+
 /** Plain-language reasons, in the order the owner should fix them; empty means healthy. */
 export function problemsOf(h: Omit<RepoHealth, "problems">): string[] {
-  const p: string[] = [];
-  if (h.agents_md === false) p.push("AGENTS.md ausente: o bot não aprova nem mescla PRs aqui");
-  if (h.readme_score !== null && h.readme_score < DEFAULT_MIN_SCORE) p.push(`README com nota ${h.readme_score}/100 (mínimo ${DEFAULT_MIN_SCORE})`);
-  if (h.ci === "failing") p.push("CI com falha nas últimas 24 h");
-  if (h.blocked_jobs) p.push(`${h.blocked_jobs} PR(s) bloqueados na fila`);
-  if (h.stale_prs) p.push(`${h.stale_prs} PR(s) sem atualização há mais de 24 h`);
-  return p;
+  return problemItems(h).map((p) => p.label);
 }
 
 export function ciState(runs: { conclusion?: string | null; created_at: string }[], now = Date.now()): CiState {

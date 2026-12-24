@@ -115,7 +115,7 @@ in `RunResult`/queue decisions but do not fail the run.
 - `queue-worker` CLI: `worker [--once|--observe]`, `reprocess --pr`,
   `list [--status]`, `stats`.
 - `pr-insight` CLI: `decisions [--kind merged|waived|billing_blocked] [--hours N] [--limit N]`,
-  `explain --pr owner/repo#N`, `history --pr`, `cost`, `weekly [--send]`.
+  `health [--input snapshot.json] [--strict]`, `explain --pr owner/repo#N`, `history --pr`, `cost`, `weekly [--send]`.
 
 ## 7. Simulation mode
 
