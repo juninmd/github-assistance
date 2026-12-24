@@ -7,7 +7,8 @@ import { GithubClient } from "../github/client.ts";
 import { listJobs } from "../queue/read.ts";
 import { JobStore } from "../queue/store.ts";
 
-export const MAX_REPOS = 40;
+/** Safety cap on GitHub quota, far above today's portfolio; past it the least recently pushed repos are left out. */
+export const MAX_REPOS = 200;
 const CACHE_MS = 5 * 60_000, STALE_MS = 24 * 3_600_000;
 export type CiState = "ok" | "failing" | "none" | "unknown";
 export type RepoHealth = {
@@ -42,16 +43,40 @@ export function ciState(runs: { conclusion?: string | null; created_at: string }
 /** `undefined` = the call failed (unknown); `null`/`false` are real answers (no README, no AGENTS.md). */
 const attempt = async <T>(fn: () => Promise<T>): Promise<T | undefined> => { try { return await fn(); } catch { return undefined; } };
 let cache: { key: string; at: number; value: RepoHealth[] } | null = null;
-export const clearRepoHealthCache = () => { cache = null; };
+let inflight: { key: string; value: Promise<RepoHealth[]> } | null = null;
+type Score = ReturnType<typeof scoreReadme>;
+type Files = { pushedAt: string; agents: boolean; score: Score };
+/** AGENTS.md and README only change with a push, so an unchanged `pushed_at` reuses them instead of spending two calls per repo. */
+const files = new Map<string, Files>();
+export const clearRepoHealthCache = () => { cache = null; inflight = null; files.clear(); };
 
 export async function repoHealth(s: Settings, gh?: GithubClient, now = Date.now()): Promise<RepoHealth[]> {
   const key = s.githubOwner.toLowerCase();
   if (cache && cache.key === key && now - cache.at < CACHE_MS) return cache.value;
-  const client = gh ?? new GithubClient(s.githubToken), owner = key;
-  const mine = (await client.getUserRepos({ limit: null })).filter((r) => r.owner?.login?.toLowerCase() === owner && !r.archived && !r.fork);
-  const names = new Set<string>(mine.map((r) => r.full_name));
-  for (const r of new RepositoryAllowlist(s.repositoryAllowlistPath, true).listRepositories()) if (r.toLowerCase().startsWith(`${owner}/`)) names.add(r);
-  const repos = [...names].sort((a, b) => a.localeCompare(b)).slice(0, MAX_REPOS);
+  // Two dashboard tabs on a cold cache share one sweep of the portfolio.
+  if (inflight?.key === key) return inflight.value;
+  const run = { key, value: collect(s, gh ?? new GithubClient(s.githubToken), key, now) };
+  inflight = run;
+  try { return await run.value; } finally { if (inflight === run) inflight = null; }
+}
+
+async function filesOf(client: GithubClient, repo: string, pushedAt: string): Promise<{ agents?: boolean; score?: Score }> {
+  const hit = files.get(repo);
+  if (pushedAt && hit?.pushedAt === pushedAt) return hit;
+  const [agents, readme] = await Promise.all([attempt(() => client.pathExists(repo, "AGENTS.md")), attempt(() => client.getReadme(repo))]);
+  const score = readme === undefined ? undefined : scoreReadme(readme?.content);
+  if (pushedAt && agents !== undefined && score) files.set(repo, { pushedAt, agents, score });
+  return { agents, score };
+}
+
+async function collect(s: Settings, client: GithubClient, owner: string, now: number): Promise<RepoHealth[]> {
+  const listed = await client.getUserRepos({ limit: null });
+  // Keyed in lower case: the allowlist file is normalized, GitHub keeps the original casing.
+  const names = new Map<string, { name: string; pushedAt: string }>();
+  for (const r of listed) if (r.owner?.login?.toLowerCase() === owner && !r.archived && !r.fork) names.set(r.full_name.toLowerCase(), { name: r.full_name, pushedAt: String(r.pushed_at ?? "") });
+  const archived = new Set(listed.filter((r) => r.archived).map((r) => r.full_name.toLowerCase()));
+  for (const r of new RepositoryAllowlist(s.repositoryAllowlistPath, true).listRepositories()) if (r.startsWith(`${owner}/`) && !names.has(r) && !archived.has(r)) names.set(r, { name: r, pushedAt: "" });
+  const repos = [...names.values()].sort((a, b) => b.pushedAt.localeCompare(a.pushedAt) || a.name.localeCompare(b.name)).slice(0, MAX_REPOS);
 
   const open = (await client.searchPrs(`is:pr is:open archived:false user:${s.githubOwner}`)) as any[];
   const prs = new Map<string, { open: number; stale: number }>();
@@ -65,12 +90,10 @@ export async function repoHealth(s: Settings, gh?: GithubClient, now = Date.now(
   const blocked = new Map<string, number>();
   for (const j of listJobs(s.webhookDatabasePath, { kind: "pr", limit: 1000 })) if ((j.status === "blocked" || j.status === "failed") && j.repo) blocked.set(j.repo.toLowerCase(), (blocked.get(j.repo.toLowerCase()) ?? 0) + 1);
 
-  const value = await mapLimit(repos, 4, async (repo): Promise<RepoHealth> => {
-    const [agents, readme, runs] = await Promise.all([
-      attempt(() => client.pathExists(repo, "AGENTS.md")), attempt(() => client.getReadme(repo)),
-      attempt(() => client.getWorkflowRuns(repo, { status: "completed", limit: 20 })),
+  const value = await mapLimit(repos, 4, async ({ name: repo, pushedAt }): Promise<RepoHealth> => {
+    const [{ agents, score }, runs] = await Promise.all([
+      filesOf(client, repo, pushedAt), attempt(() => client.getWorkflowRuns(repo, { status: "completed", limit: 20 })),
     ]);
-    const score = readme === undefined ? null : scoreReadme(readme?.content);
     const c = prs.get(repo.toLowerCase());
     const base = {
       repo, agents_md: agents ?? null, readme_score: score ? score.score : null, readme_missing: score?.missing ?? [],
@@ -79,6 +102,6 @@ export async function repoHealth(s: Settings, gh?: GithubClient, now = Date.now(
     return { ...base, problems: problemsOf(base) };
   });
   value.sort((a, b) => b.problems.length - a.problems.length || a.repo.localeCompare(b.repo));
-  cache = { key, at: now, value };
+  cache = { key: owner, at: now, value };
   return value;
 }
