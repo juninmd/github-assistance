@@ -2,6 +2,8 @@
 /** `queue` CLI: worker (--once/--observe), reprocess, list, stats. */
 import { parseArgs } from "node:util";
 import { parsePositiveInt, settingsFromEnv } from "../config/settings.ts";
+import { formatTriage } from "../insight/triage-format.ts";
+import { triageStore } from "../insight/triage.ts";
 import { JobStore } from "../queue/store.ts";
 import { QueueWorker, makeObserverHandler } from "../queue/worker.ts";
 import { makePrHandler } from "../webhooks/dispatcher.ts";
@@ -12,11 +14,17 @@ const { values, positionals } = parseArgs({
   options: {
     once: { type: "boolean" }, observe: { type: "boolean" }, pr: { type: "string" },
     status: { type: "string" }, limit: { type: "string", default: "100" }, json: { type: "boolean" },
+    hours: { type: "string" },
   },
 });
 let limit = 100;
 try { limit = parsePositiveInt(values.limit, 100, "--limit"); }
 catch (e: any) { console.error(`Invalid --limit: ${e?.message ?? "must be a positive integer"}`); process.exit(2); }
+let hours: number | null = null;
+if (values.hours !== undefined) {
+  try { hours = parsePositiveInt(values.hours, 0, "--hours"); }
+  catch (e: any) { console.error(`Invalid --hours: ${e?.message ?? "must be a positive integer"}`); process.exit(2); }
+}
 const settings = await settingsFromEnv();
 const store = new JobStore(settings.webhookDatabasePath);
 store.initialize();
@@ -49,7 +57,13 @@ switch (positionals[0]) {
     for (const [k, v] of Object.entries(s).sort()) console.log(`${k.padEnd(10)} ${v}`);
     break;
   }
+  case "triage": {
+    const report = triageStore(settings.webhookDatabasePath, { hours });
+    if (values.json) { console.log(JSON.stringify(report, null, 2)); break; }
+    console.log(formatTriage(report));
+    break;
+  }
   default:
-    console.error("usage: queue <worker|reprocess|list|stats>");
+    console.error("usage: queue <worker|reprocess|list|stats|triage>");
     process.exit(2);
 }

@@ -196,6 +196,14 @@ Queue tuning lives in `QUEUE_POLL_INTERVAL_SECONDS`, `QUEUE_LEASE_SECONDS`,
 (see `.env.example`); `QUEUE_MAX_ATTEMPTS` is the retry bound before a job is
 marked `blocked`.
 
+Triage groups blocked jobs by normalized error (numbers, SHAs, URLs and paths
+are collapsed, credentials redacted), ranks the recurring causes and suggests
+an action for each:
+
+```bash
+bun ts/src/cli/queue.ts triage [--hours 168] [--json]
+```
+
 ## Durable automation core
 
 GitHub webhooks hit a `Bun.serve` HTTP server, are persisted **atomically** in

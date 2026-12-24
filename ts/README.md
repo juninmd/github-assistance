@@ -8,6 +8,7 @@ bun test                              # suíte bun:test
 bun run typecheck                     # tsc --noEmit, strict
 bun src/webhooks/server.ts            # webhooks + API admin + dashboard (:8080)
 bun src/cli/queue.ts worker --once    # worker da fila
+bun src/cli/queue.ts triage [--hours N] [--json]   # agrupa bloqueios e sugere ação
 bun src/cli/run-agent.ts <agente>     # agente do catálogo (ou all)
 bun src/cli/insight.ts explain --pr owner/repo#n
 bun scripts/benchmark.ts              # benchmark, check-no-cron, review-dry-run, …
