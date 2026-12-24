@@ -220,6 +220,12 @@ bun ts/src/cli/insight.ts explain --pr owner/repo#N
 # or GET /api/prs/{owner}/{repo}/{number}/explain
 ```
 
+Audit the merge counters (`merged`, `waived`, `billing_blocked`) without the dashboard:
+
+```bash
+bun ts/src/cli/insight.ts decisions [--hours 168] [--kind waived] [--limit 50] [--json]
+```
+
 Telegram balance of the last 7 days (merges, jobs, AI tokens), safe to schedule weekly; a second trigger inside the window is skipped:
 
 ```bash
