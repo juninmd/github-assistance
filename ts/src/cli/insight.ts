@@ -1,7 +1,10 @@
 #!/usr/bin/env bun
 /** `pr-insight decisions|explain|history|cost|weekly` — queryable view over PR merge decisions and LLM cost, plus the Telegram balance. */
 import { parseArgs } from "node:util";
+import { readFileSync } from "node:fs";
 import { parsePositiveInt, settingsFromEnv } from "../config/settings.ts";
+import { repoHealth, type RepoHealth } from "../insight/repo-health.ts";
+import { buildHealthReport, formatHealthReport, parseHealthSnapshot } from "../insight/repo-health-report.ts";
 import { explainPr, jobHistory } from "../insight/explain.ts";
 import { summarize, summarizeSkills } from "../insight/cost.ts";
 import { KINDS, MergeDecisions, type MergeKind } from "../insight/decisions.ts";
@@ -9,7 +12,7 @@ import { DECISIONS_MAX_HOURS, DECISIONS_MAX_LIMIT, buildDecisionsReport, formatD
 import { buildReport, markSent, recentlySent } from "../insight/weekly-report.ts";
 import { TelegramNotifier } from "../notifications/telegram.ts";
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { pr: { type: "string" }, json: { type: "boolean" }, limit: { type: "string" }, hours: { type: "string" }, kind: { type: "string" }, send: { type: "boolean" } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { pr: { type: "string" }, json: { type: "boolean" }, limit: { type: "string" }, hours: { type: "string" }, kind: { type: "string" }, send: { type: "boolean" }, input: { type: "string" }, strict: { type: "boolean" } } });
 let limit = 50;
 if (values.limit !== undefined) {
   try { limit = parsePositiveInt(values.limit, 50, "--limit"); }
@@ -46,6 +49,15 @@ if (cmd === "cost") {
     if (values.json) out(report);
     else console.log(formatDecisionsReport(report));
   } finally { store.close(); }
+} else if (cmd === "health") {
+  let repos: RepoHealth[];
+  if (values.input) {
+    try { repos = parseHealthSnapshot(readFileSync(values.input, "utf8")); }
+    catch (e: any) { console.error(`Invalid snapshot: ${e?.message ?? e}`); process.exit(2); }
+  } else repos = await repoHealth(await settingsFromEnv());
+  const report = buildHealthReport(repos);
+  if (values.json) out(report); else console.log(formatHealthReport(report));
+  if (values.strict && report.unhealthy > 0) process.exit(1);
 } else if (cmd === "explain" || cmd === "history") {
   const s = await settingsFromEnv();
   if (cmd === "explain") {
@@ -58,4 +70,4 @@ if (cmd === "cost") {
     if (values.json) out({ history: rows });
     else for (const r of rows as any[]) console.log(`${Math.round(r.created_at)} ${String(r.status).padEnd(9)} attempts=${r.attempts} decision=${r.decision || "-"} next=${r.next_action || "-"} ${r.key}`);
   }
-} else { console.error("usage: pr-insight <decisions [--kind merged|waived|billing_blocked] | explain --pr owner/repo#N | history [--pr ..] | cost [--hours N] | weekly [--hours N] [--send]> [--json]"); process.exit(2); }
+} else { console.error("usage: pr-insight <decisions [--kind merged|waived|billing_blocked] | health [--input snapshot.json] [--strict] | explain --pr owner/repo#N | history [--pr ..] | cost [--hours N] | weekly [--hours N] [--send]> [--json]"); process.exit(2); }

@@ -226,6 +226,15 @@ Audit the merge counters (`merged`, `waived`, `billing_blocked`) without the das
 bun ts/src/cli/insight.ts decisions [--hours 168] [--kind waived] [--limit 50] [--json]
 ```
 
+Portfolio health report (AGENTS.md, README score, CI, stale PRs and blocked
+queue jobs), ranked by repo and priority issue; `--strict` exits 1 when any
+repo has a problem, and `--input` replays a snapshot saved with `--json`:
+
+```bash
+bun ts/src/cli/insight.ts health [--json] [--strict]
+bun ts/src/cli/insight.ts health --input snapshot.json
+```
+
 Telegram balance of the last 7 days (merges, jobs, AI tokens), safe to schedule weekly; a second trigger inside the window is skipped:
 
 ```bash
