@@ -1,0 +1,80 @@
+# Release automatizada (padrão mika): push na branch principal -> versão por
+# commits convencionais desde a maior tag semver -> tag vX.Y.Z + GitHub Release.
+# Sem commit lançável (feat/fix/perf/breaking) não publica nada. workflow_dispatch
+# mantido para disparo manual. Commit de bot / [skip release] não dispara.
+name: Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.actor != 'github-actions[bot]' && !contains(github.event.head_commit.message, '[skip release]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Calcular próxima versão
+        id: plan
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess
+          def git(*a): return subprocess.check_output(["git",*a],text=True)
+          tags=[t for t in git("tag","--list","v[0-9]*.[0-9]*.[0-9]*").splitlines()
+                if re.fullmatch(r"v\d+\.\d+\.\d+",t)]
+          latest=max(tags,key=lambda t:tuple(map(int,t[1:].split(".")))) if tags else None
+          rng=f"{latest}..HEAD" if latest else "HEAD"
+          log=git("log","--format=%s%n%b%x1e",rng)
+          subjects=git("log","--format=- %s (%h)",rng).strip()
+          bump=None
+          for rec in log.split("\x1e"):
+              head=rec.strip().splitlines()[0] if rec.strip() else ""
+              if re.match(r"^[a-zA-Z]+(\([^)]+\))?!:",head) or "BREAKING CHANGE:" in rec:
+                  bump="major"; break
+              if re.match(r"^feat(\([^)]+\))?:",head): bump=bump or "minor"
+              elif re.match(r"^(fix|perf)(\([^)]+\))?:",head) and bump!="minor": bump="patch"
+          out=open(os.environ["GITHUB_OUTPUT"],"a")
+          if not bump:
+              print("Sem commit lançável desde",latest or "o início","- nada a publicar.")
+              out.write("release=false\n"); raise SystemExit
+          if not latest:
+              version="0.1.0"
+          else:
+              ma,mi,pa=map(int,latest[1:].split("."))
+              if bump=="major": ma,mi,pa=ma+1,0,0
+              elif bump=="minor": mi,pa=mi+1,0
+              else: pa+=1
+              version=f"{ma}.{mi}.{pa}"
+          tag=f"v{version}"
+          if tag in tags:
+              print(tag,"já existe - nada a publicar."); out.write("release=false\n"); raise SystemExit
+          open("release-notes.md","w").write(f"## {tag}\n\n{subjects}\n")
+          out.write(f"release=true\nversion={version}\ntag={tag}\n")
+          print("Próxima release:",tag,"(bump",bump,"desde",latest or "nenhuma tag",")")
+          PY
+
+      - name: Criar tag e release
+        if: steps.plan.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG já existe - nada a fazer."; exit 0
+          fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file release-notes.md
