@@ -95,6 +95,7 @@ export function makePrHandler(s: Settings, runAgent: RunAgentFn, tokenFn?: () =>
     if (mode !== "autonomous") return { status: "succeeded", decision: "observed", next_action: "observe" };
     const token = await (tokenFn ?? (() => installationToken(s)))();
     const result = await runAgent("pr-assistant", { ...s, githubToken: token }, { prRef: job.key });
+    if (result.status === "rate_limited") return { status: "waiting", retry_after_seconds: Number(result.retry_after_seconds) || 60, decision: "rate_limited", next_action: "wait" };
     if (result.error) return { status: "failed", error: String(result.error), decision: "failed", next_action: "retry" };
     // Only waiting (minimum age, checks running): come back at that time without spending the retry budget.
     const wait = (result.skipped ?? []).find((x: any) => Number(x.retry_after) > 0);

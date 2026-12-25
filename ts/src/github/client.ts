@@ -2,7 +2,7 @@
  * Thin GitHub REST client (fetch, no SDK). Returns raw API JSON (snake_case), so `pr.head.sha`,
  * `pr.base.repo.full_name` etc. behave exactly like the PyGithub objects the Python agents used.
  */
-import { GitHubRateLimiter } from "./ratelimit.ts";
+import { GitHubRateBudgetExhausted, GitHubRateLimiter } from "./ratelimit.ts";
 import { redactSecrets } from "../utils/secure-git.ts";
 import { botLogin, liveBotToken } from "./bot-auth.ts";
 import { acceptReviewSuggestions } from "./review-suggestions.ts";
@@ -27,6 +27,9 @@ export const encodePath = (p: string) => p.split("/").map(encodeURIComponent).jo
 export class GithubClient {
   token: string;
   rateLimiter: GitHubRateLimiter | null;
+  /** Requests that consumed quota (304 answers are free). */
+  apiCalls = 0;
+  private limitedUntil = 0;
   constructor(token?: string | null, rateLimiter?: GitHubRateLimiter | null, private baseUrl = API) {
     const t = token || process.env.GITHUB_TOKEN || process.env.GH_PAT;
     if (!t) throw new Error("GITHUB_TOKEN is required");
@@ -35,8 +38,17 @@ export class GithubClient {
   }
 
   async request(method: string, path: string, body?: unknown, o: { raw?: boolean; accept?: string; retries?: number } = {}): Promise<any> {
-    return performRequest({ token: this.token, baseUrl: this.baseUrl, rateLimiter: this.rateLimiter }, method, path, body, o);
+    const wait = path.includes("/rate_limit") ? 0 : this.rateLimitedFor();
+    // GitHub may ban clients that keep calling while limited: answer locally until the window resets.
+    if (wait > 0) throw new GitHubRateBudgetExhausted(`GitHub rate limit exhausted; resets in ~${wait}s`, wait);
+    try { return await performRequest({ token: this.token, baseUrl: this.baseUrl, rateLimiter: this.rateLimiter, onSpent: () => { this.apiCalls++; } }, method, path, body, o); }
+    catch (e) {
+      if (e instanceof GitHubRateBudgetExhausted && e.resource === "core") this.limitedUntil = Math.max(this.limitedUntil, Date.now() + e.retryAfterSeconds * 1000);
+      throw e;
+    }
   }
+  /** Seconds until the quota resets, 0 when calls are allowed. Callers use it to notice a limit that inner code swallowed. */
+  rateLimitedFor(): number { return Math.max(0, Math.ceil((this.limitedUntil - Date.now()) / 1000)); }
   get = (p: string) => this.request("GET", p);
   post = (p: string, b?: unknown) => this.request("POST", p, b ?? {});
   patch = (p: string, b: unknown) => this.request("PATCH", p, b);

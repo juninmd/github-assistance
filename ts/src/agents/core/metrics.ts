@@ -13,7 +13,7 @@ export class AgentMetrics {
   }
   incrementProcessed(n = 1) { this.metrics.items_processed += n; }
   incrementFailed(n = 1) { this.metrics.items_failed += n; }
-  recordGithubApiCall() { this.metrics.github_api_calls++; }
+  recordGithubApiCalls(n: number) { this.metrics.github_api_calls += n; }
   addError(message: string) { this.metrics.errors.push({ timestamp: new Date().toISOString(), message }); }
   addWarning(message: string) { this.metrics.warnings.push({ timestamp: new Date().toISOString(), message }); }
   finalize() {

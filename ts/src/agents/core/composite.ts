@@ -4,7 +4,8 @@ import { BaseAgent } from "../base-agent.ts";
 import type { AgentOpts } from "../agent-types.ts";
 import { AGENTS_BY_NAME, type StageSpec } from "../catalog.ts";
 import { agentDir } from "./utils.ts";
-import { isFailureResult } from "./failure.ts";
+import { isFailureResult, rateLimitedResult } from "./failure.ts";
+import { GitHubRateBudgetExhausted } from "../../github/ratelimit.ts";
 
 type Result = Record<string, any>;
 const truthy = (v: string | undefined, d: boolean) => (v === undefined || v.trim() === "" ? d : ["1", "true", "yes", "on"].includes(v.trim().toLowerCase()));
@@ -45,7 +46,10 @@ export abstract class CompositeAgent extends BaseAgent {
 
   private async runStage(stage: StageSpec): Promise<Result> {
     try { const r = (await (await this.createStage(stage)).run()) ?? {}; this.afterStage(stage, r); return r; }
-    catch (e: any) { this.log(`Stage ${stage.name} failed: ${e?.message ?? e}`, "ERROR"); return { error: String(e?.message ?? e) }; }
+    catch (e: any) {
+      if (e instanceof GitHubRateBudgetExhausted) { this.log(`Stage ${stage.name} deferred: ${e.message}`, "WARNING"); return rateLimitedResult(e); }
+      this.log(`Stage ${stage.name} failed: ${e?.message ?? e}`, "ERROR"); return { error: String(e?.message ?? e) };
+    }
   }
 
   async run(): Promise<Result> {
