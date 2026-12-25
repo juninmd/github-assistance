@@ -20,7 +20,9 @@ export function groupFor(item: { draft?: boolean; labels?: any[] }, job: Job | u
 
 export async function openPrBoard(s: Settings, limit = 50, gh?: GithubClient) {
   const client = gh ?? new GithubClient(s.githubToken);
-  const items = (await client.searchPrs(`is:pr is:open archived:false user:${s.githubOwner}`)).slice(0, Math.min(limit, MAX_BOARD_PRS));
+  const cap = Math.min(limit, MAX_BOARD_PRS);
+  // Most recently updated first, so the cap drops the stale PRs and one search page is usually enough.
+  const items = (await client.searchPrs(`is:pr is:open archived:false user:${s.githubOwner}`, { sort: "updated", order: "desc", limit: cap })).slice(0, cap);
   new JobStore(s.webhookDatabasePath).initialize();
   const jobs = new Map(listJobs(s.webhookDatabasePath, { kind: "pr", limit: 1000 }).map((j) => [j.key, j]));
   return items.map((it) => {
