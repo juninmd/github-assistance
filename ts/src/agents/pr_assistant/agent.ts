@@ -2,6 +2,7 @@
 import { isPaused } from "../../insight/pause.ts";
 import { AutonomyPolicy } from "../../config/autonomy.ts";
 import type { PR } from "../../github/client.ts";
+import { GitHubRateBudgetExhausted } from "../../github/ratelimit.ts";
 import { BaseAgent } from "../base-agent.ts";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
 import type { AgentOpts } from "../agent-types.ts";
@@ -22,7 +23,7 @@ import { runLocalChecks, type LocalChecks } from "./local-checks.ts";
 import { type OwnerCommands } from "./owner-commands.ts";
 import { ReviewRunner, type ReviewOutcome } from "./review-runner.ts";
 import { PrTelegramActions } from "./telegram-actions.ts";
-import { alertChecksForbidden, buildAndSendSummary } from "./telegram-summary.ts";
+import { alertChecksForbidden, alertRateLimited, buildAndSendSummary } from "./telegram-summary.ts";
 import { checkPipelineStatus } from "./pipeline.ts";
 import { makeMemo } from "../core/memo.ts";
 
@@ -86,7 +87,16 @@ export class PRAssistantAgent extends BaseAgent {
     await this.tgActions.collect();
     const results: Results = { ...emptyResults(), timestamp: new Date().toISOString() };
     if (isPaused()) { this.log("Bot paused: skipping this PR Assistant round"); return results; }
-    const prs = await this.getPrsToProcess();
+    let prs: PR[];
+    try { prs = await this.getPrsToProcess(); }
+    catch (e) {
+      if (!(e instanceof GitHubRateBudgetExhausted)) throw e;
+      const ref = /^(.+)#(\d+)$/.exec(this.prRef ?? "");
+      if (ref) this.recordSkip(results, Number(ref[2]), "", ref[1]!, "rate_limited", e.retryAfterSeconds);
+      else await alertRateLimited(this.telegram);
+      this.log(`GitHub quota exhausted before the round started; resets in ~${e.retryAfterSeconds}s`, "WARNING");
+      return results;
+    }
     const queue = [...prs];
     const retry: PR[] = [];
     // A review that could not run is parked and revisited once the other PRs are done, never retried back to back.
@@ -94,8 +104,10 @@ export class PRAssistantAgent extends BaseAgent {
     const worker = async (second: boolean) => {
       for (let pr = queue.shift(); pr; pr = queue.shift()) {
         const local = emptyResults();
+        if (this.deferIfLimited(pr, local)) { results.skipped.push(...local.skipped); continue; }
         try { await this.processPr(pr, local); }
         catch (e: any) {
+          if (this.deferIfLimited(pr, local, e)) { results.skipped.push(...local.skipped); continue; }
           this.log(`Error processing PR #${pr.number}: ${e}`, "ERROR");
           local.skipped.push({ pr: pr.number, title: pr.title ?? "Unknown Title", reason: "error", error: String(e?.message ?? e) });
           try {
@@ -103,6 +115,8 @@ export class PRAssistantAgent extends BaseAgent {
             await this.telegram.sendMessage(`❌ <b>PR ASSISTANT — ERRO</b>\n──────────────────────\n📦 <b>Repo:</b> <code>${esc(pr.base?.repo?.full_name ?? "unknown")}</code>  PR: <code>#${pr.number}</code>\n<pre>${esc(String(e?.message ?? e).slice(0, 300))}</pre>`, "HTML");
           } catch { /* best-effort */ }
         }
+        // Inner steps swallow API errors, so a verdict reached while limited is not evidence: only a merge stands.
+        if (!local.merged.length && this.deferIfLimited(pr, local)) { results.skipped.push(...local.skipped); continue; }
         if (!second && local.skipped.some((x) => RETRY_LATER.has(String(x.reason)))) { retry.push(pr); continue; }
         for (const k of KEYS) results[k].push(...local[k]);
       }
@@ -113,9 +127,21 @@ export class PRAssistantAgent extends BaseAgent {
       queue.push(...retry);
       await Promise.all(Array.from({ length: Math.min(5, retry.length) }, () => worker(true)));
     }
+    const limited = results.skipped.some((x) => x.reason === "rate_limited");
+    // Webhook job: the queue brings this PR back after the reset, so one message per PR would only be noise.
+    if (limited && this.prRef) return results;
+    if (limited) await alertRateLimited(this.telegram);
     await buildAndSendSummary(results as any, this.telegram, this.targetOwner);
     await alertChecksForbidden(results, this.telegram);
     return results;
+  }
+  /** With the quota spent, replaces the PR's outcome with a wait until the reset. */
+  private deferIfLimited(pr: PR, local: Results, error?: unknown): boolean {
+    const wait = error instanceof GitHubRateBudgetExhausted ? error.retryAfterSeconds : (this.githubClient?.rateLimitedFor?.() ?? 0);
+    if (wait <= 0) return false;
+    local.skipped = [];
+    this.recordSkip(local, pr.number, pr.title ?? "", pr.base?.repo?.full_name ?? "", "rate_limited", wait);
+    return true;
   }
   /** Read the App's real login (`<slug>[bot]`) so an App rename can never silently stop approvals from counting. */
   async resolveBotLogin(): Promise<void> {
@@ -132,11 +158,11 @@ export class PRAssistantAgent extends BaseAgent {
         const num = parseInt(this.prRef.slice(i + 1), 10);
         if (i <= 0 || !Number.isInteger(num) || num <= 0) throw new Error(`invalid PR ref: ${this.prRef}`);
         return [await this.githubClient.getPull(this.prRef.slice(0, i), num)];
-      } catch (e) { this.log(`Could not resolve PR ref ${this.prRef}: ${e}`, "ERROR"); return []; }
+      } catch (e) { if (e instanceof GitHubRateBudgetExhausted) throw e; this.log(`Could not resolve PR ref ${this.prRef}: ${e}`, "ERROR"); return []; }
     }
     const issues = await this.githubClient.searchPrs(`is:open is:pr archived:false user:${this.targetOwner}`);
     const resolved = await mapLimit(issues, 8, async (issue) => {
-      try { return await this.githubClient.getPrFromIssue(issue); } catch (e) { this.log(`Could not resolve PR from issue: ${e}`, "WARNING"); return null; }
+      try { return await this.githubClient.getPrFromIssue(issue); } catch (e) { if (e instanceof GitHubRateBudgetExhausted) throw e; this.log(`Could not resolve PR from issue: ${e}`, "WARNING"); return null; }
     });
     return resolved.filter((p): p is PR => p !== null);
   }

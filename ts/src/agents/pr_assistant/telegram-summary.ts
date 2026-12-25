@@ -49,3 +49,7 @@ export async function alertChecksForbidden(results: Record<string, any>, tg: Pic
   if (!(results.blocked ?? []).some((b: Item) => String(b.reason ?? "").split("|").includes("checks_forbidden"))) return;
   await tg.sendMessage("🔑 <b>PR ASSISTANT — SEM PERMISSÃO PARA LER A CI</b>\nO GitHub App recebe 403 ao ler os checks dos repositórios privados, então nenhum PR deles é mergeado.\nLibere <b>Checks: Read</b> e <b>Commit statuses: Read and write</b> no App e aceite a nova permissão na instalação.", "HTML", undefined, "attention");
 }
+/** Constant text, so the Telegram gate sends it once per window instead of once per round. */
+export async function alertRateLimited(tg: Pick<TelegramNotifier, "sendMessage">): Promise<void> {
+  await tg.sendMessage("⏳ <b>PR ASSISTANT — COTA DO GITHUB ESGOTADA</b>\nO bot usou toda a cota de chamadas da API nesta janela. Os PRs restantes ficam para depois do reset, que acontece em até 1 hora. Nenhuma ação é necessária.", "HTML", undefined, "attention");
+}

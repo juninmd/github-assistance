@@ -84,7 +84,7 @@ Old names still work from the CLI and run only their stage (`AGENT_ALIASES`). `c
 
 Cycle: Plan -> Act (or delegate to opencode) -> Validate -> Communicate. Agents do not call each other directly; dependencies live in `ts/src/agents/orchestration.ts`. The queue guarantees one job per `(kind, key)`. Every run produces a `RunResult` (`ts/src/results.ts`). `run-agent all` exits non-zero if any agent fails. A PR blocked by pending CI or by observe mode is not a failure.
 
-Quotas: the GitHub API budget is 5,000 requests/hour (tracked by `BaseAgent`). Telegram is rate-limited in the notifier.
+Quotas: the GitHub API budget follows the limit GitHub reports for the App (`ts/src/github/ratelimit.ts`, shared through Redis). A spent quota raises `GitHubRateBudgetExhausted`: PRs and agents are deferred until the reset (`rate_limited`), never failed. Repeated GETs are conditional (`etag-cache.ts`), since a 304 is free. Telegram is rate-limited in the notifier.
 
 ## Production (Kubernetes)
 - Periodic routines, including the daily project pipeline, run as CronJob/Job in the cluster. Never dispatch them through GitHub Actions. Do not use `gh workflow run` as a smoke test of agent routines

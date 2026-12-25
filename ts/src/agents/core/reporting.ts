@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { TelegramNotifier } from "../../notifications/telegram.ts";
 import { redactSecrets } from "../../utils/secure-git.ts";
-import { isFailureResult } from "./failure.ts";
+import { isFailureResult, isRateLimitedResult } from "./failure.ts";
 import { defaultSender, type PostFn } from "../../notifications/telegram-throttle.ts";
 
 export function saveResults(agentName: string, results: Record<string, any>, dir = join(process.cwd(), "results")): string {
@@ -37,7 +37,7 @@ function allAgents(r: Record<string, any>, esc: Esc): string[] {
   const lines: string[] = []; let ok = 0, bad = 0;
   for (const [name, res] of Object.entries<any>(r)) {
     if (name.startsWith("_")) continue;
-    if (res && isFailureResult(res)) { bad++; lines.push(`❌ <b>${esc(name)}</b>`, `  ↳ ⚠️ <code>${esc(first(res.error ?? `status: ${res.status}`, 100))}</code>`); } else { ok++; lines.push(`✅ <b>${esc(name)}</b>`); }
+    if (res && isFailureResult(res)) { bad++; lines.push(`❌ <b>${esc(name)}</b>`, `  ↳ ⚠️ <code>${esc(first(res.error ?? `status: ${res.status}`, 100))}</code>`); } else if (isRateLimitedResult(res)) { lines.push(`⏳ <b>${esc(name)}</b> — adiado: cota do GitHub esgotada`); } else { ok++; lines.push(`✅ <b>${esc(name)}</b>`); }
   }
   lines.push(SEP, `📊 <b>Resumo:</b> ✅ <code>${ok}</code> | ❌ <code>${bad}</code>`);
   return lines;
@@ -69,6 +69,7 @@ function processedFailed(r: Record<string, any>, esc: Esc): string[] {
 function single(agent: string, r: Record<string, any>, esc: Esc): string[] {
   if (r.error) return ["🚨 <b>STATUS: FALHA CRÍTICA</b>", `❌ <b>Erro:</b> <code>${esc(first(r.error, 250))}</code>`];
   if (isFailureResult(r)) return ["❌ <b>STATUS: FALHA</b>", `📌 <b>Situação:</b> <code>${esc(String(r.status))}</code>`];
+  if (isRateLimitedResult(r)) return ["⏳ <b>STATUS: ADIADO</b>", "📌 <b>Motivo:</b> cota da API do GitHub esgotada; continua na próxima execução.", ...processedFailed(r, esc)];
   const devResult = agent === "senior-developer" ? r : agent === "builder" ? r.stages?.code : null;
   return ["✅ <b>STATUS: OPERAÇÃO CONCLUÍDA</b>", ...(devResult ? seniorDev(devResult) : []), ...processedFailed(r, esc)];
 }

@@ -4,7 +4,7 @@ import { TelegramNotifier } from "./telegram.ts";
 export const esc = TelegramNotifier.escapeHtml;
 export const SEP = "──────────────────────";
 const REASON_LABELS: Record<string, string> = {
-  pr_too_young: "PR recente (aguardando idade mínima)", checks_pending: "checks ainda rodando (aguardando)", merge_block_label: "label de bloqueio (do-not-merge/wip)", untrusted_author: "autor não confiável", draft_pr: "PR em rascunho (draft)",
+  rate_limited: "cota da API do GitHub esgotada (volta sozinho)", pr_too_young: "PR recente (aguardando idade mínima)", checks_pending: "checks ainda rodando (aguardando)", merge_block_label: "label de bloqueio (do-not-merge/wip)", untrusted_author: "autor não confiável", draft_pr: "PR em rascunho (draft)",
   has_conflicts: "conflito de merge", mergeable_unknown: "GitHub ainda calculando mergeabilidade", pipeline_failure: "pipeline falhou",
   pipeline_fix_attempted: "correção de pipeline enviada", pipeline_pending: "pipeline em andamento", pipeline_queued: "pipeline na fila",
   review_blocked: "revisão encontrou problema crítico", review_pending: "revisão ainda não executada (tenta na próxima rodada)",
