@@ -19,7 +19,6 @@ import { inlineComments, prLines } from "./review-lines.ts";
 import { LABEL_COLORS, LABEL_APPROVED, LABEL_CHANGES, LABEL_CRITICAL, blocks, isApproved, buildReviewComment, verdictLabel, finalizeVerdict, type ReviewVerdict } from "./review-verdict.ts";
 const REVIEW_OWNED = [LABEL_APPROVED, LABEL_CHANGES, LABEL_CRITICAL];
 
-const MAX_FAILURES = 3;
 type Log = (m: string, level?: string) => void;
 /** approved: explicit APPROVE for the current SHA/diff; blocked: REQUEST_CHANGES; deferred: could not run now (infra error, budget, or model outage still young); waived: models failed long enough on a small diff, notice posted, merge may go on; unreviewed: no verdict; skipped: dependency bots take the dependency lane. */
 export type ReviewOutcome = "approved" | "blocked" | "deferred" | "unreviewed" | "skipped" | "waived";
@@ -28,8 +27,6 @@ export class ReviewRunner {
   active: boolean;
   private slot: Semaphore; // concurrent opencode (Node) reviews: 5 in parallel OOMKilled the pod, so keep it small
   private started = 0;
-  private brokenByFailures = false;
-  private failures = 0; // consecutive model failures; infra errors (token, clone) never count
   private waived = 0;
   constructor(private o: { gh: GithubClient; log: Log; forRepository: (r: string) => RepoAutonomy; active: boolean; budget: number; waitSeconds: number; concurrency?: number; reviewers?: string[];
     telegram?: { sendMessage(t: string, m?: string, markup?: object): Promise<boolean> }; buttons?: (pr: PR) => object | null; review?: (gh: GithubClient, pr: PR) => Promise<Verdict | null> }) {
@@ -41,7 +38,7 @@ export class ReviewRunner {
   async runOpencodeReview(pr: PR, comments?: any[], o: { force?: boolean } = {}): Promise<ReviewOutcome> {
     const { gh, log } = this.o;
     if (isDependencyBot(pr.user?.login)) return "skipped";
-    if (!this.active && !this.brokenByFailures) return "unreviewed";
+    if (!this.active) return "unreviewed";
     let existing: any[];
     try { existing = comments ?? (await gh.getIssueComments(pr.base.repo.full_name, pr.number)); } catch { return "unreviewed"; }
     // The verdict is pinned to the head SHA: a new push has no review yet and is reviewed again.
@@ -51,13 +48,11 @@ export class ReviewRunner {
       if (known === "approved") await reconcileLabels(gh, pr, await this.approvedLabels(pr), REVIEW_OWNED, LABEL_COLORS, log);
       return known === "approved" ? "approved" : "blocked";
     }
-    if (this.brokenByFailures) return this.waive(pr, existing, "modelos indisponíveis nesta rodada");
     if (!(await this.acquireSlot(pr))) return "deferred";
     try {
       const raw = await (this.o.review ?? runReview)(gh, pr);
       if (!raw) return this.failed(pr, "no verdict", existing);
       const verdict = finalizeVerdict(raw, "error");
-      this.failures = 0;
       const fp = await this.pinnedFingerprint(pr);
       const comment = buildReviewComment(verdict, pr.head?.sha || "", fp);
       if (flags.reviewDryRun()) { log(`[DRY-RUN] opencode review for PR #${pr.number}:\n${comment}`); return "unreviewed"; }
@@ -91,9 +86,8 @@ export class ReviewRunner {
     return fp && (await head()) === pr.head?.sha ? fp : "";
   }
   private failed(pr: PR, why: string, existing: any[]): Promise<ReviewOutcome> {
-    const off = ++this.failures >= MAX_FAILURES;
-    if (off) { this.active = false; this.brokenByFailures = true; }
-    this.o.log(`opencode review unavailable for PR #${pr.number} (${why}); ${off ? `disabled for this run after ${this.failures} failures` : waiverEnabled() ? "waiver tiers apply" : "retried next run"}`, "WARNING");
+    // A failure is scoped to this PR: every later PR still gets its own attempt (the run budget and waiver tiers bound the cost).
+    this.o.log(`opencode review unavailable for PR #${pr.number} (${why}); ${waiverEnabled() ? "waiver tiers apply" : "retried next run"}`, "WARNING");
     return this.waive(pr, existing, why);
   }
   /** Review impossible: pending notice first, waiver only after the outage persisted, on a small diff, under the run cap. */
