@@ -46,6 +46,9 @@ main { padding: clamp(16px, 3vw, 32px); max-width: 1440px; margin: 0 auto; outli
 .grid.split { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .grid.thirds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid.cards { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.grid.repos { grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); }
+.grid.repos .card-head > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.grid.repos .card-tools { flex: none; }
 
 @media (max-width: 1020px) {
   .grid.split, .grid.thirds { grid-template-columns: minmax(0, 1fr); }

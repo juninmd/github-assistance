@@ -184,7 +184,7 @@ configured, every `/api/*` route answers 403.
 | `GET /api/agents` | Fleet status: why each agent can or cannot run |
 | `GET /api/prs?limit=` | Open PRs of `GITHUB_OWNER` (one GitHub search plus the queue), grouped as hold/blocked/draft/running/waiting |
 | `GET /api/cost?hours=` | Estimated LLM tokens per agent and skill usage from the `AI_USAGE_LOG` ledger |
-| `GET /api/repos` | Health card per repository (AGENTS.md, README score, CI in 24 h, stale PRs, blocked jobs); cached 5 min, at most 40 repos |
+| `GET /api/repos` | Health card per repository (AGENTS.md, README score, CI in 24 h, stale PRs, blocked jobs); cached 5 min, up to 200 repos, most recently pushed first |
 | `GET /api/decisions?kind=&hours=&limit=` | Merge decisions with PR, SHA and reason (`merged`, `waived`, `billing_blocked`); newest first, at most 200. Also the "Decisões" tab |
 | `GET /api/pause`, `POST /api/pause?hours=N`, `POST /api/pause/resume` | Global pause switch (1 to 24 h). While paused the worker claims nothing, the PR Assistant skips its round and no PR is merged. Also on the dashboard and as Telegram buttons on the "merges sem revisão" alert |
 | `GET /api/prs/{owner}/{repo}/{number}/explain` | Why a PR was (not) merged: pipeline state, decision, reasons, job history |

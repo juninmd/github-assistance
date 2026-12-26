@@ -16,7 +16,7 @@ function card(repo) {
       .flatMap(([label, value]) => [h("dt", { text: label }), h("dd", { text: value })]));
   return h("article", { class: "card" },
     h("div", { class: "card-head" },
-      h("div", null, h("h2", { text: repo.repo }), h("p", { text: bad ? `${repo.problems.length} ponto(s) de atenção` : "Tudo certo" })),
+      h("div", null, h("h2", { text: repo.repo.split("/").pop(), title: repo.repo }), h("p", { text: bad ? `${repo.problems.length} ponto(s) de atenção` : "Tudo certo" })),
       h("div", { class: "card-tools" }, h("span", { class: "badge" }, icon(bad ? "block" : "check"), bad ? "Atenção" : "Saudável"),
         h("a", { class: "button", href: `https://github.com/${repo.repo}`, target: "_blank", rel: "noopener noreferrer" }, icon("external"), "Abrir"))),
     facts,
@@ -26,7 +26,7 @@ function card(repo) {
 export function createRepos(root) {
   let repos = [], filter = "all";
   const chips = h("div", { class: "chips", role: "group", "aria-label": "Filtrar repositórios" });
-  const list = h("div", { class: "grid" });
+  const list = h("div", { class: "grid repos" });
   const summary = h("p");
   root.replaceChildren(h("header", { class: "view-head" }, h("div", null, h("h1", { id: "repos-title", text: "Repositórios" }), summary)), chips, list);
 
