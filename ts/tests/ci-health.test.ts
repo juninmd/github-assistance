@@ -24,7 +24,7 @@ function gh(runs: any[], o: { files?: string[]; states?: Record<string, string>;
   };
   return { client, calls, asked };
 }
-const state = async (runs: any[], o = {}) => ciHealth(gh(runs, o).client, "o/r", "main");
+const state = async (runs: any[], o = {}) => { const { state, failing } = await ciHealth(gh(runs, o).client, "o/r", "main"); return { state, failing }; };
 
 test("a repository fixed an hour ago is healthy again, without waiting 24 h", async () => {
   expect(await state([run("Validate", "success", 1), run("Validate", "failure", 2)])).toEqual({ state: "ok", failing: [] });
@@ -69,7 +69,7 @@ test("a healthy repository costs one call; lookups for refused runs are capped",
 test("a workflow pushed out of the page by a chatty one is still judged", async () => {
   const noise = Array.from({ length: 120 }, (_, i) => run("Comments", "success", i / 100, { event: "issue_comment" }));
   const { client, calls } = gh([...noise, run("Validate", "failure", 72)]);
-  expect(await ciHealth(client, "o/r", "main")).toEqual({ state: "failing", failing: ["Validate"] });
+  expect(await ciHealth(client, "o/r", "main")).toMatchObject({ state: "failing", failing: ["Validate"], runs: [{ workflow_id: "Validate" }] });
   expect(calls).toMatchObject({ runs: 1, one: 1 });
   expect((await state([...noise, run("Validate", "success", 72)])).state).toBe("ok");
   const cancelled = (n: number) => Array.from({ length: n }, (_, i) => run("Validate", "cancelled", 50 + i));

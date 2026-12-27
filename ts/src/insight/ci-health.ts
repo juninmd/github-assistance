@@ -3,8 +3,9 @@ import { refusedByBilling } from "../agents/pr_assistant/pipeline.ts";
 import type { GithubClient } from "../github/client.ts";
 
 export type CiState = "ok" | "failing" | "none" | "unknown";
-export type CiHealth = { state: CiState; failing: string[] };
 type Run = Record<string, any>;
+/** `failing` holds the workflow names; `runs`, the run that decided each of them. */
+export type CiHealth = { state: CiState; failing: string[]; runs: Run[] };
 
 const FAILED = new Set(["failure", "timed_out", "startup_failure"]);
 /** Cancelled, skipped, neutral... say nothing about the code: the run before them still decides. */
@@ -52,8 +53,9 @@ export async function ciHealth(gh: GithubClient, repo: string, branch: string): 
     return null;
   };
   const last = await Promise.all([...byWorkflow.values()].map(decisive));
-  const failing = last.filter((r): r is Run => !!r && FAILED.has(r.conclusion)).map((r) => String(r.name || r.path).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 60)).sort();
-  if (failing.length) return { state: "failing", failing };
-  if (!last.length) return { state: seen || undecided ? "unknown" : "none", failing };
-  return { state: undecided || last.includes(null) ? "unknown" : "ok", failing };
+  const runs = last.filter((r): r is Run => !!r && FAILED.has(r.conclusion)).map((r) => ({ ...r, name: String(r.name || r.path).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 60) } as Run))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  if (runs.length) return { state: "failing", failing: runs.map((r) => r.name), runs };
+  if (!last.length) return { state: seen || undecided ? "unknown" : "none", failing: [], runs };
+  return { state: undecided || last.includes(null) ? "unknown" : "ok", failing: [], runs };
 }
