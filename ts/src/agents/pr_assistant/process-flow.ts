@@ -2,7 +2,7 @@
 import type { PR } from "../../github/client.ts";
 import { assignOwner, requestReviewOwner } from "../core/utils.ts";
 import * as billing from "./billing-gate.ts";
-import { CHECKS_RECHECK_SECONDS, mustWaitForChecks } from "./checks-wait.ts";
+import { CHECKS_RECHECK_SECONDS, mustWaitForChecks, settleAfterPush } from "./checks-wait.ts";
 import { clearManualConflictLabel } from "./conflict-flow.ts";
 import { hasLabel, KEEP_DRAFT_LABEL } from "../core/pr-options.ts";
 import { laneAllowsMerge } from "./dependency-lane.ts";
@@ -33,6 +33,8 @@ async function processPrUnlocked(a: PRAssistantAgent, pr: PR, results: Results):
     a.log(`PR #${pr.number}: waiting for ${status.pending_checks.length} pending check(s)`);
     a.recordSkip(results, pr.number, pr.title, repo, "checks_pending", CHECKS_RECHECK_SECONDS); return;
   }
+  const settle = cmds.reviewAt === null && cmds.mergeAt === null ? settleAfterPush(status, pr.updated_at) : 0;
+  if (settle) { a.recordSkip(results, pr.number, pr.title, repo, "checks_pending", settle); return; }
   // Builder PRs: reviewed like any other, but never marked ready nor merged by the bot (not even on `/merge`).
   if (hasLabel(pr, KEEP_DRAFT_LABEL)) {
     if (!a.simulationMode) await a.reviews.runOpencodeReview(pr, comments, { force: a.reviewForced(cmds, comments) });

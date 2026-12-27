@@ -17,7 +17,7 @@ import { DROPPED_INDEXES, INDEXES, SCHEMA, connection, rowToJob, type Job } from
 export type Wake = "restart" | "recheck";
 export type EnqueueOpts = { priority?: number; max_attempts?: number; repo?: string | null; now?: number; wake?: Wake };
 /** One CI run ends in several events (check_suite, workflow_run, sibling workflows): let them settle into one run. */
-export const RECHECK_SETTLE_SECONDS = 10;
+export const RECHECK_SETTLE_SECONDS = 20;
 const nowS = () => Date.now() / 1000;
 
 export class JobStore {

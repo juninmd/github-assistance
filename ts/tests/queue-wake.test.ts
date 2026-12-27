@@ -82,8 +82,8 @@ test("a burst of events becomes one run and cannot postpone it", async () => {
   expect(q.job().next_run_at).toBe(due);
   let runs = 0;
   const handler = () => { runs++; return CHECKS; };
-  await q.run(handler, 12);
-  await q.run(handler, 13);
+  await q.run(handler, 22);
+  await q.run(handler, 23);
   expect(runs).toBe(1);
 });
 
@@ -132,11 +132,11 @@ test("a redelivered event does not wake the PR again", async () => {
   expect(q.dueIn()).toBeGreaterThan(100);
 });
 
-/** Real PR Assistant over a simulated GitHub: CI is pending on the first run and green when the event arrives. */
-async function wokenPr(over: Record<string, any>) {
+/** Real PR Assistant over a simulated GitHub: by default CI is pending on the first run and green when the event arrives. */
+async function wokenPr(over: Record<string, any>, first = "pending") {
   const q = await setup(), dir = tmp(), pr = fakePr(over);
   let green = false, runs = 0;
-  const gh = makeFakeGithub([pr], { checkRuns: () => [{ name: "ci", status: green ? "completed" : "in_progress", conclusion: green ? "success" : null, started_at: new Date().toISOString() }] });
+  const gh = makeFakeGithub([pr], { checkRuns: () => !green && first === "unregistered" ? [] : [{ name: "ci", status: green ? "completed" : "in_progress", conclusion: green ? "success" : null, started_at: new Date().toISOString() }] });
   gh.getCommits = async () => [{ sha: pr.head.sha, commit: { committer: { date: new Date().toISOString() } } }];
   writeFileSync(join(dir, "a.json"), JSON.stringify({ defaults: { mode: "merge", merge: true, require_evidence: true } }));
   const handler = makePrHandler(q.s, async (_name, _s, o) => {
@@ -148,14 +148,19 @@ async function wokenPr(over: Record<string, any>) {
   }, async () => "tok");
   await q.send("pull_request");
   await q.run(handler, 1);
-  green = true;
+  const mergedBeforeCi = gh.mergeCalls.length;
+  green = true; pr.updated_at = new Date(Date.now() - 600_000).toISOString();
   await q.send("check_suite");
-  await q.run(handler, 12);
-  return { merged: gh.mergeCalls.length, runs };
+  await q.run(handler, 22);
+  return { mergedBeforeCi, merged: gh.mergeCalls.length, runs };
 }
 
 test("the owner's and the bot's PRs merge right after CI finishes", async () => {
-  for (const login of ["juninmd", "juninmd-bot[bot]"]) expect(await wokenPr({ user: { login } })).toEqual({ merged: 1, runs: 2 });
+  for (const login of ["juninmd", "juninmd-bot[bot]"]) expect(await wokenPr({ user: { login } })).toEqual({ mergedBeforeCi: 0, merged: 1, runs: 2 });
+});
+
+test("a push whose checks GitHub has not registered yet is not taken for a repository without CI", async () => {
+  expect(await wokenPr({ updated_at: new Date().toISOString() }, "unregistered")).toEqual({ mergedBeforeCi: 0, merged: 1, runs: 2 });
 });
 
 test("waking a PR never merges another author's PR or one held by do-not-merge", async () => {

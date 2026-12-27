@@ -6,7 +6,7 @@ export function fakePr(o: Record<string, any> = {}): Record<string, any> {
   const sha = o.sha ?? "a".repeat(40);
   return {
     number: 1, title: "PR", html_url: `https://github.com/${repo}/pull/1`, state: "open", draft: false,
-    mergeable: true, mergeable_state: "clean", created_at: "2020-01-01T00:00:00Z", updated_at: new Date().toISOString(),
+    mergeable: true, mergeable_state: "clean", created_at: "2020-01-01T00:00:00Z", updated_at: new Date(Date.now() - 600_000).toISOString(),
     labels: [], assignees: [{ login: "juninmd" }], requested_reviewers: [{ login: "juninmd" }],
     user: { login: "juninmd" }, additions: 1, deletions: 1,
     head: { sha, ref: "feature", repo: { full_name: repo } }, base: { ref: "main", sha: "b".repeat(40), repo: { full_name: repo } },
