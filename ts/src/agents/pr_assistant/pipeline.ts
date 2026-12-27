@@ -60,6 +60,13 @@ async function billingAnnotation(gh: GithubClient, repo: string, cr: R): Promise
     return notes.map((n) => n.message).find(isBillingFailure) ?? null;
   } catch { return null; }
 }
+/** True when every failed job of these check runs was refused by GitHub billing, so none of the code ran. */
+export async function refusedByBilling(gh: GithubClient, repo: string, runs: R[]): Promise<boolean> {
+  const failed = runs.filter((cr) => FAILING.has(cr.conclusion));
+  if (!failed.length) return false;
+  const notes = await Promise.all(failed.map(async (cr) => isBillingFailure(checkRunSummary(cr)) || !!(await billingAnnotation(gh, repo, cr))));
+  return notes.every(Boolean);
+}
 const NOT_RUN = new Set(["cancelled", "skipped", "neutral"]);
 /**
  * Runs cancelled by workflow concurrency and replaced by a newer run of the same job in the same workflow: the newer run is the

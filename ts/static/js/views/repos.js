@@ -11,7 +11,7 @@ function card(repo) {
   const facts = h("dl", { class: "facts" },
     [["AGENTS.md", yesNo(repo.agents_md)],
       ["README", repo.readme_score === null ? "não verificado" : `${repo.readme_score}/100`],
-      ["CI (24 h)", CI[repo.ci] ?? repo.ci],
+      ["CI", CI[repo.ci] ?? repo.ci],
       ["PRs abertos", `${num(repo.open_prs)} (${num(repo.stale_prs)} parados)`]]
       .flatMap(([label, value]) => [h("dt", { text: label }), h("dd", { text: value })]));
   return h("article", { class: "card" },
