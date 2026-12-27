@@ -16,9 +16,10 @@ test("ci_health inspects repos concurrently and reports failures in repo order",
   const p = probe(), names = ["me/a", "me/b", "me/c", "me/d"];
   const gh: any = {
     getUserRepos: async () => names.map((full_name) => ({ owner: { login: "me" }, full_name })),
-    getRepo: (n: string) => p.call({ full_name: n, private: true }),
+    getRepo: (n: string) => p.call({ full_name: n, private: true, default_branch: "main" }),
     getRateLimit: async () => ({ resources: { core: { remaining: 5000, limit: 5000, reset: 0 } } }),
-    getWorkflowRuns: (n: string) => p.call(n === "me/c" ? [] : [{ name: n, conclusion: "failure", created_at: recent, html_url: "u", head_branch: "main" }]),
+    getWorkflowRuns: (n: string) => p.call(n === "me/c" ? [] : [{ name: n, workflow_id: 1, event: "push", path: ".github/workflows/ci.yml", head_sha: "s", conclusion: "failure", created_at: recent, html_url: "u", head_branch: "main" }]),
+    listContents: async () => [{ path: ".github/workflows/ci.yml" }], getWorkflows: async () => [{ id: 1, path: ".github/workflows/ci.yml", state: "active" }], getCheckRuns: async () => [],
   };
   const r: any = await new CIHealthAgent(base(gh)).run();
   expect(p.peak()).toBeGreaterThanOrEqual(3);

@@ -50,16 +50,44 @@ describe("branch_cleaner", () => {
 });
 
 describe("ci_health", () => {
+  const run = (name: string, conclusion: string, h: number, over: any = {}) => ({ name, workflow_id: name, event: "push", path: `.github/workflows/${name}.yml`, head_sha: name + h, conclusion, created_at: hoursAgo(h), html_url: "u", head_branch: "main", ...over });
+  const workflows = (...names: string[]) => ({
+    listContents: async () => names.map((n) => ({ path: `.github/workflows/${n}.yml` })), getCheckRuns: async () => [],
+    getWorkflows: async () => names.map((n) => ({ id: n, path: `.github/workflows/${n}.yml`, state: "active" })),
+  });
+  const watch = async (repos: Record<string, any[] | Error>) => {
+    sent.length = 0;
+    const gh: any = {
+      getUserRepos: async () => Object.keys(repos).map((n) => ({ owner: { login: "me" }, full_name: `me/${n}` })), getRepo: async (n: string) => ({ full_name: n, private: true, default_branch: "main" }),
+      getRateLimit: async () => ({ resources: { core: { remaining: 5000, limit: 5000, reset: 0 } } }), ...workflows("ci"),
+      getWorkflowRuns: async (n: string) => { const r = repos[n.slice(3)]!; if (r instanceof Error) throw r; return r; },
+    };
+    return { r: await new CIHealthAgent({ ...base(gh), remediate: false }).run(), text: sent.at(-1)! };
+  };
+  test("Telegram lists only what is still broken on the default branch, however old, newest first", async () => {
+    const { r, text } = await watch({
+      fixed: [run("ci", "success", 1), run("ci", "failure", 2)], pr: [run("ci", "failure", 1, { event: "pull_request" }), run("ci", "success", 9)],
+      old: [run("ci", "failure", 75)], today: [run("ci", "timed_out", 3)],
+    });
+    expect(r.failures.map((f: any) => f.repo)).toEqual(["me/old", "me/today"]);
+    expect(text).toContain("Workflows quebrados na branch principal:</b> <code>2</code>");
+    expect(text.split("\n").filter((l) => l.includes("<a href")).map((l) => l.replace(/<[^>]+>/g, ""))).toEqual(["⏱️ me/today — ci (nas últimas 24 h)", "❌ me/old — ci (há 3 dias)"]);
+    expect(text).not.toContain("não verificados");
+  });
+  test("a repository that could not be read is counted, not silently healthy; a long list says how many are left", async () => {
+    const { r, text } = await watch({ gone: new Error("403"), ...Object.fromEntries(Array.from({ length: 18 }, (_, i) => [`r${i}`, [run("ci", "failure", i + 1)]])) });
+    expect(r).toMatchObject({ count: 18, unchecked: 1 });
+    expect(text).toContain("… e mais 3 workflow(s).");
+    expect(text).toContain("Repositórios não verificados:</b> <code>1</code>");
+  });
   test("collects failures and remediates public repos only", async () => {
     const tasks: string[] = [];
     const gh: any = {
       getUserRepos: async () => [{ owner: { login: "me" }, full_name: "me/pub" }, { owner: { login: "me" }, full_name: "me/priv" }],
-      getRepo: async (n: string) => ({ full_name: n, private: n.endsWith("priv") }),
+      getRepo: async (n: string) => ({ full_name: n, private: n.endsWith("priv"), default_branch: "main" }),
       getRateLimit: async () => ({ resources: { core: { remaining: 5000, limit: 5000, reset: 0 } } }),
-      getWorkflowRuns: async () => [
-        { name: "ci", conclusion: "failure", created_at: hoursAgo(1), html_url: "u", head_branch: "main" },
-        { name: "ok", conclusion: "success", created_at: hoursAgo(1), html_url: "u" },
-        { name: "old", conclusion: "failure", created_at: hoursAgo(48), html_url: "u" }],
+      getWorkflowRuns: async () => [run("ci", "failure", 1), run("ok", "success", 1), run("fixed", "success", 1), run("fixed", "failure", 2)],
+      ...workflows("ci", "ok", "fixed"),
     };
     const a = new CIHealthAgent(base(gh));
     (a as any).createOpencodeTask = async (repo: string) => { tasks.push(repo); return { status: "task_created", task_id: "1", task_url: "tu" }; };
