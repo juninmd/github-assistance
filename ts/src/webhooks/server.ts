@@ -8,7 +8,7 @@ import { QueueWorker } from "../queue/worker.ts";
 import { runAgent } from "../run-agent.ts";
 import { getLogger } from "../utils/logger.ts";
 import { GitHubAppAuth, validSignature } from "./auth.ts";
-import { extractPrRefs, makePrHandler } from "./dispatcher.ts";
+import { extractPrRefs, makePrHandler, wakeOf } from "./dispatcher.ts";
 import { startRetention } from "./retention.ts";
 import { startQueueRetention } from "../queue/retention.ts";
 import { DeliveryStore } from "./store.ts";
@@ -92,7 +92,7 @@ export function createApp(config: Settings): App {
     if (!SUPPORTED_EVENTS.has(event)) return json({ accepted: false, reason: "unsupported_event" });
     const prRefs = extractPrRefs(event, payload);
     const [created] = store.recordAndEnqueue(delivery, event, payload, prRefs, {
-      mode: config.automationMode, maxAttempts: config.queueMaxAttempts, priority: Math.max(0, ...prRefs.map((r) => priorities.priorityFor(r))),
+      mode: config.automationMode, maxAttempts: config.queueMaxAttempts, priority: Math.max(0, ...prRefs.map((r) => priorities.priorityFor(r))), wake: wakeOf(event),
     });
     log.info("Webhook persisted", { delivery, event, duplicate: !created });
     return json({ accepted: true, duplicate: !created, mode: config.automationMode, pr_refs: prRefs });

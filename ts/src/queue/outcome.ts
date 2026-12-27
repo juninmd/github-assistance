@@ -2,6 +2,8 @@
 import { connection, rowToJob, type Job } from "./schema.ts";
 
 const FINAL = ["succeeded", "blocked"];
+/** Waits that only the clock ends (GitHub quota, minimum PR age): no event may shorten them. */
+export const CLOCK_WAITS = ["rate_limited", "pr_too_young"];
 
 export function nextStatus(
   status: string, attempts: number, maxAttempts: number, reprocessPending: number | boolean,
@@ -35,7 +37,9 @@ export function completeJob(path: string, jobId: string, status: string, o: Comp
       db.exec("ROLLBACK");
       return {};
     }
-    const [next, immediate] = nextStatus(status, row.attempts, row.max_attempts, row.reprocess_pending);
+    const clockWait = status === "waiting" && CLOCK_WAITS.includes(o.decision ?? "");
+    // The run after a clock wait reads the newest payload anyway, so the event that arrived meanwhile is not lost.
+    const [next, immediate] = nextStatus(status, row.attempts, row.max_attempts, clockWait ? 0 : row.reprocess_pending);
     const retrying = next === "pending" ? 1 : 0;
     // A coalesced event re-evaluates from scratch; only real failures consume the retry budget.
     const waiting = status === "waiting";

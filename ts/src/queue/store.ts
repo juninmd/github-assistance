@@ -6,11 +6,18 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Database } from "bun:sqlite";
-import { completeJob, reprocessJob, type CompleteOpts } from "./outcome.ts";
+import { CLOCK_WAITS, completeJob, reprocessJob, type CompleteOpts } from "./outcome.ts";
 import { countJobs, getJob, jobStats, listJobs, type Filters } from "./read.ts";
 import { DROPPED_INDEXES, INDEXES, SCHEMA, connection, rowToJob, type Job } from "./schema.ts";
 
-export type EnqueueOpts = { priority?: number; max_attempts?: number; repo?: string | null; now?: number };
+/**
+ * What the event means for a job that is already scheduled for later: `restart` (new commit or a person acting) runs it now
+ * with a fresh retry budget; `recheck` (CI finished) only ends a wait for checks, never the backoff of a failed run.
+ */
+export type Wake = "restart" | "recheck";
+export type EnqueueOpts = { priority?: number; max_attempts?: number; repo?: string | null; now?: number; wake?: Wake };
+/** One CI run ends in several events (check_suite, workflow_run, sibling workflows): let them settle into one run. */
+export const RECHECK_SETTLE_SECONDS = 10;
 const nowS = () => Date.now() / 1000;
 
 export class JobStore {
@@ -46,18 +53,19 @@ export class JobStore {
     }
     const now = o.now ?? nowS();
     const json = JSON.stringify(payload ?? {});
-    const row = db.query("SELECT id, status FROM jobs WHERE kind=? AND key=?").get(kind, key) as any;
+    const row = db.query("SELECT id, status, attempts, max_attempts, next_run_at, decision, next_action FROM jobs WHERE kind=? AND key=?").get(kind, key) as any;
     if (row) {
       if (row.status === "running") {
         db.query("UPDATE jobs SET payload=?, reprocess_pending=1, updated_at=? WHERE id=?").run(json, now, row.id);
       } else if (row.status === "pending") {
         // Not started yet: the queued run will read the fresh payload, so no extra run is needed.
         // A changed QUEUE_MAX_ATTEMPTS applies to jobs that have not started yet (#185).
-        if (o.max_attempts != null) {
-          db.query("UPDATE jobs SET payload=?, max_attempts=?, updated_at=? WHERE id=?").run(json, o.max_attempts, now, row.id);
-        } else {
-          db.query("UPDATE jobs SET payload=?, updated_at=? WHERE id=?").run(json, now, row.id);
-        }
+        const restart = o.wake === "restart", held = CLOCK_WAITS.includes(row.decision);
+        const wakes = !held && (restart || (o.wake === "recheck" && row.next_action === "wait"));
+        // Only ever earlier: a stream of events can neither postpone the run nor go around a clock wait.
+        const due = wakes ? Math.min(row.next_run_at, restart ? now : now + RECHECK_SETTLE_SECONDS) : row.next_run_at;
+        db.query("UPDATE jobs SET payload=?, max_attempts=?, attempts=?, next_run_at=?, updated_at=? WHERE id=?")
+          .run(json, o.max_attempts ?? row.max_attempts, restart ? 0 : row.attempts, due, now, row.id);
       } else {
         // Terminal job being requeued: attempts reset, so the configured ceiling applies too.
         if (o.max_attempts != null) {

@@ -21,6 +21,11 @@ Webhook deliveries and their PR jobs are persisted **atomically** in SQLite
 - **Re-evaluation guarantee**: a new event for a running job sets
   `reprocess_pending`; when the current round finishes a fresh round is
   scheduled immediately, so no event is lost.
+- **Waking**: a new commit, review or comment runs a PR scheduled for later right
+  away, with a fresh retry budget. `check_suite`/`workflow_run` end only a wait for
+  checks (10 s later, so the events of one CI run become one round), never the
+  backoff of a failure. Nothing shortens a spent GitHub quota (`rate_limited`) or
+  the minimum age (`pr_too_young`), not even an event during that round.
 - **Storage**: one cached connection per thread (`schema.connection`), claim and
   completion as single `UPDATE … RETURNING` statements, and indexes for the
   claim and listing paths. Numbers: [BENCHMARK.md](BENCHMARK.md).
