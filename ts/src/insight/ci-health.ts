@@ -12,7 +12,7 @@ const hasVerdict = (r: Run) => r.conclusion === "success" || FAILED.has(r.conclu
 /** A fork's branch can share the default branch's name, and Dependabot's own update jobs are not CI. */
 const isCi = (r: Run) => !String(r.event).startsWith("pull_request") && !isDependabot(r.path);
 const isDependabot = (path: unknown) => String(path).startsWith("dynamic/dependabot/");
-const PAGE = 100;
+const PAGE = 100, HIDDEN_PAGE = 15;
 /** How many billing-refused runs in a row are looked past before giving up on a workflow. */
 const MAX_REFUSED = 3;
 const DIR = ".github/workflows";
@@ -25,6 +25,7 @@ export async function ciHealth(gh: GithubClient, repo: string, branch: string): 
   const seen = page.some(isCi), full = page.length >= PAGE;
   const byWorkflow = new Map<number, Run[]>();
   for (const r of verdicts(page)) (byWorkflow.get(r.workflow_id) ?? byWorkflow.set(r.workflow_id, []).get(r.workflow_id)!).push(r);
+  let undecided = false;
   if (full || [...byWorkflow.values()].some((runs) => FAILED.has(runs[0]!.conclusion))) {
     // GitHub keeps listing a deleted workflow as active, and nobody can turn green one that is gone or switched off.
     const [files, workflows] = await Promise.all([gh.listContents(repo, DIR), gh.getWorkflows(repo)]);
@@ -32,9 +33,10 @@ export async function ciHealth(gh: GithubClient, repo: string, branch: string): 
     const live = new Map(workflows.filter((w) => w.state === "active" && (paths.has(w.path) || !String(w.path).startsWith(`${DIR}/`))).map((w) => [w.id, w]));
     for (const id of byWorkflow.keys()) if (!live.has(id)) byWorkflow.delete(id);
     // A chatty workflow (one run per comment) can push the others out of the page: ask for those by name.
-    const hidden = full ? [...live.values()].filter((w) => !byWorkflow.has(w.id) && paths.has(w.path)) : [];
-    for (const [i, runs] of (await Promise.all(hidden.map((w) => gh.getWorkflowRuns(repo, { ...query, workflow: w.id, limit: 5 })))).entries()) {
+    const hidden = full ? [...live.values()].filter((w) => !byWorkflow.has(w.id) && !isDependabot(w.path)) : [];
+    for (const [i, runs] of (await Promise.all(hidden.map((w) => gh.getWorkflowRuns(repo, { ...query, workflow: w.id, limit: HIDDEN_PAGE })))).entries()) {
       const found = verdicts(runs);
+      if (!found.length && runs.length >= HIDDEN_PAGE) undecided = true;
       if (found.length) byWorkflow.set(hidden[i]!.id, found);
     }
   }
@@ -52,6 +54,6 @@ export async function ciHealth(gh: GithubClient, repo: string, branch: string): 
   const last = await Promise.all([...byWorkflow.values()].map(decisive));
   const failing = last.filter((r): r is Run => !!r && FAILED.has(r.conclusion)).map((r) => String(r.name || r.path).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 60)).sort();
   if (failing.length) return { state: "failing", failing };
-  if (!last.length) return { state: seen ? "unknown" : "none", failing };
-  return { state: last.includes(null) ? "unknown" : "ok", failing };
+  if (!last.length) return { state: seen || undecided ? "unknown" : "none", failing };
+  return { state: undecided || last.includes(null) ? "unknown" : "ok", failing };
 }

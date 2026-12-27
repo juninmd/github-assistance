@@ -72,6 +72,10 @@ test("a workflow pushed out of the page by a chatty one is still judged", async 
   expect(await ciHealth(client, "o/r", "main")).toEqual({ state: "failing", failing: ["Validate"] });
   expect(calls).toMatchObject({ runs: 1, one: 1 });
   expect((await state([...noise, run("Validate", "success", 72)])).state).toBe("ok");
+  const cancelled = (n: number) => Array.from({ length: n }, (_, i) => run("Validate", "cancelled", 50 + i));
+  expect((await state([...noise, ...cancelled(8), run("Validate", "failure", 72)])).state).toBe("failing");
+  expect((await state([...noise, ...cancelled(20), run("Validate", "failure", 72)])).state).toBe("unknown");
+  expect((await state([...noise, run("CodeQL", "failure", 72, { event: "dynamic", path: "dynamic/github-code-scanning/codeql" })])).failing).toEqual(["CodeQL"]);
 });
 test("a lookup that fails is never a guess: the caller gets the error and shows unknown", async () => {
   const refused = run("Validate", "failure", 1);
