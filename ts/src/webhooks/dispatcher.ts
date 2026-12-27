@@ -1,7 +1,7 @@
 /** Route GitHub webhook events to durable PR automation jobs. */
 import { Priorities } from "../config/priorities.ts";
 import type { Settings } from "../config/settings.ts";
-import { JobStore } from "../queue/store.ts";
+import { JobStore, type Wake } from "../queue/store.ts";
 import type { Job } from "../queue/schema.ts";
 import type { Handler } from "../queue/worker.ts";
 import { AUTOMATION_MODES } from "../config/settings.ts";
@@ -32,6 +32,12 @@ export function isBotActor(payload: Record<string, any>): boolean {
 export function isBotBody(body: string): boolean {
   return body.includes("<!--") || body.includes("Origem Automatizada") || body.includes("**Tentativa ");
 }
+
+/** A single finished job (`check_run`) or commit status does not mean CI is done, so those keep the scheduled re-check. */
+const WAKE: Record<string, Wake> = {
+  pull_request: "restart", pull_request_review: "restart", issue_comment: "restart", check_suite: "recheck", workflow_run: "recheck",
+};
+export const wakeOf = (event: string): Wake | undefined => WAKE[event];
 
 export function extractPrRefs(event: string, payload: Record<string, any>): string[] {
   const repo = payload.repository?.full_name;

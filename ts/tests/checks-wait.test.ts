@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mustWaitForChecks } from "../src/agents/pr_assistant/checks-wait.ts";
+import { mustWaitForChecks, settleAfterPush } from "../src/agents/pr_assistant/checks-wait.ts";
 
 const now = Date.parse("2026-01-01T12:00:00Z"), min = (n: number) => now - n * 60_000;
 const pending = { state: "pending", pending_checks: ["lint", "e2e"] };
@@ -12,4 +12,10 @@ test("unknown head time keeps waiting until next run", () => expect(mustWaitForC
 test("can be disabled", () => {
   process.env.CHECKS_WAIT_ENABLED = "false";
   try { expect(mustWaitForChecks(pending, min(1), now)).toBe(false); } finally { delete process.env.CHECKS_WAIT_ENABLED; }
+});
+test("green or absent checks are believed only 90 s after the PR last changed", () => {
+  const ago = (s: number) => new Date(now - s * 1000).toISOString(), noCi = { state: "success", no_ci: true };
+  expect([settleAfterPush(noCi, ago(5), now), settleAfterPush({ state: "success" }, ago(30), now)]).toEqual([85, 60]);
+  expect([settleAfterPush(noCi, ago(90), now), settleAfterPush({ state: "failure" }, ago(5), now), settleAfterPush(noCi, undefined, now)]).toEqual([0, 0, 0]);
+  expect(settleAfterPush(noCi, ago(-3600), now)).toBe(90); // clock skew never waits longer than the window
 });

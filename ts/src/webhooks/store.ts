@@ -1,7 +1,7 @@
 /** Durable webhook delivery state + atomic webhook-to-job persistence. */
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { JobStore } from "../queue/store.ts";
+import { JobStore, type Wake } from "../queue/store.ts";
 import { connection } from "../queue/schema.ts";
 
 export class DeliveryStore {
@@ -21,7 +21,7 @@ export class DeliveryStore {
 
   /** Persist delivery + PR jobs in one transaction. Duplicate deliveries never create or reopen jobs. */
   recordAndEnqueue(deliveryId: string, event: string, payload: Record<string, any>, prRefs: string[],
-    o: { mode: string; priority?: number; now?: number; maxAttempts?: number }): [boolean, string[]] {
+    o: { mode: string; priority?: number; now?: number; maxAttempts?: number; wake?: Wake }): [boolean, string[]] {
     const db = this.db();
     const action = payload.action ?? null, repository = payload.repository?.full_name ?? null;
     const ids: string[] = [];
@@ -33,7 +33,7 @@ export class DeliveryStore {
       if (created) {
         const jp = { mode: o.mode, event, action, delivery_id: deliveryId };
         for (const ref of prRefs) {
-          const [id] = this.jobs.upsert(db, "pr", ref, jp, { priority: o.priority ?? 0, max_attempts: o.maxAttempts, repo: ref.split("#", 1)[0], now: o.now });
+          const [id] = this.jobs.upsert(db, "pr", ref, jp, { priority: o.priority ?? 0, max_attempts: o.maxAttempts, repo: ref.split("#", 1)[0], now: o.now, wake: o.wake });
           ids.push(id);
         }
       }
