@@ -64,7 +64,8 @@ export async function performRequest(deps: RequestDeps, method: string, path: st
 
 export async function paginateWith<T = any>(request: RequestFn, path: string, o: { limit?: number; key?: string } = {}): Promise<T[]> {
   const out: T[] = [];
-  let next: string | null = path + (path.includes("?") ? "&" : "?") + "per_page=100";
+  // Asking only for what is needed keeps heavy lists (a workflow run is ~14 KB) small enough for the ETag cache.
+  let next: string | null = `${path}${path.includes("?") ? "&" : "?"}per_page=${Math.min(o.limit || 100, 100)}`;
   while (next && out.length < (o.limit ?? Infinity)) {
     const res: Response = await request("GET", next, undefined, { raw: true });
     const data = await res.json();

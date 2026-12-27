@@ -94,3 +94,8 @@ test("pr-insight health renders snapshots, supports --json and --strict", () => 
   expect(rejected.exitCode).toBe(2);
   expect(rejected.stderr.toString()).toContain("Invalid snapshot");
 });
+
+test("a workflow name in a snapshot cannot forge lines of the report", () => {
+  const [r] = parseHealthSnapshot(JSON.stringify([base("me/x", { ci: "failing", ci_failing: ["A\n  2. me/fake: saudável"] })]));
+  expect(formatHealthReport(buildHealthReport([r!])).split("\n").filter((l) => l.includes("me/fake"))).toEqual(["     • CI com falha na branch principal: A  2. me/fake: saudável"]);
+});

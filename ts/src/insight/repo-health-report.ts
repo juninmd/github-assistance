@@ -45,10 +45,11 @@ export function formatHealthReport(report: HealthReport): string {
   }
   lines.push("", "Repositórios:");
   report.repos.forEach((r, i) => {
-    const name = r.repo.replace(/[\u0000-\u001f\u007f]/g, "");
+    const clean = (t: string) => t.replace(/[\u0000-\u001f\u007f]/g, "");
+    const name = clean(r.repo);
     if (!r.problems.length) { lines.push(`  ${i + 1}. ${name} — saudável`); return; }
     lines.push(`  ${i + 1}. ${name} — ${r.problems.length} problema(s)`);
-    for (const p of r.problems) lines.push(`     • ${p}`);
+    for (const p of r.problems) lines.push(`     • ${clean(p)}`);
   });
   return lines.join("\n");
 }

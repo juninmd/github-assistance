@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { ciHealth } from "../src/insight/ci-health.ts";
+import { paginateWith } from "../src/github/client-request.ts";
 import { GithubClient } from "../src/github/client.ts";
 import { problemsOf } from "../src/insight/repo-health.ts";
 
@@ -15,9 +16,9 @@ function gh(runs: any[], o: { files?: string[]; states?: Record<string, string>;
   const calls: Record<string, number> = {}, asked: any[] = [], names = [...new Set(runs.map((r) => r.name))];
   const hit = <T>(name: string, value: T) => { calls[name] = (calls[name] ?? 0) + 1; return value; };
   const client: any = {
-    getWorkflowRuns: async (_r: string, q: any) => { asked.push(q); return hit("runs", runs); },
+    getWorkflowRuns: async (_r: string, q: any) => { asked.push(q); return hit(q.workflow ? "one" : "runs", runs.filter((r) => !q.workflow || r.workflow_id === q.workflow).slice(0, q.limit)); },
     listContents: async () => hit("files", (o.files ?? names).map((n) => ({ path: `${DIR}/${n}.yml` }))),
-    getWorkflows: async () => hit("workflows", names.map((n) => ({ id: n, state: o.states?.[n] ?? "active" }))),
+    getWorkflows: async () => hit("workflows", names.map((n) => ({ id: n, path: runs.find((r) => r.name === n).path, state: o.states?.[n] ?? "active" }))),
     getCheckRuns: async (_r: string, sha: string) => hit("checks", runs.filter((r) => r.head_sha === sha).map((r) => ({ id: r.id, name: "job", conclusion: r.conclusion, check_suite: { id: r.check_suite_id }, output: { summary: null, annotations_count: 1 } }))),
     paginate: async (p: string) => hit("notes", [{ message: o.refused?.includes(Number(/check-runs\/(\d+)/.exec(p)?.[1])) ? BILLING : "Process completed with exit code 1." }]),
   };
@@ -65,6 +66,30 @@ test("a healthy repository costs one call; lookups for refused runs are capped",
   expect((await ciHealth(bad.client, "o/r", "main")).state).toBe("unknown");
   expect(bad.calls).toEqual({ runs: 1, files: 1, workflows: 1, checks: 3, notes: 3 });
 });
+test("a workflow pushed out of the page by a chatty one is still judged", async () => {
+  const noise = Array.from({ length: 120 }, (_, i) => run("Comments", "success", i / 100, { event: "issue_comment" }));
+  const { client, calls } = gh([...noise, run("Validate", "failure", 72)]);
+  expect(await ciHealth(client, "o/r", "main")).toEqual({ state: "failing", failing: ["Validate"] });
+  expect(calls).toMatchObject({ runs: 1, one: 1 });
+  expect((await state([...noise, run("Validate", "success", 72)])).state).toBe("ok");
+});
+test("a lookup that fails is never a guess: the caller gets the error and shows unknown", async () => {
+  const refused = run("Validate", "failure", 1);
+  for (const broken of ["getCheckRuns", "paginate", "listContents", "getWorkflows"]) {
+    const { client } = gh([refused, run("Validate", "success", 9)], { refused: [refused.id] });
+    client[broken] = async () => { throw new Error("403"); };
+    await expect(ciHealth(client, "o/r", "main")).rejects.toThrow("403");
+  }
+});
+test("a workflow billing kept from running leaves the repository unverified, not healthy", async () => {
+  const refused = [1, 2, 3].map((h) => run("Validate", "failure", h)), o = { refused: refused.map((r) => r.id) };
+  expect((await state([...refused, run("Validate", "failure", 9), run("Labeler", "success", 1)], o)).state).toBe("unknown");
+});
+test("workflows of the same push share one check-run lookup", async () => {
+  const same = { head_sha: "abc" }, { client, calls } = gh([run("A", "failure", 1, same), run("B", "failure", 1, same), run("C", "failure", 1, same)]);
+  expect((await ciHealth(client, "o/r", "main")).failing).toEqual(["A", "B", "C"]);
+  expect(calls.checks).toBe(1);
+});
 test("no runs at all is none, and the problem names at most three workflows", async () => {
   expect(await state([])).toEqual({ state: "none", failing: [] });
   const base = { repo: "o/r", agents_md: true, readme_score: 95, readme_missing: [], ci: "failing" as const, stale_prs: 0, open_prs: 0, blocked_jobs: 0 };
@@ -76,5 +101,11 @@ test("the client asks GitHub for the branch, escaped", async () => {
   c.paginate = (async (p: string) => { urls.push(p); return []; }) as any;
   await c.getWorkflowRuns("o/r", { status: "completed", branch: "release/1&x", limit: 100 });
   await c.getWorkflowRuns("o/r");
-  expect(urls).toEqual(["/repos/o/r/actions/runs?status=completed&branch=release%2F1%26x", "/repos/o/r/actions/runs"]);
+  await c.getWorkflowRuns("o/r", { workflow: 7 });
+  expect(urls).toEqual(["/repos/o/r/actions/runs?status=completed&branch=release%2F1%26x", "/repos/o/r/actions/runs", "/repos/o/r/actions/workflows/7/runs"]);
+});
+test("a short list asks for a short page; a long one still pages by 100", async () => {
+  const urls: string[] = [], request: any = async (_m: string, p: string) => { urls.push(p); return Response.json({ items: [1] }); };
+  for (const limit of [5, 100, 250, undefined]) await paginateWith(request, "/x?a=1", { key: "items", limit });
+  expect(urls).toEqual(["/x?a=1&per_page=5", ...Array(3).fill("/x?a=1&per_page=100")]);
 });

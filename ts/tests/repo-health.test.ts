@@ -27,7 +27,7 @@ test("repoHealth joins the signals per repo, ranks unhealthy first and caches", 
     pathExists: async (r: string) => { calls++; return r === "me/good"; },
     getReadme: async (r: string) => (r === "me/good" ? { path: "README.md", content: GOOD_README } : null),
     getWorkflowRuns: async (r: string) => [{ id: 1, workflow_id: 1, name: "Validate", event: "push", path: ".github/workflows/validate.yml", head_sha: "s", conclusion: r === "me/bad" ? "failure" : "success", created_at: hoursAgo(1) }],
-    listContents: async () => [{ path: ".github/workflows/validate.yml" }], getWorkflows: async () => [{ id: 1, state: "active" }], getCheckRuns: async () => [],
+    listContents: async () => [{ path: ".github/workflows/validate.yml" }], getWorkflows: async () => [{ id: 1, path: ".github/workflows/validate.yml", state: "active" }], getCheckRuns: async () => [],
   };
   const out = await repoHealth(s, gh);
   expect(out.map((r) => r.repo)).toEqual(["me/bad", "me/good"]);

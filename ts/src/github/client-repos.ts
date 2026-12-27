@@ -4,7 +4,7 @@ import { GithubClient, GithubError, encodePath } from "./client.ts";
 export function attachRepoMethods(): void {
 GithubClient.prototype.getWorkflowRuns = async function (repo, o = {}) {
   const q = new URLSearchParams({ ...(o.status ? { status: o.status } : {}), ...(o.branch ? { branch: o.branch } : {}) }).toString();
-  return this.paginate(`/repos/${repo}/actions/runs${q ? `?${q}` : ""}`, { limit: o.limit ?? 30, key: "workflow_runs" });
+  return this.paginate(`/repos/${repo}/actions/${o.workflow ? `workflows/${o.workflow}/` : ""}runs${q ? `?${q}` : ""}`, { limit: o.limit ?? 30, key: "workflow_runs" });
 };
 GithubClient.prototype.getWorkflows = function (repo) { return this.paginate(`/repos/${repo}/actions/workflows`, { key: "workflows" }); };
 GithubClient.prototype.getBranches = function (repo) { return this.paginate(`/repos/${repo}/branches`); };

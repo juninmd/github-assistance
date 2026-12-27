@@ -163,7 +163,7 @@ export interface GithubClient {
   createIssue(repo: string, o: { title: string; body?: string; labels?: string[] }): Promise<PR>;
 }
 export interface GithubClient {
-  getWorkflowRuns(repo: string, o?: { status?: string; branch?: string; limit?: number }): Promise<any[]>;
+  getWorkflowRuns(repo: string, o?: { status?: string; branch?: string; workflow?: number; limit?: number }): Promise<any[]>;
   getWorkflows(repo: string): Promise<any[]>;
   getBranches(repo: string): Promise<any[]>;
   compare(repo: string, base: string, head: string): Promise<any>;
