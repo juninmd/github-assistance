@@ -1,18 +1,12 @@
 import { beforeEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ciState, clearRepoHealthCache, problemsOf, repoHealth } from "../src/insight/repo-health.ts";
+import { clearRepoHealthCache, problemsOf, repoHealth } from "../src/insight/repo-health.ts";
 import { testSettings, tmp } from "./helpers.ts";
 
 beforeEach(clearRepoHealthCache);
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 const GOOD_README = `# Proj\n\n${"Uma descrição longa do projeto. ".repeat(6)}\n\n![b](https://img.shields.io/x.svg)\n\n## Instalação\ninstall\n\n## Uso\nuso\n\n## Configuração\nconfig\n\n## Licença\nMIT\n\n## Contribuindo\nok\n\n![shot](a.png)\n`;
-
-test("ciState: failure only counts inside 24 h, no runs means none", () => {
-  expect(ciState([])).toBe("none");
-  expect(ciState([{ conclusion: "failure", created_at: hoursAgo(2) }])).toBe("failing");
-  expect(ciState([{ conclusion: "failure", created_at: hoursAgo(30) }, { conclusion: "success", created_at: hoursAgo(1) }])).toBe("ok");
-});
 
 test("problemsOf puts the merge blocker first and stays empty when healthy", () => {
   const ok = { repo: "o/r", agents_md: true, readme_score: 95, readme_missing: [], ci: "ok" as const, stale_prs: 0, open_prs: 0, blocked_jobs: 0 };
@@ -28,15 +22,17 @@ test("repoHealth joins the signals per repo, ranks unhealthy first and caches", 
   const s = await testSettings({ WEBHOOK_DATABASE_PATH: join(dir, "w.db"), GITHUB_OWNER: "me", REPOSITORY_ALLOWLIST_PATH: join(dir, "none.json") });
   let calls = 0;
   const gh: any = {
-    getUserRepos: async () => [{ owner: { login: "me" }, full_name: "me/good" }, { owner: { login: "me" }, full_name: "me/bad" }, { owner: { login: "me" }, full_name: "me/old", archived: true }, { owner: { login: "other" }, full_name: "other/x" }],
+    getUserRepos: async () => [{ owner: { login: "me" }, full_name: "me/good", default_branch: "main" }, { owner: { login: "me" }, full_name: "me/bad", default_branch: "main" }, { owner: { login: "me" }, full_name: "me/old", archived: true }, { owner: { login: "other" }, full_name: "other/x" }],
     searchPrs: async () => [{ repository_url: "https://api.github.com/repos/me/bad", updated_at: hoursAgo(48), number: 1 }],
     pathExists: async (r: string) => { calls++; return r === "me/good"; },
     getReadme: async (r: string) => (r === "me/good" ? { path: "README.md", content: GOOD_README } : null),
-    getWorkflowRuns: async (r: string) => (r === "me/bad" ? [{ conclusion: "failure", created_at: hoursAgo(1) }] : [{ conclusion: "success", created_at: hoursAgo(1) }]),
+    getWorkflowRuns: async (r: string) => [{ id: 1, workflow_id: 1, name: "Validate", event: "push", path: ".github/workflows/validate.yml", head_sha: "s", conclusion: r === "me/bad" ? "failure" : "success", created_at: hoursAgo(1) }],
+    listContents: async () => [{ path: ".github/workflows/validate.yml" }], getWorkflows: async () => [{ id: 1, path: ".github/workflows/validate.yml", state: "active" }], getCheckRuns: async () => [],
   };
   const out = await repoHealth(s, gh);
   expect(out.map((r) => r.repo)).toEqual(["me/bad", "me/good"]);
-  expect(out[0]).toMatchObject({ agents_md: false, readme_score: 0, ci: "failing", stale_prs: 1, open_prs: 1 });
+  expect(out[0]).toMatchObject({ agents_md: false, readme_score: 0, ci: "failing", ci_failing: ["Validate"], stale_prs: 1, open_prs: 1 });
+  expect(out[0]!.problems).toContain("CI com falha na branch principal: Validate");
   expect(out[1]!.problems).toEqual([]);
   await repoHealth(s, gh);
   expect(calls).toBe(2);
@@ -57,13 +53,13 @@ const settings = (dir: string, allowlist = "none.json") => testSettings({ WEBHOO
 const portfolio = (repos: any[]) => {
   const calls = { files: 0, runs: 0 };
   const gh: any = {
-    getUserRepos: async () => repos, searchPrs: async () => [],
+    getUserRepos: async () => repos, searchPrs: async () => [], getRepo: async () => ({ default_branch: "main" }),
     pathExists: async () => { calls.files++; return true; }, getReadme: async () => { calls.files++; return { path: "README.md", content: GOOD_README }; },
     getWorkflowRuns: async () => { calls.runs++; return []; },
   };
   return { gh, calls };
 };
-const mine = (name: string, pushed_at = "2026-01-01T00:00:00Z", extra = {}) => ({ owner: { login: "me" }, full_name: `me/${name}`, pushed_at, ...extra });
+const mine = (name: string, pushed_at = "2026-01-01T00:00:00Z", extra = {}) => ({ owner: { login: "me" }, full_name: `me/${name}`, default_branch: "main", pushed_at, ...extra });
 
 test("every repository of a large portfolio is reported, not only the first 40 by name", async () => {
   const { gh } = portfolio(Array.from({ length: 117 }, (_, i) => mine(`r${String(i).padStart(3, "0")}`)));

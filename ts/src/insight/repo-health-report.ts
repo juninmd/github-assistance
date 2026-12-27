@@ -4,7 +4,7 @@ import { problemsOf, problemItems, type CiState, type ProblemCode, type RepoHeal
 const PRIORITY_LABEL: Record<ProblemCode, string> = {
   agents_md: "AGENTS.md ausente",
   readme: "README abaixo da nota mínima",
-  ci: "CI com falha nas últimas 24 h",
+  ci: "CI com falha na branch principal",
   blocked_jobs: "PRs bloqueados na fila",
   stale_prs: "PRs sem atualização há mais de 24 h",
 };
@@ -45,10 +45,11 @@ export function formatHealthReport(report: HealthReport): string {
   }
   lines.push("", "Repositórios:");
   report.repos.forEach((r, i) => {
-    const name = r.repo.replace(/[\u0000-\u001f\u007f]/g, "");
+    const clean = (t: string) => t.replace(/[\u0000-\u001f\u007f]/g, "");
+    const name = clean(r.repo);
     if (!r.problems.length) { lines.push(`  ${i + 1}. ${name} — saudável`); return; }
     lines.push(`  ${i + 1}. ${name} — ${r.problems.length} problema(s)`);
-    for (const p of r.problems) lines.push(`     • ${p}`);
+    for (const p of r.problems) lines.push(`     • ${clean(p)}`);
   });
   return lines.join("\n");
 }
@@ -67,9 +68,11 @@ function parseRepo(value: unknown, index: number): RepoHealth {
   for (const k of ["stale_prs", "open_prs", "blocked_jobs"] as const) if (!isInt(r[k])) throw new Error(`${at}.${k} must be a non-negative integer`);
   const missing = r.readme_missing ?? [];
   if (!Array.isArray(missing) || !missing.every((m) => typeof m === "string")) throw new Error(`${at}.readme_missing must be an array of strings`);
+  const failing = r.ci_failing ?? [];
+  if (!Array.isArray(failing) || !failing.every((m) => typeof m === "string")) throw new Error(`${at}.ci_failing must be an array of strings`);
   const base = {
     repo: r.repo.trim(), agents_md: r.agents_md as boolean | null, readme_score: r.readme_score as number | null,
-    readme_missing: missing as string[], ci: r.ci as CiState, stale_prs: r.stale_prs as number,
+    readme_missing: missing as string[], ci: r.ci as CiState, ci_failing: failing as string[], stale_prs: r.stale_prs as number,
     open_prs: r.open_prs as number, blocked_jobs: r.blocked_jobs as number,
   };
   return { ...base, problems: problemsOf(base) };

@@ -13,7 +13,7 @@ const unhealthy: RepoHealth = base("me/bad", {
   problems: [
     "AGENTS.md ausente: o bot não aprova nem mescla PRs aqui",
     "README com nota 40/100 (mínimo 70)",
-    "CI com falha nas últimas 24 h",
+    "CI com falha na branch principal",
     "1 PR(s) bloqueados na fila",
     "2 PR(s) sem atualização há mais de 24 h",
   ],
@@ -28,7 +28,7 @@ test("buildHealthReport ranks unhealthy repos first and summarizes priorities", 
   expect(report.priorities).toEqual([
     { code: "agents_md", label: "AGENTS.md ausente", repos: 1 },
     { code: "readme", label: "README abaixo da nota mínima", repos: 1 },
-    { code: "ci", label: "CI com falha nas últimas 24 h", repos: 1 },
+    { code: "ci", label: "CI com falha na branch principal", repos: 1 },
     { code: "blocked_jobs", label: "PRs bloqueados na fila", repos: 1 },
     { code: "stale_prs", label: "PRs sem atualização há mais de 24 h", repos: 1 },
   ]);
@@ -93,4 +93,9 @@ test("pr-insight health renders snapshots, supports --json and --strict", () => 
   const rejected = run("--input", invalid);
   expect(rejected.exitCode).toBe(2);
   expect(rejected.stderr.toString()).toContain("Invalid snapshot");
+});
+
+test("a workflow name in a snapshot cannot forge lines of the report", () => {
+  const [r] = parseHealthSnapshot(JSON.stringify([base("me/x", { ci: "failing", ci_failing: ["A\n  2. me/fake: saudável"] })]));
+  expect(formatHealthReport(buildHealthReport([r!])).split("\n").filter((l) => l.includes("me/fake"))).toEqual(["     • CI com falha na branch principal: A  2. me/fake: saudável"]);
 });

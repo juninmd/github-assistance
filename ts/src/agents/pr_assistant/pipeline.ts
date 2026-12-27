@@ -53,12 +53,17 @@ function processStatuses(statuses: R[], b: Buckets) {
   }
 }
 /** A job GitHub refused to start (billing) carries no summary; the reason lives only in the check-run annotations. */
-async function billingAnnotation(gh: GithubClient, repo: string, cr: R): Promise<string | null> {
+async function billingNote(gh: GithubClient, repo: string, cr: R): Promise<string | null> {
   if (!FAILING.has(cr.conclusion) || !cr.id || !(cr.output?.annotations_count > 0)) return null;
-  try {
-    const notes: R[] = await gh.paginate(`/repos/${repo}/check-runs/${cr.id}/annotations`);
-    return notes.map((n) => n.message).find(isBillingFailure) ?? null;
-  } catch { return null; }
+  const notes: R[] = await gh.paginate(`/repos/${repo}/check-runs/${cr.id}/annotations`);
+  return notes.map((n) => n.message).find(isBillingFailure) ?? null;
+}
+const billingAnnotation = (gh: GithubClient, repo: string, cr: R) => billingNote(gh, repo, cr).catch(() => null);
+/** True when billing refused every failed job of these check runs, so none of the code ran. Throws when it cannot tell. */
+export async function refusedByBilling(gh: GithubClient, repo: string, runs: R[]): Promise<boolean> {
+  const failed = runs.filter((cr) => FAILING.has(cr.conclusion));
+  const notes = await Promise.all(failed.map(async (cr) => isBillingFailure(checkRunSummary(cr)) || !!(await billingNote(gh, repo, cr))));
+  return notes.length > 0 && notes.every(Boolean);
 }
 const NOT_RUN = new Set(["cancelled", "skipped", "neutral"]);
 /**
