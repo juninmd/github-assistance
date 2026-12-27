@@ -167,7 +167,9 @@ export class PRAssistantAgent extends BaseAgent {
     return resolved.filter((p): p is PR => p !== null);
   }
   processPr(pr: PR, results: Results): Promise<void> { return processFlow.processPr(this, pr, results); }
-  pipelineStatus(pr: PR): Promise<Record<string, any>> {
+  /** `fresh` skips the per-run memo: a check can register or fail while a long review runs. */
+  pipelineStatus(pr: PR, fresh = false): Promise<Record<string, any>> {
+    if (fresh) return checkPipelineStatus(this.githubClient, pr);
     const repo = pr.base.repo.full_name;
     return this.memo(`pipeline:${repo}#${pr.number}@${pr.head?.sha ?? ""}`, () => checkPipelineStatus(this.githubClient, pr));
   }

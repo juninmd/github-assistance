@@ -133,10 +133,10 @@ test("a redelivered event does not wake the PR again", async () => {
 });
 
 /** Real PR Assistant over a simulated GitHub: by default CI is pending on the first run and green when the event arrives. */
-async function wokenPr(over: Record<string, any>, first = "pending") {
+async function wokenPr(over: Record<string, any>, first = "pending", comments: any[] = []) {
   const q = await setup(), dir = tmp(), pr = fakePr(over);
   let green = false, runs = 0;
-  const gh = makeFakeGithub([pr], { checkRuns: () => !green && first === "unregistered" ? [] : [{ name: "ci", status: green ? "completed" : "in_progress", conclusion: green ? "success" : null, started_at: new Date().toISOString() }] });
+  const gh = makeFakeGithub([pr], { checkRuns: () => !green && first === "unregistered" ? [] : [{ name: "ci", status: green ? "completed" : "in_progress", conclusion: green ? "success" : null, started_at: new Date().toISOString() }], comments: { 1: comments } });
   gh.getCommits = async () => [{ sha: pr.head.sha, commit: { committer: { date: new Date().toISOString() } } }];
   writeFileSync(join(dir, "a.json"), JSON.stringify({ defaults: { mode: "merge", merge: true, require_evidence: true } }));
   const handler = makePrHandler(q.s, async (_name, _s, o) => {
@@ -161,6 +161,30 @@ test("the owner's and the bot's PRs merge right after CI finishes", async () => 
 
 test("a push whose checks GitHub has not registered yet is not taken for a repository without CI", async () => {
   expect(await wokenPr({ updated_at: new Date().toISOString() }, "unregistered")).toEqual({ mergedBeforeCi: 0, merged: 1, runs: 2 });
+});
+
+test("an old /review or /merge does not make a fresh push merge before its checks exist; a new one for this head still counts", async () => {
+  const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString(), fresh = { updated_at: new Date().toISOString() };
+  const said = (body: string, days: number) => ({ body, created_at: at(days), user: { login: "juninmd" }, author_association: "OWNER" });
+  const reviewed = { body: "<!-- opencode-review -->", created_at: at(6), user: { login: "juninmd-bot[bot]" } };
+  expect(await wokenPr(fresh, "unregistered", [said("/review", 7), reviewed])).toMatchObject({ mergedBeforeCi: 0, merged: 1 });
+  expect(await wokenPr(fresh, "unregistered", [said("/merge", 7)])).toMatchObject({ mergedBeforeCi: 0, merged: 1 });
+  expect(await wokenPr(fresh, "unregistered", [said("/merge", -0.01)])).toMatchObject({ mergedBeforeCi: 1 });
+});
+
+test("a check that fails while the review runs blocks the merge", async () => {
+  const pr = fakePr(), dir = tmp(), realNow = Date.now;
+  let conclusion = "success";
+  const gh = makeFakeGithub([pr], { checkRuns: () => [{ name: "ci", status: "completed", conclusion }] });
+  writeFileSync(join(dir, "a.json"), JSON.stringify({ defaults: { mode: "merge", merge: true, require_evidence: true } }));
+  const a = new PRAssistantAgent({
+    githubClient: gh, allowlist: new RepositoryAllowlist("/nonexistent.json"), telegram: { sendMessage: async () => true, sendPrNotification: async () => {} } as any,
+    autonomyPolicyPath: join(dir, "a.json"), aiClient: null, opencodeReviewActive: false, requireReview: false, localChecks: async () => [true, "stub"],
+  });
+  a.reviews.runOpencodeReview = async () => { conclusion = "failure"; Date.now = () => realNow() + 300_000; return "approved"; };
+  const r: any = { merged: [], blocked: [], skipped: [], pipeline_failures: [] };
+  try { await a.processPr(pr as any, r); } finally { Date.now = realNow; }
+  expect([gh.mergeCalls.length, r.blocked[0]?.reason]).toEqual([0, "checks_failed"]);
 });
 
 test("waking a PR never merges another author's PR or one held by do-not-merge", async () => {

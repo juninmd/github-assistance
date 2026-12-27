@@ -33,8 +33,9 @@ async function processPrUnlocked(a: PRAssistantAgent, pr: PR, results: Results):
     a.log(`PR #${pr.number}: waiting for ${status.pending_checks.length} pending check(s)`);
     a.recordSkip(results, pr.number, pr.title, repo, "checks_pending", CHECKS_RECHECK_SECONDS); return;
   }
-  const settle = cmds.reviewAt === null && cmds.mergeAt === null ? settleAfterPush(status, pr.updated_at) : 0;
-  if (settle) { a.recordSkip(results, pr.number, pr.title, repo, "checks_pending", settle); return; }
+  // Only a command written for this very head skips the settle: an old `/review` or `/merge` says nothing about a new push.
+  const settle = settleAfterPush(status, pr.updated_at);
+  if (settle && !a.reviewForced(cmds, comments) && !mergeCommandValid(cmds, cmds.mergeAt === null || cmds.mergeSha ? null : await headCommitAt(a.githubClient, pr), pr.head.sha)) { a.recordSkip(results, pr.number, pr.title, repo, "checks_pending", settle); return; }
   // Builder PRs: reviewed like any other, but never marked ready nor merged by the bot (not even on `/merge`).
   if (hasLabel(pr, KEEP_DRAFT_LABEL)) {
     if (!a.simulationMode) await a.reviews.runOpencodeReview(pr, comments, { force: a.reviewForced(cmds, comments) });

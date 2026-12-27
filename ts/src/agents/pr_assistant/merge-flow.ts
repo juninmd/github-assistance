@@ -52,7 +52,7 @@ export async function tryMerge(a: PRAssistantAgent, pr: PR, results: Results, co
   if (!newSha && pr.head.sha !== approvedSha) { a.recordBlocked(results, pr, repo, "sha_changed_after_review", pr.head.sha); return; }
   const expected = newSha || pr.head.sha;
   const freshEnough = !opts.status?._fetchedAt || Date.now() - Number(opts.status._fetchedAt) < 60_000;
-  const status = !newSha && opts.status && freshEnough && pr.head.sha === approvedSha ? opts.status : await (typeof a.pipelineStatus === "function" ? a.pipelineStatus(pr) : checkPipelineStatus(gh, pr));
+  const status = !newSha && opts.status && freshEnough && pr.head.sha === approvedSha ? opts.status : await (typeof a.pipelineStatus === "function" ? a.pipelineStatus(pr, true) : checkPipelineStatus(gh, pr));
   const decision = a.mergePolicy.evaluate({ status, expectedSha: expected, currentSha: pr.head.sha, autonomy });
   if (decision.action !== "merge") { a.recordBlocked(results, pr, repo, decision.reasons.join("|"), expected); return; }
   let local = "";
