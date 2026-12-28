@@ -62,3 +62,13 @@ main { padding: clamp(16px, 3vw, 32px); max-width: 1440px; margin: 0 auto; outli
   .grid.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid.tiles > :last-child { grid-column: 1 / -1; }
 }
+
+/* Phones: every control in one row is wider than the screen, so the icon buttons join the title row. */
+@media (max-width: 480px) {
+  .topbar-actions { display: contents; }
+  .brand { flex: 1 0 calc(100% - 92px); }
+  .topbar-actions .icon-button { order: 1; flex: none; }
+  .topbar-actions :is(.pill, .live, .select) { order: 2; flex: none; white-space: nowrap; }
+  .topbar-actions #live { margin-left: auto; }
+  .tab { white-space: nowrap; }
+}
