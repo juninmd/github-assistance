@@ -31,6 +31,23 @@ test("restart recovers running job without duplication", async () => {
   expect(getJob(s, id).status).toBe("succeeded");
 });
 
+test("an event that arrives while the worker dies on its last attempt still gets a run", async () => {
+  const s = newStore();
+  const [id] = s.enqueue("pr", "juninmd/repo#6", { sha: "old" }, { now: 1, max_attempts: 2 });
+  s.claim(1, 1, 10);
+  s.enqueue("pr", "juninmd/repo#6", { sha: "old" }, { now: 5 });
+  s.recoverStale(20); // first death: one retry left, and it already reads the newest payload
+  expect(getJob(s, id)).toMatchObject({ status: "pending", attempts: 1, reprocess_pending: false });
+  s.claim(20, 1, 10);
+  s.enqueue("pr", "juninmd/repo#6", { sha: "new" }, { now: 25 });
+  s.recoverStale(40);
+  expect(getJob(s, id)).toMatchObject({ status: "pending", attempts: 0, reprocess_pending: false, payload: { sha: "new" } });
+  // Without a newer event the crash loop still ends.
+  s.claim(40, 1, 10); s.recoverStale(60);
+  s.claim(60, 1, 10); s.recoverStale(80);
+  expect(getJob(s, id).status).toBe("blocked");
+});
+
 test("claim honors configured lease", () => {
   const s = newStore();
   s.enqueue("pr", "juninmd/repo#4", {}, { now: 1 });

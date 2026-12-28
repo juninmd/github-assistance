@@ -102,8 +102,10 @@ export class JobStore {
 
   recoverStale(now = nowS()): number {
     // An expired lease burns an attempt, so a job that hangs or crashes its worker ends up blocked instead of looping forever.
+    // As in nextStatus: an event that arrived meanwhile still gets its run, even on the last attempt.
     return connection(this.path).query(
-      `UPDATE jobs SET status=CASE WHEN attempts+1 >= max_attempts THEN 'blocked' ELSE 'pending' END, attempts=attempts+1,
+      `UPDATE jobs SET status=CASE WHEN attempts+1 >= max_attempts AND NOT reprocess_pending THEN 'blocked' ELSE 'pending' END,
+       attempts=CASE WHEN attempts+1 >= max_attempts AND reprocess_pending THEN 0 ELSE attempts+1 END, reprocess_pending=0,
        last_error='lease expired', lease_token=NULL, lease_expires_at=NULL, updated_at=?
        WHERE status='running' AND (lease_expires_at IS NULL OR lease_expires_at < ?)`,
     ).run(now, now).changes;
