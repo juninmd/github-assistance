@@ -172,6 +172,31 @@ test("an old /review or /merge does not make a fresh push merge before its check
   expect(await wokenPr(fresh, "unregistered", [said("/merge", -0.01)])).toMatchObject({ mergedBeforeCi: 1 });
 });
 
+test("while checks run, an answered /review or a /merge for an older head spends no review; a new one still does", async () => {
+  const reviews = async (comments: any[]) => {
+    const pr = fakePr(), dir = tmp();
+    const gh = makeFakeGithub([pr], { checkRuns: () => [{ name: "ci", status: "in_progress", conclusion: null, started_at: new Date().toISOString() }], comments: { 1: comments } });
+    gh.getCommits = async () => [{ sha: pr.head.sha, commit: { committer: { date: new Date().toISOString() } } }];
+    writeFileSync(join(dir, "a.json"), JSON.stringify({ defaults: { mode: "merge", merge: true, require_evidence: true } }));
+    const a = new PRAssistantAgent({
+      githubClient: gh, allowlist: new RepositoryAllowlist("/nonexistent.json"), telegram: { sendMessage: async () => true, sendPrNotification: async () => {} } as any,
+      autonomyPolicyPath: join(dir, "a.json"), aiClient: null, opencodeReviewActive: false, requireReview: false, localChecks: async () => [true, "stub"],
+    });
+    let ran = 0;
+    a.reviews.runOpencodeReview = async () => { ran++; return "approved"; };
+    const r: any = { merged: [], blocked: [], skipped: [], pipeline_failures: [] };
+    await a.processPr(pr, r);
+    expect(gh.mergeCalls.length).toBe(0);
+    return ran;
+  };
+  const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const said = (body: string, days: number) => ({ body, created_at: at(days), user: { login: "juninmd" }, author_association: "OWNER" });
+  const reviewed = { body: "<!-- opencode-review -->", created_at: at(6), user: { login: "juninmd-bot[bot]" } };
+  expect(await reviews([said("/review", 7), reviewed])).toBe(0);
+  expect(await reviews([said("/merge", 7)])).toBe(0);
+  expect(await reviews([said("/review", 7), reviewed, said("/review", 0)])).toBe(1);
+});
+
 test("a check that fails while the review runs blocks the merge", async () => {
   const pr = fakePr(), dir = tmp(), realNow = Date.now;
   let conclusion = "success";

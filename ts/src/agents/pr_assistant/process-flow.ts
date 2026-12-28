@@ -28,14 +28,15 @@ async function processPrUnlocked(a: PRAssistantAgent, pr: PR, results: Results):
   const [status, comments] = await Promise.all([a.pipelineStatus(pr), a.githubClient.getIssueComments(repo, pr.number)]);
   const cmds = ownerCommands(comments, a.targetOwner);
   if (cmds.hold) { a.recordSkip(results, pr.number, pr.title, repo, "owner_hold"); return; }
-  // Owner `/review` or `/merge` skips the wait; otherwise no model work while any check of this head is still running.
-  if (cmds.reviewAt === null && cmds.mergeAt === null && status.state === "pending" && mustWaitForChecks(status, await headCommitAt(a.githubClient, pr))) {
+  // Only an unanswered `/review`, or a `/merge` written for this very head, skips the waits: an old one says nothing about a new push.
+  const headAt = status.state === "pending" || cmds.mergeAt !== null ? await headCommitAt(a.githubClient, pr) : null;
+  const ordered = a.reviewForced(cmds, comments) || mergeCommandValid(cmds, headAt, pr.head.sha);
+  if (!ordered && mustWaitForChecks(status, headAt)) { // no model work while any check of this head is still running
     a.log(`PR #${pr.number}: waiting for ${status.pending_checks.length} pending check(s)`);
     a.recordSkip(results, pr.number, pr.title, repo, "checks_pending", CHECKS_RECHECK_SECONDS); return;
   }
-  // Only a command written for this very head skips the settle: an old `/review` or `/merge` says nothing about a new push.
-  const settle = settleAfterPush(status, pr.updated_at);
-  if (settle && !a.reviewForced(cmds, comments) && !mergeCommandValid(cmds, cmds.mergeAt === null || cmds.mergeSha ? null : await headCommitAt(a.githubClient, pr), pr.head.sha)) { a.recordSkip(results, pr.number, pr.title, repo, "checks_pending", settle); return; }
+  const settle = ordered ? 0 : settleAfterPush(status, pr.updated_at);
+  if (settle) { a.recordSkip(results, pr.number, pr.title, repo, "checks_pending", settle); return; }
   // Builder PRs: reviewed like any other, but never marked ready nor merged by the bot (not even on `/merge`).
   if (hasLabel(pr, KEEP_DRAFT_LABEL)) {
     if (!a.simulationMode) await a.reviews.runOpencodeReview(pr, comments, { force: a.reviewForced(cmds, comments) });
