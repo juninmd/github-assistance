@@ -8,6 +8,7 @@ export function createBars({ segments = null, color = "var(--accent)", emptyText
   const root = h("div", { class: "bars" });
   const parts = segments ?? [{ key: "value", label: unit, color }];
   const data = new Map();
+  let version = 0;
 
   function createRow(row) {
     const node = h("div", { class: "bar-row", tabindex: "0" },
@@ -27,6 +28,7 @@ export function createBars({ segments = null, color = "var(--accent)", emptyText
   }
 
   async function update(rows) {
+    const gen = ++version;
     if (!rows.length) {
       data.clear();
       root.replaceChildren(h("p", { class: "empty", text: emptyText }));
@@ -47,8 +49,11 @@ export function createBars({ segments = null, color = "var(--accent)", emptyText
       node.setAttribute("aria-label", `${row.label}: ${parts.map((part) => `${num(row[part.key])} ${part.label.toLowerCase()}`).join(", ")}`);
     });
     if (created.length) await nextFrame();
+    if (gen !== version) return;
     rows.forEach((row, index) => {
-      const fills = [...root.children[index].children[1].children];
+      const target = root.children[index];
+      if (!target?.children[1]) return;
+      const fills = [...target.children[1].children];
       let last = null;
       fills.forEach((fill, p) => {
         const value = row[parts[p].key] ?? 0;

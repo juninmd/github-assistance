@@ -1,20 +1,23 @@
 .card {
   container-type: inline-size;
+  contain: layout style;
   display: grid; gap: 14px; align-content: start;
   padding: 18px; border-radius: var(--radius);
   background: var(--surface); border: 1px solid var(--border);
   box-shadow: var(--shadow);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
-.card-head { display: flex; align-items: start; gap: 12px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: start; gap: 8px 12px; }
+.card-head > :first-child { min-width: 0; flex: 1 1 200px; overflow-wrap: anywhere; }
 .card-head h2 { font-size: 14px; font-weight: 650; }
 .card-head p { color: var(--ink-2); font-size: 12.5px; }
-.card-head .card-tools { margin-left: auto; display: flex; gap: 6px; }
+.card-head .card-tools { margin-left: auto; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 
 .tile { gap: 6px; padding: 16px 18px; }
 .tile-label { color: var(--ink-2); font-size: 12.5px; font-weight: 550; }
 .tile-value { font-size: 32px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.1; }
-.tile-foot { display: flex; align-items: center; gap: 6px; min-height: 22px; color: var(--ink-2); font-size: 12.5px; }
-.tile-foot .spark { margin-left: auto; }
+.tile-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-height: 22px; color: var(--ink-2); font-size: 12.5px; white-space: nowrap; }
+.tile-foot .spark { margin-left: auto; max-width: 72px; }
 
 .button, .icon-button, .chip, .select select, .search input {
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -121,7 +124,13 @@
 .auth input { height: 38px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-raised); }
 .field-error { color: var(--critical-ink) !important; font-weight: 550; }
 
-.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 60; display: grid; gap: 8px; }
+.toasts {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 60; display: grid; gap: 8px;
+  max-width: calc(100vw - 32px);
+}
 .toast { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--ink); color: var(--page); box-shadow: var(--shadow-pop); font-weight: 550; }
 
 @container (max-width: 520px) {

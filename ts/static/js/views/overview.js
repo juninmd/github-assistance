@@ -38,9 +38,13 @@ export function createOverview(root, { onRange, onStatus }) {
   const toggle = h("button", { class: "icon-button", type: "button", "aria-pressed": "false", "aria-label": "Ver como tabela", title: "Ver como tabela" }, icon("table"));
   toggle.addEventListener("click", () => {
     const asTable = toggle.getAttribute("aria-pressed") !== "true";
+    const label = asTable ? "Ver como gráfico" : "Ver como tabela";
     toggle.setAttribute("aria-pressed", String(asTable));
+    toggle.setAttribute("aria-label", label);
+    toggle.title = label;
     toggle.replaceChildren(icon(asTable ? "chart" : "table"));
     chartSlot.replaceChildren(asTable ? columns.table() : columns.root);
+    if (!asTable) columns.redrawLabels();
   });
   const states = createSegmented(series(QUEUE_STATES), onStatus);
   const backlog = h("dl", { class: "facts" });
@@ -78,7 +82,8 @@ export function createOverview(root, { onRange, onStatus }) {
     setTile(tiles.succeeded, recent.succeeded, whole, [`em ${label}`, sparkline(throughput.map((p) => p.succeeded), STATUS.succeeded.color)]);
     setTile(tiles.blocked, recent.blocked, whole, [`em ${label}`, sparkline(throughput.map((p) => p.blocked), STATUS.blocked.color)]);
     tiles.rate.value.classList.remove("skeleton");
-    tiles.rate.value.textContent = percent(recent.success_rate);
+    if (recent.success_rate == null) tiles.rate.value.textContent = percent(null);
+    else countUp(tiles.rate.value, recent.success_rate, percent);
     tiles.rate.foot.replaceChildren(h("span", { class: "meter", role: "img", "aria-label": `Taxa de sucesso ${percent(recent.success_rate)}` }, h("span", { style: { width: `${(recent.success_rate ?? 0) * 100}%` } })));
     columns.update(throughput.map((point) => ({ ...point, label: bucketLabel(point.start, data.bucket_seconds), rangeLabel: bucketRange(point.start, data.bucket_seconds) })));
     if (toggle.getAttribute("aria-pressed") === "true") chartSlot.replaceChildren(columns.table());
