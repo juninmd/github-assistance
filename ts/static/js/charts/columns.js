@@ -15,6 +15,12 @@ export function createColumns(series) {
   const xAxis = h("div", { class: "columns-x", "aria-hidden": "true" });
   const root = h("div", { class: "columns" }, axis, plot, xAxis);
   let points = [];
+  let version = 0;
+
+  function redrawLabels() {
+    const every = Math.max(1, Math.ceil((points.length * LABEL_WIDTH) / (plot.clientWidth || 320)));
+    xAxis.replaceChildren(...points.map((point, index) => h("span", { text: index % every === 0 ? point.label : "" })));
+  }
 
   bars.addEventListener("keydown", (event) => {
     const columns = [...bars.children];
@@ -41,6 +47,7 @@ export function createColumns(series) {
   }
 
   async function update(nextPoints) {
+    const gen = ++version;
     const fresh = bars.children.length !== nextPoints.length;
     points = nextPoints;
     const top = niceMax(Math.max(...points.map((p) => series.reduce((sum, item) => sum + p[item.key], 0)), 0));
@@ -50,11 +57,12 @@ export function createColumns(series) {
     if (fresh) {
       bars.replaceChildren(...points.map((_, index) => buildColumn(index)));
       await nextFrame();
+      if (gen !== version) return;
     }
-    const every = Math.max(1, Math.ceil((points.length * LABEL_WIDTH) / Math.max(plot.clientWidth, 1)));
-    xAxis.replaceChildren(...points.map((point, index) => h("span", { text: index % every === 0 ? point.label : "" })));
+    redrawLabels();
     points.forEach((point, index) => {
       const column = bars.children[index];
+      if (!column) return;
       let topSegment = null;
       series.forEach((item, s) => {
         const segment = column.children[s];
@@ -76,5 +84,5 @@ export function createColumns(series) {
         h("th", { scope: "row", text: point.rangeLabel }), series.map((item) => h("td", { text: num(point[item.key]) })))))));
   }
 
-  return { root, update, table };
+  return { root, update, table, redrawLabels };
 }

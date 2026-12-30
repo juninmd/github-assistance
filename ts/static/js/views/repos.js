@@ -6,15 +6,15 @@ const FILTERS = [["all", "Todos"], ["attention", "Com problema"]];
 const CI = { ok: "verde", failing: "falhando", none: "sem execuções", unknown: "não verificado" };
 const yesNo = (value) => (value === null ? "não verificado" : value ? "presente" : "ausente");
 
-function card(repo) {
+function card(repo, index) {
   const bad = repo.problems.length > 0;
   const facts = h("dl", { class: "facts" },
     [["AGENTS.md", yesNo(repo.agents_md)],
       ["README", repo.readme_score === null ? "não verificado" : `${repo.readme_score}/100`],
       ["CI", CI[repo.ci] ?? repo.ci],
       ["PRs abertos", `${num(repo.open_prs)} (${num(repo.stale_prs)} parados)`]]
-      .flatMap(([label, value]) => [h("dt", { text: label }), h("dd", { text: value })]));
-  return h("article", { class: "card" },
+      .map(([label, value]) => h("div", null, h("dt", { text: label }), h("dd", { text: value }))));
+  return h("article", { class: "card", style: { "--order": String(Math.min(index, 12)) } },
     h("div", { class: "card-head" },
       h("div", null, h("h2", { text: repo.repo.split("/").pop(), title: repo.repo }), h("p", { text: bad ? `${repo.problems.length} ponto(s) de atenção` : "Tudo certo" })),
       h("div", { class: "card-tools" }, h("span", { class: "badge" }, icon(bad ? "block" : "check"), bad ? "Atenção" : "Saudável"),

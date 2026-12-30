@@ -2,7 +2,7 @@
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; gap: 20px;
   min-height: var(--topbar-height);
-  padding: 8px clamp(16px, 3vw, 32px);
+  padding: max(8px, env(safe-area-inset-top)) max(clamp(16px, 3vw, 32px), env(safe-area-inset-right)) 8px max(clamp(16px, 3vw, 32px), env(safe-area-inset-left));
   background: color-mix(in srgb, var(--page) 86%, transparent);
   backdrop-filter: saturate(1.4) blur(12px);
   border-bottom: 1px solid var(--border);
@@ -16,7 +16,7 @@
 .brand-title { font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; }
 .brand-sub { color: var(--ink-3); font-size: 12px; line-height: 1.2; }
 
-.tabs { display: flex; gap: 2px; margin-left: 8px; }
+.tabs { display: flex; gap: 2px; margin-left: 8px; overscroll-behavior-x: contain; }
 .tab {
   position: relative; padding: 8px 12px; border-radius: var(--radius-sm);
   color: var(--ink-2); text-decoration: none; font-weight: 550;
@@ -32,7 +32,11 @@
 
 .topbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 
-main { padding: clamp(16px, 3vw, 32px); max-width: 1440px; margin: 0 auto; outline: none; }
+main {
+  padding: clamp(16px, 3vw, 32px);
+  padding-bottom: max(clamp(16px, 3vw, 32px), env(safe-area-inset-bottom));
+  max-width: 1440px; margin: 0 auto; outline: none;
+}
 .view { display: grid; gap: 16px; view-transition-name: view; }
 .view[hidden] { display: none; }
 
@@ -45,8 +49,9 @@ main { padding: clamp(16px, 3vw, 32px); max-width: 1440px; margin: 0 auto; outli
 .grid.tiles { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 .grid.split { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .grid.thirds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.grid.cards { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.grid.cards { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
 .grid.repos { grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); }
+.grid.cards > .card, .grid.repos > .card { content-visibility: auto; contain-intrinsic-size: auto 180px; }
 .grid.repos .card-head > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .grid.repos .card-tools { flex: none; }
 
@@ -56,9 +61,11 @@ main { padding: clamp(16px, 3vw, 32px); max-width: 1440px; margin: 0 auto; outli
 
 @media (max-width: 760px) {
   .topbar { flex-wrap: wrap; gap: 8px 12px; }
-  .tabs { order: 3; width: 100%; margin: 0; overflow-x: auto; }
+  .tabs { order: 3; width: 100%; margin: 0; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 12px; }
+  .tabs::-webkit-scrollbar { display: none; }
   .tab[aria-current="page"]::after { bottom: -1px; }
   .brand-sub, .live #live-text { display: none; }
+  .view-tools { margin-left: 0; width: 100%; }
   .grid.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid.tiles > :last-child { grid-column: 1 / -1; }
 }

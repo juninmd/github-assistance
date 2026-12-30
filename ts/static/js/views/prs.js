@@ -28,13 +28,13 @@ async function explain(pr, slot, button) {
   }
 }
 
-function row(pr) {
+function row(pr, index) {
   const slot = h("div");
   if (explained.has(pr.pr_ref)) paintReasons(pr, slot, explained.get(pr.pr_ref));
   const button = h("button", { class: "button", type: "button" }, icon("info"), "Explicar");
   button.addEventListener("click", () => explain(pr, slot, button));
   const link = h("a", { class: "button", href: pr.url, target: "_blank", rel: "noopener noreferrer" }, icon("external"), "Abrir");
-  return h("article", { class: "card" },
+  return h("article", { class: "card", style: { "--order": String(Math.min(index, 12)) } },
     h("div", { class: "card-head" },
       h("div", null, h("h2", { text: `${pr.pr_ref} · ${pr.title}` }),
         h("p", { text: `${pr.labels.join(", ") || "sem rótulos"} · atualizado ${ago(Date.parse(pr.updated_at) / 1000)}` })),

@@ -126,7 +126,7 @@ function schedule() {
 }
 
 function tick() {
-  if (!lastSuccess || live.dataset.state !== "ok") return;
+  if (document.hidden || !lastSuccess || live.dataset.state !== "ok") return;
   const seconds = Math.round((Date.now() - lastSuccess) / 1000);
   $("live-text").textContent = seconds < 5 ? "Atualizado agora" : `Atualizado há ${seconds} s`;
 }
@@ -141,8 +141,13 @@ $("pause").addEventListener("click", async (event) => {
 });
 live.addEventListener("click", refresh);
 interval.addEventListener("change", schedule);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { tick(); refresh(); } });
 window.addEventListener("hashchange", () => transition(() => { showView(); refresh(); }));
 setInterval(tick, 1000);
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => { /* SW unavailable or blocked */ });
+  });
+}
 showView();
 refresh();
