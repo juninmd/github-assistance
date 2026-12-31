@@ -1,6 +1,6 @@
 .topbar {
   position: sticky; top: 0; z-index: 20;
-  display: flex; align-items: center; gap: 20px;
+  display: flex; align-items: center; gap: 14px;
   min-height: var(--topbar-height);
   padding: max(8px, env(safe-area-inset-top)) max(clamp(16px, 3vw, 32px), env(safe-area-inset-right)) 8px max(clamp(16px, 3vw, 32px), env(safe-area-inset-left));
   background: color-mix(in srgb, var(--page) 86%, transparent);
@@ -8,29 +8,30 @@
   border-bottom: 1px solid var(--border);
 }
 
-.brand { display: flex; align-items: center; gap: 10px; }
+.brand { display: flex; align-items: center; gap: 10px; flex: none; }
 .brand-mark {
   width: 28px; height: 28px; flex: none; border-radius: 8px;
   background: var(--ink) url("../favicon.svg") center / cover;
 }
-.brand-title { font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; }
-.brand-sub { color: var(--ink-3); font-size: 12px; line-height: 1.2; }
+.brand-title { font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; white-space: nowrap; }
+.brand-sub { color: var(--ink-3); font-size: 12px; line-height: 1.2; white-space: nowrap; }
 
-.tabs { display: flex; gap: 2px; margin-left: 8px; overscroll-behavior-x: contain; }
+.tabs { display: flex; gap: 2px; margin-left: 4px; overscroll-behavior-x: contain; }
 .tab {
-  position: relative; padding: 8px 12px; border-radius: var(--radius-sm);
-  color: var(--ink-2); text-decoration: none; font-weight: 550;
+  position: relative; padding: 8px 10px; border-radius: var(--radius-sm);
+  color: var(--ink-2); text-decoration: none; font-weight: 550; white-space: nowrap;
   transition: color 0.15s, background-color 0.15s;
 }
 .tab:hover { background: var(--wash); color: var(--ink); }
 .tab[aria-current="page"] { color: var(--ink); }
 .tab[aria-current="page"]::after {
-  content: ""; position: absolute; inset: auto 12px -9px; height: 2px;
+  content: ""; position: absolute; inset: auto 10px -9px; height: 2px;
   border-radius: 2px; background: var(--ink);
   view-transition-name: tab-indicator;
 }
 
-.topbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.topbar-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; flex: none; }
+.topbar-actions .live, .topbar-actions .pill, .topbar-actions .install-btn { white-space: nowrap; }
 
 main {
   padding: clamp(16px, 3vw, 32px);
@@ -47,6 +48,7 @@ main {
 
 .grid { display: grid; gap: 16px; }
 .grid.tiles { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.grid.compact-tiles { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
 .grid.split { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
 .grid.thirds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid.cards { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
@@ -61,21 +63,27 @@ main {
 
 @media (max-width: 760px) {
   .topbar { flex-wrap: wrap; gap: 8px 12px; }
-  .tabs { order: 3; width: 100%; margin: 0; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 12px; }
+  .tabs {
+    order: 3; width: 100%; margin: 0; overflow-x: auto; scrollbar-width: none; scroll-padding-inline: 16px;
+    mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+    padding-right: 24px;
+  }
   .tabs::-webkit-scrollbar { display: none; }
+  .tab { padding: 9px 12px; }
   .tab[aria-current="page"]::after { bottom: -1px; }
   .brand-sub, .live #live-text { display: none; }
   .view-tools { margin-left: 0; width: 100%; }
   .grid.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .grid.tiles > :last-child { grid-column: 1 / -1; }
+  .grid.tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .search, .search input { width: 100%; }
 }
 
-/* Phones: every control in one row is wider than the screen, so the icon buttons join the title row. */
+/* Phones: icon buttons share the title row while live/mode/refresh sit cleanly on the second row. */
 @media (max-width: 480px) {
   .topbar-actions { display: contents; }
-  .brand { flex: 1 0 calc(100% - 92px); }
+  .brand { flex: 1 0 calc(100% - 140px); min-width: 0; }
   .topbar-actions .icon-button { order: 1; flex: none; }
-  .topbar-actions :is(.pill, .live, .select) { order: 2; flex: none; white-space: nowrap; }
+  .topbar-actions :is(.pill, .live, .select, .install-btn) { order: 2; flex: none; white-space: nowrap; }
   .topbar-actions #live { margin-left: auto; }
   .tab { white-space: nowrap; }
 }

@@ -35,19 +35,19 @@
   user-select: none;
 }
 
-.drawer, .auth {
+.drawer, .auth, .modal {
   transition: opacity 0.2s ease, display 0.32s allow-discrete, overlay 0.32s allow-discrete;
 }
-.drawer::backdrop, .auth::backdrop {
+.drawer::backdrop, .auth::backdrop, .modal::backdrop {
   opacity: 0;
   transition: opacity 0.25s ease, display 0.25s allow-discrete, overlay 0.25s allow-discrete;
 }
-.drawer[open]::backdrop, .auth[open]::backdrop { opacity: 1; }
-.auth { opacity: 0; }
-.auth[open] { opacity: 1; }
+.drawer[open]::backdrop, .auth[open]::backdrop, .modal[open]::backdrop { opacity: 1; }
+.auth, .modal { opacity: 0; }
+.auth[open], .modal[open] { opacity: 1; }
 @starting-style {
-  .auth[open] { opacity: 0; }
-  .drawer[open]::backdrop, .auth[open]::backdrop { opacity: 0; }
+  .auth[open], .modal[open] { opacity: 0; }
+  .drawer[open]::backdrop, .auth[open]::backdrop, .modal[open]::backdrop { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: no-preference) {

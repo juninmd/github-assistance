@@ -1,4 +1,5 @@
 {
+  "id": "/dashboard/",
   "name": "Central de Controle · GitHub Assistance",
   "short_name": "GH Assistance",
   "description": "Painel de controle da frota de agentes AI para GitHub: fila de PRs, decisões, repositórios e custos.",
@@ -9,6 +10,7 @@
   "background_color": "#0d0d0d",
   "theme_color": "#0d0d0d",
   "orientation": "any",
+  "categories": ["developer tools", "productivity", "utilities"],
   "icons": [
     {
       "src": "favicon.svg",
@@ -33,6 +35,36 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Fila de PRs",
+      "short_name": "Fila",
+      "description": "Abrir fila durável de jobs",
+      "url": "/dashboard/#jobs",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "PRs abertos",
+      "short_name": "PRs",
+      "description": "Ver PRs abertos por situação",
+      "url": "/dashboard/#prs",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Repositórios",
+      "short_name": "Repos",
+      "description": "Saúde dos repositórios monitorados",
+      "url": "/dashboard/#repos",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Frota de agentes",
+      "short_name": "Frota",
+      "description": "Status dos agentes e etapas",
+      "url": "/dashboard/#fleet",
+      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

@@ -1,6 +1,6 @@
 // Service Worker for the static dashboard shell.
 // Never caches /api/* responses (sensitive admin data, requires live auth token).
-const CACHE_NAME = "ga-dashboard-v1";
+const CACHE_NAME = "ga-dashboard-v2";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const SHELL_ASSETS = [
   "./favicon.svg",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+  "./icons/icon-maskable-512.png",
   "./css/tokens.css",
   "./css/base.css",
   "./css/layout.css",
@@ -19,6 +20,7 @@ const SHELL_ASSETS = [
   "./js/dom.js",
   "./js/format.js",
   "./js/motion.js",
+  "./js/pwa.js",
   "./js/status.js",
   "./js/theme.js",
   "./js/tooltip.js",
@@ -29,6 +31,7 @@ const SHELL_ASSETS = [
   "./js/charts/sparkline.js",
   "./js/components/auth.js",
   "./js/components/drawer.js",
+  "./js/components/shortcuts.js",
   "./js/components/toast.js",
   "./js/views/overview.js",
   "./js/views/jobs.js",
@@ -41,7 +44,7 @@ const SHELL_ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting()),
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)),
   );
 });
 
@@ -52,6 +55,14 @@ self.addEventListener("activate", (event) => {
       .then(() => self.clients.claim()),
   );
 });
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+});
+
+function isCacheable(response) {
+  return Boolean(response && response.ok && response.status === 200 && response.type === "basic");
+}
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -66,7 +77,10 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", response.clone()));
+          if (isCacheable(response)) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
+          }
           return response;
         })
         .catch(() => caches.match("./index.html")),
@@ -75,12 +89,13 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Static shell assets: stale-while-revalidate for fast repeat loads.
+  const cacheKey = url.pathname;
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
-      const cached = await cache.match(request);
+      const cached = await cache.match(cacheKey);
       const network = fetch(request)
         .then((response) => {
-          if (response.ok) cache.put(request, response.clone());
+          if (isCacheable(response)) cache.put(cacheKey, response.clone());
           return response;
         })
         .catch(() => cached);

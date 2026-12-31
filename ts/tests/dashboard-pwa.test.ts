@@ -40,12 +40,19 @@ test("dashboard PWA: manifest, icons, service worker and CSP headers", async () 
   expect(manifestRes.status).toBe(200);
   expect(manifestRes.headers.get("content-type")).toContain("application/manifest+json");
   const manifest = await manifestRes.json() as {
-    name: string; short_name: string; start_url: string; scope: string; display: string;
+    id?: string; name: string; short_name: string; start_url: string; scope: string; display: string;
+    categories?: string[]; shortcuts?: Array<{ name: string; url: string }>;
     icons: Array<{ src: string; sizes: string; purpose?: string }>;
   };
+  expect(manifest.id).toBe("/dashboard/");
   expect(manifest.display).toBe("standalone");
   expect(manifest.start_url).toBe("/dashboard/");
   expect(manifest.scope).toBe("/dashboard/");
+  expect(manifest.categories?.length).toBeGreaterThan(0);
+  expect(manifest.shortcuts?.length).toBeGreaterThanOrEqual(3);
+  for (const shortcut of manifest.shortcuts ?? []) {
+    expect(shortcut.url.startsWith("/dashboard/")).toBe(true);
+  }
   expect(manifest.icons.some((i) => i.sizes === "192x192")).toBe(true);
   expect(manifest.icons.some((i) => i.sizes === "512x512" && i.purpose === "maskable")).toBe(true);
   for (const icon of manifest.icons) {
@@ -58,11 +65,13 @@ test("dashboard PWA: manifest, icons, service worker and CSP headers", async () 
   expect(swRes.headers.get("content-type")).toContain("javascript");
   const swText = await swRes.text();
   expect(swText).toContain('url.pathname.startsWith("/dashboard/")');
+  expect(swText).toContain("SKIP_WAITING");
+  expect(swText).toContain("icon-maskable-512.png");
   // Every asset listed in SHELL_ASSETS must exist on disk so SW install never fails.
   const shellMatch = /const SHELL_ASSETS = \[([\s\S]*?)\];/.exec(swText);
   expect(shellMatch).not.toBeNull();
   const assets = [...shellMatch![1].matchAll(/"\.\/([^"]*)"/g)].map((m) => m[1] || "index.html");
-  expect(assets.length).toBeGreaterThan(20);
+  expect(assets.length).toBeGreaterThan(25);
   for (const asset of assets) {
     expect(existsSync(join(STATIC_DIR, asset))).toBe(true);
   }
