@@ -32,14 +32,17 @@ export function statusBadge(state) {
 /** Legend rows: a status key, or a custom `{ label, color }` entry. */
 export function legend(entries, counts) {
   return h("ul", { class: "legend" }, entries.map((entry) => {
-    const meta = typeof entry === "string" ? STATUS[entry] : entry;
+    const isString = typeof entry === "string";
+    const meta = isString ? STATUS[entry] : entry;
+    const countKey = isString ? entry : entry.key;
+    const value = counts && countKey ? counts[countKey] : undefined;
     return h(
       "li",
       null,
       h("span", { class: "swatch", style: { "--swatch": meta.color } }),
       meta.icon ? icon(meta.icon) : null,
       meta.label,
-      counts ? h("span", { class: "count", text: counts[entry] }) : null,
+      value !== undefined ? h("span", { class: "count", text: value }) : null,
     );
   }));
 }

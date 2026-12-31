@@ -17,8 +17,9 @@ export function createBars({ segments = null, color = "var(--accent)", emptyText
       h("span", { class: "bar-value" }));
     bindTooltip(node, () => {
       const current = data.get(node.dataset.key);
+      const full = current.title ?? current.label;
       return {
-        title: current.label,
+        title: full,
         rows: parts.map((part) => ({ label: part.label, value: num(current[part.key]), color: part.color })),
         total: segments ? num(current.value) : null,
       };
@@ -43,10 +44,11 @@ export function createBars({ segments = null, color = "var(--accent)", emptyText
       return node;
     }, (node, row) => {
       data.set(String(row.label), row);
+      const full = row.title ?? row.label;
       node.children[0].textContent = row.label;
-      node.children[0].title = row.label;
+      node.children[0].title = full;
       node.children[2].textContent = num(row.value);
-      node.setAttribute("aria-label", `${row.label}: ${parts.map((part) => `${num(row[part.key])} ${part.label.toLowerCase()}`).join(", ")}`);
+      node.setAttribute("aria-label", `${full}: ${parts.map((part) => `${num(row[part.key])} ${part.label.toLowerCase()}`).join(", ")}`);
     });
     if (created.length) await nextFrame();
     if (gen !== version) return;

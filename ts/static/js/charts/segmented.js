@@ -17,7 +17,7 @@ export function createSegmented(parts, onSelect) {
     const block = h("button", { class: "seg", type: "button", style: { "--swatch": part.color, "--on": part.on, "flex-grow": "0", "flex-basis": "0" } }, h("span"));
     block.addEventListener("click", () => onSelect(part.key));
     bindTooltip(block, () => {
-      const total = Object.values(values).reduce((sum, value) => sum + value, 0);
+      const total = parts.reduce((sum, item) => sum + (values[item.key] ?? 0), 0);
       return {
         title: part.label,
         rows: [
@@ -30,10 +30,23 @@ export function createSegmented(parts, onSelect) {
   });
   bar.append(...blocks);
 
+  function fitLabels() {
+    const total = parts.reduce((sum, part) => sum + (values[part.key] ?? 0), 0);
+    const width = bar.clientWidth || 320;
+    parts.forEach((part, index) => {
+      const value = values[part.key] ?? 0;
+      const text = num(value);
+      blocks[index].classList.toggle("tight", total > 0 && (value / total) * width < text.length * CHAR_WIDTH + PADDING);
+    });
+  }
+
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(fitLabels).observe(bar);
+  }
+
   function update(nextValues) {
     values = nextValues;
     const total = parts.reduce((sum, part) => sum + (values[part.key] ?? 0), 0);
-    const width = bar.clientWidth || 320;
     parts.forEach((part, index) => {
       const value = values[part.key] ?? 0;
       const block = blocks[index];
@@ -41,9 +54,9 @@ export function createSegmented(parts, onSelect) {
       setStyles(block, { "flex-grow": String(value) });
       block.toggleAttribute("data-empty", value === 0);
       block.firstChild.textContent = text;
-      block.classList.toggle("tight", total > 0 && (value / total) * width < text.length * CHAR_WIDTH + PADDING);
       block.setAttribute("aria-label", `${part.label}: ${text} jobs (${percent(total ? value / total : 0)}). Ver na fila`);
     });
+    fitLabels();
     legend.replaceChildren(...parts.map((part) => h("li", null,
       h("span", { class: "swatch", style: { "--swatch": part.color } }),
       icon(part.icon), part.label,

@@ -18,8 +18,13 @@ export function createColumns(series) {
   let version = 0;
 
   function redrawLabels() {
+    if (!points.length) return;
     const every = Math.max(1, Math.ceil((points.length * LABEL_WIDTH) / (plot.clientWidth || 320)));
     xAxis.replaceChildren(...points.map((point, index) => h("span", { text: index % every === 0 ? point.label : "" })));
+  }
+
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(redrawLabels).observe(plot);
   }
 
   bars.addEventListener("keydown", (event) => {
@@ -37,6 +42,7 @@ export function createColumns(series) {
       series.map((item) => h("span", { class: "seg", style: { "--swatch": item.color, "--i": String(index), height: "0%" } })));
     bindTooltip(column, () => {
       const point = points[index];
+      if (!point) return { title: "", rows: [] };
       return {
         title: point.rangeLabel,
         rows: series.map((item) => ({ label: item.label, value: num(point[item.key]), color: item.color })),
@@ -78,10 +84,11 @@ export function createColumns(series) {
   }
 
   function table() {
-    return h("div", { class: "data-table-wrap" }, h("table", { class: "data-table" },
-      h("thead", null, h("tr", null, h("th", { scope: "col", text: "Período" }), series.map((item) => h("th", { scope: "col", text: item.label })))),
-      h("tbody", null, points.map((point) => h("tr", null,
-        h("th", { scope: "row", text: point.rangeLabel }), series.map((item) => h("td", { text: num(point[item.key]) })))))));
+    return h("div", { class: "data-table-wrap", tabindex: "0", role: "region", "aria-label": "Tabela de resultado dos jobs por período" },
+      h("table", { class: "data-table" },
+        h("thead", null, h("tr", null, h("th", { scope: "col", text: "Período" }), series.map((item) => h("th", { scope: "col", text: item.label })))),
+        h("tbody", null, points.map((point) => h("tr", null,
+          h("th", { scope: "row", text: point.rangeLabel }), series.map((item) => h("td", { text: num(point[item.key]) })))))));
   }
 
   return { root, update, table, redrawLabels };

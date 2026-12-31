@@ -46,7 +46,7 @@ export function createJobs(root) {
     debounce = setTimeout(() => { state.q = search.value.trim(); state.offset = 0; loadFromUser(); }, 250);
   });
   const body = h("tbody");
-  const table = h("table", { class: "table" },
+  const table = h("table", { class: "table table-stack" },
     h("thead", null, h("tr", null,
       h("th", { scope: "col", text: "Pull request" }), h("th", { scope: "col", text: "Estado" }),
       h("th", { scope: "col", text: "Decisão" }), h("th", { scope: "col", class: "optional", text: "Próxima ação" }),
@@ -57,7 +57,8 @@ export function createJobs(root) {
   const previous = h("button", { class: "button", type: "button", text: "Anterior", onclick: () => page(-1) });
   const next = h("button", { class: "button", type: "button", text: "Próxima", onclick: () => page(1) });
   const panel = h("article", { class: "card" },
-    h("div", { class: "table-wrap" }, table, empty, h("div", { class: "pager" }, summary, h("span", { class: "spacer" }), previous, next)));
+    h("div", { class: "table-wrap", tabindex: "0", role: "region", "aria-label": "Tabela de jobs da fila" }, table, empty,
+      h("div", { class: "pager" }, summary, h("span", { class: "spacer" }), previous, next)));
   root.replaceChildren(
     h("header", { class: "view-head" }, h("div", null, h("h1", { id: "jobs-title", text: "Fila" }),
       h("p", { text: "Um job por pull request. Abra uma linha para ver o motivo, o payload e reprocessar." })),
@@ -66,6 +67,14 @@ export function createJobs(root) {
 
   function page(direction) {
     state.offset = Math.max(0, state.offset + direction * PAGE);
+    loadFromUser();
+  }
+
+  function clearFilters() {
+    state.status = null;
+    state.q = "";
+    state.offset = 0;
+    search.value = "";
     loadFromUser();
   }
 
@@ -81,15 +90,15 @@ export function createJobs(root) {
   }
 
   function row(job, changed) {
-    const open = () => openJob(job, { onChange: load });
+    const open = () => openJob(job, { onChange: () => loadFromUser() });
     return h("tr", { tabindex: "0", class: changed ? "changed" : null, onclick: open,
       onkeydown: (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); } } },
-      h("td", null, h("span", { class: "job-key", text: job.key })),
-      h("td", null, statusBadge(jobState(job))),
-      h("td", { text: job.decision ?? "—" }),
-      h("td", { class: "optional subtle", text: job.next_action ?? "—" }),
-      h("td", { class: "end num optional", text: `${job.attempts}/${job.max_attempts}` }),
-      h("td", { class: "end subtle", text: ago(job.updated_at), title: dateTime(job.updated_at) }));
+      h("td", { "data-label": "Pull request" }, h("span", { class: "job-key", text: job.key })),
+      h("td", { "data-label": "Estado" }, statusBadge(jobState(job))),
+      h("td", { "data-label": "Decisão", text: job.decision ?? "—" }),
+      h("td", { "data-label": "Próxima ação", class: "optional subtle", text: job.next_action ?? "—" }),
+      h("td", { "data-label": "Tentativas", class: "end num optional", text: `${job.attempts}/${job.max_attempts}` }),
+      h("td", { "data-label": "Atualizado", class: "end subtle", text: ago(job.updated_at), title: dateTime(job.updated_at) }));
   }
 
   async function load(signal) {
@@ -104,8 +113,12 @@ export function createJobs(root) {
     body.replaceChildren(...jobs.map((job) => row(job, seen.size > 0 && seen.has(job.id) && seen.get(job.id) !== signatures.get(job.id))));
     table.hidden = jobs.length === 0;
     empty.hidden = jobs.length > 0;
-    empty.replaceChildren(h("strong", { text: state.q || state.status ? "Nenhum job para este filtro" : "A fila está vazia" }),
-      h("p", { text: state.q || state.status ? "Ajuste a busca ou escolha outro estado." : "Os jobs aparecem aqui quando o GitHub envia webhooks de PR." }));
+    const filtered = Boolean(state.q || state.status);
+    empty.replaceChildren(
+      h("strong", { text: filtered ? "Nenhum job para este filtro" : "A fila está vazia" }),
+      h("p", { text: filtered ? "Ajuste a busca ou escolha outro estado." : "Os jobs aparecem aqui quando o GitHub envia webhooks de PR." }),
+      filtered ? h("button", { class: "button", type: "button", text: "Limpar filtros", onclick: clearFilters }) : null,
+    );
     summary.textContent = total ? `${num(state.offset + 1)}–${num(state.offset + jobs.length)} de ${num(total)}` : "0 jobs";
     previous.disabled = state.offset === 0;
     next.disabled = state.offset + jobs.length >= total;
@@ -114,12 +127,14 @@ export function createJobs(root) {
 
   function filterBy(status) {
     state.status = status;
+    state.q = "";
+    search.value = "";
     state.offset = 0;
   }
 
   document.addEventListener("keydown", (event) => {
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "");
-    if (event.key === "/" && !typing && root.offsetParent !== null) { event.preventDefault(); search.focus(); }
+    if (event.key === "/" && !typing && !root.hidden) { event.preventDefault(); search.focus(); }
   });
   paintChips();
   return { load, filterBy };
